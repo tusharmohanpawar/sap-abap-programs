@@ -1,0 +1,243 @@
+*&---------------------------------------------------------------------*
+*& Report  ZTOC_MOVE
+*&
+*&---------------------------------------------------------------------*
+*&
+*&
+*&---------------------------------------------------------------------*
+REPORT ZTOC_MOVE.
+DATA :
+  GT_E070   TYPE TABLE OF E070,
+  GV_TRKORR TYPE TRKORR.
+CONSTANTS :
+  CO_CHARX     TYPE C VALUE 'X',
+  CO_TARSYSTEM TYPE TR_TARGET VALUE 'SQP'.
+SELECTION-SCREEN : BEGIN OF BLOCK B1 WITH FRAME.
+  PARAMETERS : P_FROM TYPE TRKORR OBLIGATORY.
+  PARAMETERS : P_TO   TYPE TRKORR MEMORY ID KOR NO-DISPLAY.
+SELECTION-SCREEN : END OF BLOCK B1.
+SELECTION-SCREEN : BEGIN OF BLOCK B2 WITH FRAME.
+  PARAMETERS : P_REL  AS CHECKBOX DEFAULT 'X'.
+  PARAMETERS : P_TARSYS LIKE E070-TARSYSTEM DEFAULT CO_TARSYSTEM.
+SELECTION-SCREEN : END OF BLOCK B2.
+ AT SELECTION-SCREEN OUTPUT.
+  LOOP AT SCREEN.
+    IF screen-name = 'P_TARSYS'.
+      screen-input = 0.
+      MODIFY SCREEN.
+    ENDIF.
+  ENDLOOP.
+INITIALIZATION.
+  IF P_TO IS INITIAL.
+    GET PARAMETER ID 'KOR' FIELD P_TO.
+    SELECT COUNT(*) FROM E070 WHERE TRKORR = P_TO
+                                AND TRSTATUS = 'D'.
+    IF SY-DBCNT = 0.
+      CLEAR P_TO.
+      SET PARAMETER ID 'KOR' FIELD P_TO.
+    ENDIF.
+  ENDIF.
+AT SELECTION-SCREEN.
+  IF P_TO IS INITIAL.
+    GET PARAMETER ID 'KOR' FIELD P_TO.
+    SELECT COUNT(*) FROM E070 WHERE TRKORR = P_TO
+                                AND TRSTATUS = 'D'.
+    IF SY-DBCNT = 0.
+      CLEAR P_TO.
+      SET PARAMETER ID 'KOR' FIELD P_TO.
+    ENDIF.
+  ENDIF.
+*--- Get request and underlaying open task numbers
+  SELECT * FROM E070 INTO TABLE GT_E070
+                            WHERE ( TRKORR = P_FROM OR
+                                    STRKORR = P_FROM )
+                              AND  TRSTATUS = 'D'.
+  IF SY-DBCNT = 0.
+    MESSAGE E368(00) WITH 'Source request no longer open'.
+  ENDIF.
+
+START-OF-SELECTION.
+  PERFORM TRKORR_CREATE.
+  PERFORM TRKORR_UPDATE.
+  IF P_REL IS NOT INITIAL.
+    PERFORM TRKORR_RELEASE.
+  ENDIF.
+*&--------------------------------------------------------------------*
+*&      Form  create_transport_request
+*&--------------------------------------------------------------------*
+*       text
+*---------------------------------------------------------------------*
+FORM TRKORR_CREATE.
+  DATA : LV_CREATE.
+  DATA : LV_TEXT        LIKE E07T-AS4TEXT.
+  DATA : LV_TRFUNCTION  TYPE TRFUNCTION VALUE 'T'.
+
+  IF P_TO IS INITIAL.
+    LV_CREATE = 'X'.
+  ELSE.
+    SELECT COUNT(*) FROM E070 WHERE TRKORR   = P_TO
+                                AND TRFUNCTION = LV_TRFUNCTION
+                                AND TRSTATUS = 'D'
+                                AND AS4USER  = SY-UNAME.
+    IF SY-DBCNT = 0.
+      LV_CREATE = CO_CHARX.
+    ELSE.
+      GV_TRKORR = P_TO.
+      SET PARAMETER ID 'KOR' FIELD GV_TRKORR.
+    ENDIF.
+  ENDIF.
+  IF LV_CREATE IS INITIAL.
+    EXIT.
+  ENDIF.
+
+  SORT GT_E070 BY STRKORR TRKORR.
+  READ TABLE GT_E070 INDEX 1 ASSIGNING FIELD-SYMBOL(<E070>).
+  SELECT SINGLE AS4TEXT FROM E07T INTO LV_TEXT
+                        WHERE TRKORR = <E070>-TRKORR.
+  SHIFT LV_TEXT RIGHT BY 4 PLACES.
+  LV_TEXT+0(4) = 'TOC:'.
+  CALL FUNCTION 'TRINT_INSERT_NEW_COMM'
+    EXPORTING
+      WI_KURZTEXT       = LV_TEXT
+      WI_TRFUNCTION     = LV_TRFUNCTION
+      IV_TARSYSTEM      = P_TARSYS
+      WI_CLIENT         = SY-MANDT
+    IMPORTING
+      WE_TRKORR         = GV_TRKORR
+    EXCEPTIONS
+      NO_SYSTEMNAME     = 1
+      NO_SYSTEMTYPE     = 2
+      NO_AUTHORIZATION  = 3
+      DB_ACCESS_ERROR   = 4
+      FILE_ACCESS_ERROR = 5
+      ENQUEUE_ERROR     = 6
+      NUMBER_RANGE_FULL = 7
+      INVALID_INPUT     = 8
+      OTHERS            = 9.
+  IF SY-SUBRC <> 0.
+    MESSAGE ID SY-MSGID TYPE SY-MSGTY NUMBER SY-MSGNO
+            WITH SY-MSGV1 SY-MSGV2 SY-MSGV3 SY-MSGV4.
+  ENDIF.
+
+  COMMIT WORK.
+ENDFORM.                    "create_transport_request
+*&--------------------------------------------------------------------*
+*&      Form  update_transport_request
+*&--------------------------------------------------------------------*
+*       text
+*---------------------------------------------------------------------*
+FORM TRKORR_UPDATE.
+  LOOP  AT GT_E070 ASSIGNING FIELD-SYMBOL(<E070>).
+    CALL FUNCTION 'TR_COPY_COMM'
+      EXPORTING
+        WI_DIALOG                = ' '
+        WI_TRKORR_FROM           = <E070>-TRKORR
+        WI_TRKORR_TO             = GV_TRKORR
+        WI_WITHOUT_DOCUMENTATION = 'X'
+      EXCEPTIONS
+        DB_ACCESS_ERROR          = 1
+        TRKORR_FROM_NOT_EXIST    = 2
+        TRKORR_TO_IS_REPAIR      = 3
+        TRKORR_TO_LOCKED         = 4
+        TRKORR_TO_NOT_EXIST      = 5
+        TRKORR_TO_RELEASED       = 6
+        USER_NOT_OWNER           = 7
+        NO_AUTHORIZATION         = 8
+        WRONG_CLIENT             = 9
+        WRONG_CATEGORY           = 10
+        OBJECT_NOT_PATCHABLE     = 11
+        OTHERS                   = 12.
+    IF SY-SUBRC <> 0.
+      MESSAGE ID SY-MSGID TYPE SY-MSGTY NUMBER SY-MSGNO
+             WITH SY-MSGV1 SY-MSGV2 SY-MSGV3 SY-MSGV4.
+    ELSE.
+      COMMIT WORK.
+    ENDIF.
+    CALL FUNCTION 'TR_SORT_AND_COMPRESS_COMM'
+      EXPORTING
+        IV_TRKORR                      = GV_TRKORR
+      EXCEPTIONS
+        TRKORR_NOT_FOUND               = 1
+        ORDER_RELEASED                 = 2
+        ERROR_WHILE_MODIFYING_OBJ_LIST = 3
+        TR_ENQUEUE_FAILED              = 4
+        NO_AUTHORIZATION               = 5
+        OTHERS                         = 6.
+    IF SY-SUBRC <> 0.
+      MESSAGE ID SY-MSGID TYPE SY-MSGTY NUMBER SY-MSGNO
+              WITH SY-MSGV1 SY-MSGV2 SY-MSGV3 SY-MSGV4.
+    ELSE.
+      COMMIT WORK.
+    ENDIF.
+
+  ENDLOOP.
+
+  SET PARAMETER ID 'KOR' FIELD GV_TRKORR.
+ENDFORM.                    "update_transport_request
+*&---------------------------------------------------------------------*
+*&      Form  trkorr_release
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM TRKORR_RELEASE.
+*  CALL FUNCTION 'TRINT_RELEASE_REQUEST'
+*    EXPORTING
+*      IV_TRKORR                   = GV_TRKORR
+*      IV_DIALOG                   = 'X'
+*      IV_AS_BACKGROUND_JOB        = ' '
+*      IV_SUCCESS_MESSAGE          = ' '
+*      IV_WITHOUT_OBJECTS_CHECK    = 'X'
+*      IV_WITHOUT_LOCKING          = 'X'
+*    EXCEPTIONS
+*      CTS_INITIALIZATION_FAILURE  = 1
+*      ENQUEUE_FAILED              = 2
+*      NO_AUTHORIZATION            = 3
+*      INVALID_REQUEST             = 4
+*      REQUEST_ALREADY_RELEASED    = 5
+*      REPEAT_TOO_EARLY            = 6
+*      OBJECT_LOCK_ERROR           = 7
+*      OBJECT_CHECK_ERROR          = 8
+*      DOCU_MISSING                = 9
+*      DB_ACCESS_ERROR             = 10
+*      ACTION_ABORTED_BY_USER      = 11
+*      EXPORT_FAILED               = 12
+*      EXECUTE_OBJECTS_CHECK       = 13
+*      RELEASE_IN_BG_MODE          = 14
+*      RELEASE_IN_BG_MODE_W_OBJCHK = 15
+*      ERROR_IN_EXPORT_METHODS     = 16
+*      OBJECT_LANG_ERROR           = 17
+*      OTHERS                      = 18.
+ CALL FUNCTION 'TRINT_RELEASE_REQUEST'
+    EXPORTING
+      IV_TRKORR                   = GV_TRKORR
+      IV_DIALOG                   = 'X'
+      IV_AS_BACKGROUND_JOB        = ' '
+      IV_SUCCESS_MESSAGE          = ' '
+      IV_WITHOUT_OBJECTS_CHECK    = 'X'
+      IV_WITHOUT_LOCKING          = 'X'
+*      IV_DISPLAY_EXPORT_LOG = ''
+    EXCEPTIONS
+      CTS_INITIALIZATION_FAILURE  = 1
+      ENQUEUE_FAILED              = 2
+      NO_AUTHORIZATION            = 3
+      INVALID_REQUEST             = 4
+      REQUEST_ALREADY_RELEASED    = 5
+      REPEAT_TOO_EARLY            = 6
+      OBJECT_LOCK_ERROR           = 7
+      OBJECT_CHECK_ERROR          = 8
+      DOCU_MISSING                = 9
+      DB_ACCESS_ERROR             = 10
+      ACTION_ABORTED_BY_USER      = 11
+      EXPORT_FAILED               = 12
+      EXECUTE_OBJECTS_CHECK       = 13
+      RELEASE_IN_BG_MODE          = 14
+      RELEASE_IN_BG_MODE_W_OBJCHK = 15
+      ERROR_IN_EXPORT_METHODS     = 16
+      OBJECT_LANG_ERROR           = 17
+      OTHERS                      = 18.
+
+  IF SY-SUBRC = 0.
+    SET PARAMETER ID 'KOR' FIELD ' '.
+  ENDIF.
+
+ENDFORM.                    "trkorr_release
