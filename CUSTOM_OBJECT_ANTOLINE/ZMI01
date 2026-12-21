@@ -1,0 +1,2190 @@
+*&---------------------------------------------------------------------*
+*& Report  ZMMALBFACT
+*&
+*&---------------------------------------------------------------------*
+*&
+*&*--------------------------------------------------------------------*
+*&    (C)   P R I M U S  TECHSYSTEMS PVT. LTD.
+*&*--------------------------------------------------------------------*
+*& CLIENT           : Antolin
+*& REPORT           : ZMMALBFACT
+*& DESCRIPTION      : Materials Receipt to Invoice Accrual
+*& DEVLOPER NAME    : Sujal Kadam
+*& FUNCTIONAL NAME  :
+*& DATE             : 27/06/2026
+*& TCODE            :
+*&*--------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+
+REPORT  zmmalbfact.
+
+TYPE-POOLS: slis,
+            icon.
+
+INCLUDE zinautoriz.
+
+TABLES: ekko,
+        ekpo,
+        avip,
+        ekbe,
+        t001,
+        marc,
+*        bseg,
+        *bseg,
+        bkpf,
+        rkwa,
+        t001w,
+        mseg,
+        "Cambio b23024 19/12/2024 ECOIS24-512
+        srgbtbrel
+        "fin cambio b23024 19/12/2024 ECOIS24-512
+        .
+
+*-----------------------------------------------------------------------
+* Tablas internas
+*-----------------------------------------------------------------------
+TYPES: BEGIN OF t_ekbe,
+         lfbnr      LIKE  ekbe-lfbnr,
+         lfpos      LIKE  ekbe-lfpos,
+         lfgja      LIKE  ekbe-lfgja,
+         belnr      LIKE  ekbe-belnr,
+         buzei      LIKE  ekbe-buzei,
+         gjahr      LIKE  ekbe-gjahr,
+         bewtp      LIKE  ekbe-bewtp,
+         bwart      LIKE  ekbe-bwart,
+         shkzg      LIKE  ekbe-shkzg,
+         ebeln      LIKE  ekpo-ebeln,
+         ebelp      LIKE  ekpo-ebelp,
+         txz01      LIKE  ekpo-txz01,
+         bstyp      LIKE  ekpo-bstyp,
+         retpo      LIKE  ekpo-retpo,
+         loekz      LIKE  ekpo-loekz,
+         "Cambio B23024 15.04.2024 ECOIS24-119
+         meins      LIKE ekpo-meins,
+         "Fin cambio B23024
+         xblnr      LIKE  ekbe-xblnr,
+         budat      LIKE  ekbe-budat,
+         waers      LIKE  ekko-waers,
+         lifnr      LIKE  ekko-lifnr,
+         ekorg      LIKE  ekko-ekorg,
+         bukrs      LIKE  ekko-bukrs,
+         werks      LIKE  ekbe-werks,
+         matnr      LIKE  ekbe-matnr,
+         menge      LIKE  ekbe-menge,
+         dmbtr      LIKE  ekbe-dmbtr, "importe moneda local
+         wrbtr      LIKE  ekbe-wrbtr, "importe moneda documento
+         arewr      LIKE  ekbe-arewr, "valor compensacion moneda local
+         areww      LIKE  ekbe-areww, "valor compensacion moneda doc
+         hswae      LIKE  ekbe-hswae,
+         bamng      LIKE  ekbe-bamng,
+         fuera      LIKE  zmmalbfact-afuera,
+         hkont      LIKE  bseg-hkont,
+         cpudt      LIKE  ekbe-cpudt,
+         cellcolors TYPE lvc_t_scol,
+         mmfi       LIKE  zmmalbfact-mmfi,
+* ABG 11.06.2024
+         knttp      LIKE ekpo-knttp,
+* ABG 11.06.2024
+       END OF t_ekbe.
+
+TYPES: BEGIN OF t_park,
+         ebeln LIKE  ekbe-ebeln,
+         ebelp LIKE  ekbe-ebelp,
+         gjahr LIKE  ekbe-gjahr,
+         belnr LIKE  ekbe-belnr,
+         buzei LIKE  ekbe-buzei,
+         bewtp LIKE  ekbe-bewtp,
+         lfgja LIKE  ekbe-lfgja,
+         lfbnr LIKE  ekbe-lfbnr,
+         lfpos LIKE  ekbe-lfpos,
+         xblnr LIKE  ekbe-xblnr,
+         budat LIKE  ekbe-budat,
+         werks LIKE  ekbe-werks,
+         matnr LIKE  ekbe-matnr,
+       END OF t_park.
+
+TYPES: BEGIN OF t_docs,
+         gjahr LIKE ekbe-gjahr,
+         belnr LIKE ekbe-belnr,
+       END OF t_docs.
+
+TYPES: BEGIN OF t_rbkp,
+         belnr LIKE rbkp-belnr,
+         gjahr LIKE rbkp-gjahr,
+         xblnr LIKE rbkp-xblnr,
+*Start WSBUP-471 by I08005 24.04.2025 09:01:42
+         lifnr LIKE rbkp-lifnr,
+         beznk LIKE rbkp-beznk,
+*End WSBUP-471 by I08005 24.04.2025 09:01:42
+       END OF t_rbkp.
+
+"Cambio b23024 19/12/2024 ECOIS24-512
+TYPES: BEGIN OF ty_s_vbrk,
+         vbeln TYPE srgbtbrel-instid_a, "para que sean del mismo tipo
+         xblnr TYPE vbrk-xblnr,
+       END OF ty_s_vbrk,
+       ty_t_vbrk TYPE TABLE OF ty_s_vbrk.
+
+TYPES: BEGIN OF ty_s_srgbtbrel,
+         instid_a TYPE srgbtbrel-instid_a,
+         typeid_a TYPE srgbtbrel-typeid_a,
+         catid_a  TYPE srgbtbrel-catid_a,
+       END OF ty_s_srgbtbrel,
+       ty_t_srgbtbrel TYPE TABLE OF ty_s_srgbtbrel.
+"Fin Cambio b23024 19/12/2024 ECOIS24-512
+
+TYPES: BEGIN OF t_lifnr,
+         lifnr LIKE lfa1-lifnr,
+         name1 LIKE lfa1-name1,
+       END OF t_lifnr.
+
+TYPES: BEGIN OF t_documentos,
+         lfbnr LIKE  ekbe-lfbnr,
+         lfpos LIKE  ekbe-lfpos,
+         lfgja LIKE  ekbe-lfgja,
+       END OF t_documentos.
+
+DATA: BEGIN OF i_tab OCCURS 0,
+* Datos generales
+        lfbnr       LIKE  ekbe-lfbnr,
+        lfpos       LIKE  ekbe-lfpos,
+        lfgja       LIKE  ekbe-lfgja,
+        ebeln       LIKE  ekpo-ebeln,
+        ebelp       LIKE  ekpo-ebelp,
+        bstyp       LIKE  ekpo-bstyp,
+        retpo       LIKE  ekpo-retpo,
+        loekz       LIKE  ekpo-loekz,
+        txz01       LIKE  ekpo-txz01,
+        "Cambio B23024 15.04.2024 ECOIS24-119
+        bwart       LIKE  ekbe-bwart,
+        meins       LIKE  ekpo-meins,
+        "Fin cambio B23024
+        lifnr       LIKE  ekko-lifnr,
+        name1       LIKE  lfa1-name1,
+        bukrs       LIKE  ekko-bukrs,
+        werks       LIKE  ekbe-werks,
+        matnr       LIKE  ekbe-matnr,
+        mmsta       LIKE  marc-mmsta,
+        mmfi        LIKE  zmmalbfact-mmfi,
+        bewtp       LIKE ekbe-bewtp,
+* Datos de albaran
+        abelnr      LIKE  zmmalbfact-abelnr,
+        abuzei      LIKE  zmmalbfact-abuzei,
+        agjahr      LIKE  zmmalbfact-agjahr,
+        axblnr      LIKE  zmmalbfact-axblnr,
+        abudat      LIKE  zmmalbfact-abudat,
+        afuera      LIKE  zmmalbfact-afuera,
+        amenge      LIKE  zmmalbfact-amenge,
+        admbtr      LIKE  zmmalbfact-admbtr, "importe ml
+        awrbtr      LIKE  zmmalbfact-awrbtr, "importe md
+* aarewr  LIKE  zmmalbfact-admbtr,
+        ahswae      LIKE  zmmalbfact-ahswae, "moneda local
+        awaers      LIKE  zmmalbfact-awaers, "moneda documento
+        avbeln      LIKE  likp-vbeln, " Entrega
+*  abamng  LIKE  zmmalbfact-abamng,
+
+* Datos de factura
+        fbelnr      LIKE  zmmalbfact-fbelnr,
+        fbuzei      LIKE  zmmalbfact-fbuzei,
+        fgjahr      LIKE  zmmalbfact-fgjahr,
+        fxblnr      LIKE  zmmalbfact-fxblnr,
+        fbudat      LIKE  zmmalbfact-fbudat,
+        ffuera      LIKE  zmmalbfact-ffuera,
+        fmenge      LIKE  zmmalbfact-fmenge,
+        fdmbtr      LIKE  zmmalbfact-fdmbtr, "importe ml
+        fwrbtr      LIKE  zmmalbfact-fwrbtr, "importe md
+        farewr      LIKE  ekbe-arewr, "valor compensacion ml.
+        fareww      LIKE  ekbe-areww, "valor compensacion md.
+        fhswae      LIKE  zmmalbfact-fhswae, "moneda local
+        fwaers      LIKE  zmmalbfact-fwaers, "moneda documento
+        fhkont      LIKE  zmmalbfact-fhkont, "cuenta mayor. PS 58482
+*Start WSBUP-471 by I08005 24.04.2025 08:50:45
+        flifnr      TYPE rbkp-lifnr,
+        fname1      TYPE lfa1-name1,
+        fbeznk      TYPE rbkp-beznk,
+*End WSBUP-471 by I08005 24.04.2025 08:50:45
+*  fbamng  LIKE  zmmalbfact-fbamng,
+        cpudt       LIKE  ekbe-cpudt,
+* Diferencias y semaforo
+        icon        LIKE  icon-id,
+        park        LIKE  icon-id,
+        arewr       LIKE  ekbe-arewr,
+        areww       LIKE  ekbe-areww,
+        "bldat      LIKE  mkpf-bldat,
+        "cputm      LIKE mkpf-cputm,
+*  CUENTA  like  bseg-hkont,
+* ABG 15.10.2024
+        usnam_mkpf  LIKE kna1-name1,
+* ABG 15.10.2024
+* ABG 06.11.2024
+        knttp       LIKE ekpo-knttp,
+* ABG 06.11.2024
+* Colores de celda
+        cellcolors  TYPE lvc_t_scol,
+        "Cambio b23024 19/12/2024 ECOIS24-512
+        cellhotspot TYPE lvc_t_styl,
+        instid_a    TYPE srgbtbrel-instid_a,
+        typeid_a    TYPE srgbtbrel-typeid_a,
+        catid_a     TYPE srgbtbrel-catid_a,
+        "Fin cambio b23024 19/12/2024 ECOIS24-512
+        dsnam       TYPE dsnam,
+
+      END OF i_tab.
+
+DATA: BEGIN OF i_tab2 OCCURS 0,
+* Datos generales
+        bukrs  LIKE  ekko-bukrs,
+        werks  LIKE   ekpo-werks,
+        lifnr  LIKE  ekko-lifnr,
+        lfbnr  LIKE  ekbe-lfbnr,
+        axblnr LIKE  zmmalbfact-axblnr,
+        lfpos  LIKE  ekbe-lfpos,
+        lfgja  LIKE  ekbe-lfgja,
+
+        ebeln  LIKE  ekpo-ebeln,
+        ebelp  LIKE  ekpo-ebelp,
+        matnr  LIKE  ekbe-matnr,
+        mmfi   LIKE  zmmalbfact-mmfi,
+        bewtp  LIKE ekbe-bewtp,
+* Datos de albaran
+        abelnr LIKE  zmmalbfact-abelnr,
+        abuzei LIKE  zmmalbfact-abuzei,
+        agjahr LIKE  zmmalbfact-agjahr,
+        abudat LIKE  zmmalbfact-abudat,
+        afuera LIKE  zmmalbfact-afuera,
+        amenge LIKE  zmmalbfact-amenge,
+        admbtr LIKE  zmmalbfact-admbtr, "importe ml
+        awrbtr LIKE  zmmalbfact-awrbtr, "importe md
+        ahswae LIKE  zmmalbfact-ahswae, "moneda local
+        awaers LIKE  zmmalbfact-awaers, "moneda documento
+* Datos de factura
+        fbelnr LIKE  zmmalbfact-fbelnr,
+        fbuzei LIKE  zmmalbfact-fbuzei,
+        fgjahr LIKE  zmmalbfact-fgjahr,
+        fxblnr LIKE  zmmalbfact-fxblnr,
+        fbudat LIKE  zmmalbfact-fbudat,
+        ffuera LIKE  zmmalbfact-ffuera,
+        fmenge LIKE  zmmalbfact-fmenge,
+        fdmbtr LIKE  zmmalbfact-fdmbtr, "importe ml
+        fwrbtr LIKE  zmmalbfact-fwrbtr, "importe md
+        farewr LIKE  ekbe-arewr, "valor compensacion ml.
+        fareww LIKE  ekbe-areww, "valor compensacion md.
+        fhswae LIKE  zmmalbfact-fhswae, "moneda local
+        fwaers LIKE  zmmalbfact-fwaers, "moneda documento
+        fhkont LIKE  zmmalbfact-fhkont, "cuenta mayor. PS 58482
+        arewr  LIKE  ekbe-arewr,
+        areww  LIKE  ekbe-areww,
+      END OF i_tab2.
+DATA: difi LIKE ekbe-arewr.
+DATA: d_awkey LIKE bkpf-awkey.
+DATA: i_ekbe       TYPE SORTED TABLE OF t_ekbe
+        WITH NON-UNIQUE KEY xblnr
+        WITH HEADER LINE,
+      i_albaranes  TYPE SORTED TABLE OF t_ekbe
+             WITH NON-UNIQUE KEY lfbnr lfpos lfgja WITH HEADER LINE,
+      i_facturas   TYPE SORTED TABLE OF t_ekbe
+             WITH NON-UNIQUE KEY lfbnr lfpos lfgja WITH HEADER LINE,
+      i_documentos TYPE SORTED TABLE OF t_documentos
+             WITH NON-UNIQUE KEY lfbnr lfpos lfgja WITH HEADER LINE,
+      i_docs       TYPE SORTED TABLE OF t_docs
+             WITH NON-UNIQUE KEY gjahr belnr WITH HEADER LINE,
+      i_lifnr      TYPE SORTED TABLE OF t_lifnr
+             WITH UNIQUE KEY lifnr WITH HEADER LINE,
+      i_rbkp       TYPE SORTED TABLE OF t_rbkp
+             WITH UNIQUE KEY belnr gjahr WITH HEADER LINE,
+      i_park       TYPE TABLE OF t_park WITH HEADER LINE,
+      "Cambio b23024 19/12/2024 ECOIS24-512
+      gt_vbrk      TYPE SORTED TABLE OF  ty_s_vbrk
+       WITH UNIQUE KEY vbeln xblnr.
+"Fin Cambio b23024 19/12/2024 ECOIS24-512
+
+*-----------------------------------------------------------------------
+*   Variables
+*-----------------------------------------------------------------------
+CLASS: lcl_event_receiver DEFINITION DEFERRED.
+
+DATA:
+*Start WSBUP-524 by I08005 15.07.2025 14:30:20
+  "custom_container TYPE REF TO cl_gui_docking_container,
+*      custom_container     TYPE REF TO cl_gui_container,
+*End WSBUP-524 by I08005 15.07.2025 14:30:20
+
+  "cl_gui_custom_container,
+  splitter       TYPE REF TO cl_gui_splitter_container,
+  parent_grid    TYPE REF TO cl_gui_container,
+  grid           TYPE REF TO cl_gui_alv_grid,
+  event_handler  TYPE REF TO lcl_event_receiver,
+  d_okcode       LIKE sy-ucomm,
+  lr_cellcolor   TYPE lvc_s_scol,
+  "Cambio b23024 19/12/2024 ECOIS24-512
+  lr_cellhotspot TYPE lvc_s_styl.
+"Fin cambio b23024 19/12/2024 ECOIS24-512
+RANGES: ra_werks       FOR t001w-werks.
+
+*-----------------------------------------------------------------------
+*   PANTALLA DE SELECCIÓN
+*-----------------------------------------------------------------------
+* Selecciones generales
+SELECTION-SCREEN BEGIN OF BLOCK blq1 WITH FRAME TITLE TEXT-s01.
+PARAMETERS: p_bukrs LIKE ekko-bukrs OBLIGATORY MEMORY ID brk.
+SELECT-OPTIONS: s_werks FOR ekpo-werks MEMORY ID wrk,
+                s_lifnr FOR ekko-lifnr MATCHCODE OBJECT kred,
+                s_bstyp FOR ekko-bstyp,
+                s_ebeln FOR ekko-ebeln.
+
+
+* Selecciones para nota de entrega
+SELECTION-SCREEN BEGIN OF BLOCK blq2 WITH FRAME TITLE TEXT-s02.
+SELECT-OPTIONS: s_xblnr FOR ekbe-xblnr.  "Albarán proveedor
+SELECTION-SCREEN END OF BLOCK blq2.
+SELECTION-SCREEN BEGIN OF BLOCK blq3 WITH FRAME TITLE TEXT-s03.
+SELECT-OPTIONS: s_matnr FOR ekpo-matnr,
+                s_knttp FOR ekpo-knttp,
+                s_matkl FOR ekpo-matkl,
+                s_loekz FOR ekpo-loekz,
+                s_belnr FOR ekbe-belnr,  "Doc. de Material.
+                s_budat FOR ekbe-budat NO-EXTENSION.
+
+SELECTION-SCREEN END OF BLOCK blq3.
+
+SELECTION-SCREEN BEGIN OF BLOCK blq4 WITH FRAME TITLE TEXT-s03.
+PARAMETERS: p_lfbnr2 NO-DISPLAY,
+            p_lfbnr1 DEFAULT 'X' NO-DISPLAY,
+            p_lfbnr3 NO-DISPLAY.
+PARAMETERS: p_impor  AS CHECKBOX,
+            p_error  AS CHECKBOX DEFAULT 'X',
+            p_manual AS CHECKBOX,
+            p_viewsl AS CHECKBOX.
+
+"mod IDE: SDR 236
+PARAMETERS: rb_monl RADIOBUTTON GROUP g2 DEFAULT 'X', "moneda local
+            rb_mond RADIOBUTTON GROUP g2.             "moneda doc
+PARAMETER:  p_fecha AS CHECKBOX.
+PARAMETER: alv_def     LIKE disvariant-variant.
+SELECTION-SCREEN END OF BLOCK blq4.
+
+SELECTION-SCREEN: BEGIN OF BLOCK marco1 WITH FRAME TITLE TEXT-101.
+PARAMETERS: mm RADIOBUTTON GROUP g1 DEFAULT 'X'.
+PARAMETERS: fina RADIOBUTTON GROUP g1.
+SELECTION-SCREEN: END OF BLOCK marco1.
+
+SELECTION-SCREEN END OF BLOCK blq1.
+
+SELECTION-SCREEN: BEGIN OF LINE,
+                  PUSHBUTTON 1(32)   carg USER-COMMAND zeminv,
+
+                  PUSHBUTTON 40(32)  dife USER-COMMAND price,
+
+                  PUSHBUTTON 80(32)  avis USER-COMMAND avisos.
+SELECTION-SCREEN END OF LINE.
+
+* Selecciones para nota de entrega
+
+INITIALIZATION.
+  DATA: v_texto1(30).
+
+  CONCATENATE '@FK@'  TEXT-011 INTO v_texto1.
+  MOVE v_texto1 TO carg.
+  CLEAR v_texto1.
+  CONCATENATE '@2B@'  TEXT-012 INTO v_texto1.
+  MOVE v_texto1 TO dife.
+  CLEAR v_texto1.
+  CONCATENATE '@1V@'  TEXT-013 INTO v_texto1.
+  MOVE v_texto1 TO avis.
+  CLEAR v_texto1.
+
+  s_budat-low(4)  = sy-datum(4).
+  s_budat-low+4(4)  = '0101'.
+  s_budat-high = sy-datum.
+  APPEND s_budat.
+
+AT SELECTION-SCREEN.
+  CASE sy-ucomm.
+    WHEN 'ZEMINV'.
+      CLEAR sy-ucomm.
+      SUBMIT zresdedimoninv VIA SELECTION-SCREEN AND RETURN.
+    WHEN 'PRICE'.
+      SUBMIT zm07msal2_dif VIA SELECTION-SCREEN AND RETURN.
+    WHEN 'AVISOS'.
+      CLEAR sy-ucomm.
+      SUBMIT zgen_avisos VIA SELECTION-SCREEN AND RETURN.
+  ENDCASE.
+*-----------------------------------------------------------------------
+*   Lógica del report
+*-----------------------------------------------------------------------
+AT SELECTION-SCREEN OUTPUT.
+  LOOP AT SCREEN.
+    IF screen-name = 'S_BUDAT-HIGH'.
+      screen-required = 1.
+      MODIFY SCREEN.
+    ENDIF.
+  ENDLOOP.
+
+AT SELECTION-SCREEN ON p_bukrs.
+  IF p_bukrs IS NOT INITIAL.
+    SELECT SINGLE bukrs
+      INTO p_bukrs
+      FROM t001
+    WHERE bukrs = p_bukrs.
+    IF sy-subrc <> 0.
+*     La sociedad no existe
+      MESSAGE e144(69).
+    ELSE.
+      PERFORM comprobar_autorizacion_soc USING p_bukrs.
+    ENDIF.
+  ENDIF.
+
+AT SELECTION-SCREEN ON s_werks.
+* Si se han seleccionado centros compruebo autorizaciones
+  IF s_werks[] IS NOT INITIAL.
+    REFRESH ra_werks.
+    ra_werks = s_werks.
+    ra_werks[] = s_werks[].
+
+    SELECT *
+        FROM t001w
+        WHERE werks IN ra_werks.
+      PERFORM comprobar_autorizacion_centro USING t001w-werks.
+    ENDSELECT.
+
+* Si no s ha seleccionado ninguno busco aquellos a los que la persona
+* tenga acceso
+  ELSEIF p_bukrs IS NOT INITIAL.
+    REFRESH ra_werks.
+    SELECT werks
+        INTO ra_werks-low
+        FROM t001k JOIN t001w
+          ON t001k~bwkey = t001w~bwkey
+        WHERE bukrs = p_bukrs.
+*      AUTHORITY-CHECK OBJECT 'Z_BO_WERKS'       " Comment add by sujal
+*        ID 'WERKS'
+*        FIELD ra_werks-low.
+      IF sy-subrc = 0.
+        ra_werks-sign = 'I'.
+        ra_werks-option = 'EQ'.
+        APPEND ra_werks.
+      ENDIF.
+    ENDSELECT.
+    CLEAR ra_werks.
+    IF ra_werks[] IS INITIAL.
+      MESSAGE e855(m3).
+    ENDIF.
+  ENDIF.
+
+START-OF-SELECTION.
+  PERFORM f_seleccionar_ekbe.
+  IF p_manual IS NOT INITIAL.
+    PERFORM f_seleccionar_manuales.
+  ENDIF.
+  PERFORM f_fusionar_ekbe.
+
+END-OF-SELECTION.
+  CALL SCREEN 9000.
+
+
+************************************************************************
+* Clases
+************************************************************************
+
+*&---------------------------------------------------------------------*
+*&      CLASS lcl_event_receiver
+*&---------------------------------------------------------------------*
+*
+*----------------------------------------------------------------------*
+CLASS lcl_event_receiver DEFINITION.
+  PUBLIC SECTION.
+    METHODS:
+      handle_hotspot_click
+                  FOR EVENT hotspot_click OF cl_gui_alv_grid
+        IMPORTING es_row_no e_column_id.
+    METHODS:
+* DMG Ini INC0209254 show the invoice parked
+*Doble click control
+      handle_double_click FOR EVENT double_click OF cl_gui_alv_grid
+        IMPORTING e_row e_column es_row_no.
+* DMG Fin INC0209254 show the invoice parked
+ENDCLASS.                    "lcl_event_receiver DEFINITION
+
+
+*----------------------------------------------------------------------*
+*       CLASS lcl_event_receiver IMPLEMENTATION
+*----------------------------------------------------------------------*
+*
+*----------------------------------------------------------------------*
+CLASS lcl_event_receiver IMPLEMENTATION.
+  METHOD handle_hotspot_click.
+    DATA: lr_itab  LIKE i_tab.
+
+    READ TABLE i_tab INTO lr_itab INDEX es_row_no-row_id.
+    IF sy-subrc = 0.
+      IF e_column_id-fieldname = 'ABELNR'.
+        CHECK lr_itab-abelnr IS NOT INITIAL.
+*       Si es un movimiento manual
+*       IF lr_itab-lfbnr = '9999999999'.
+        IF lr_itab-lfpos = '9999'
+          AND lr_itab-lfgja = '9999'
+          OR fina = 'X'.
+          SET PARAMETER ID 'BLN' FIELD lr_itab-abelnr.
+          SET PARAMETER ID 'BUK' FIELD p_bukrs.
+          SET PARAMETER ID 'GJR' FIELD lr_itab-agjahr.
+          CALL TRANSACTION 'FB03' AND SKIP FIRST SCREEN.
+
+        ELSE.
+          SET PARAMETER ID 'MBN' FIELD lr_itab-abelnr.
+          SET PARAMETER ID 'MJA' FIELD lr_itab-agjahr.
+          SET PARAMETER ID 'BUK' FIELD lr_itab-bukrs.
+          CALL FUNCTION 'MIGO_DIALOG'
+            EXPORTING
+              i_action            = 'A04'
+              i_refdoc            = 'R02'
+              i_notree            = 'X'
+              i_skip_first_screen = 'X'
+              i_okcode            = 'OK_GO'
+              i_mblnr             = lr_itab-abelnr
+              i_mjahr             = lr_itab-agjahr
+            EXCEPTIONS
+              illegal_combination = 1
+              OTHERS              = 2.
+        ENDIF.
+
+      ELSEIF e_column_id-fieldname = 'FBELNR'.
+        CHECK lr_itab-fbelnr IS NOT INITIAL.
+        IF fina = 'X'.
+          SET PARAMETER ID 'BLN' FIELD lr_itab-fbelnr.
+          SET PARAMETER ID 'BUK' FIELD p_bukrs.
+          SET PARAMETER ID 'GJR' FIELD lr_itab-fgjahr.
+          CALL TRANSACTION 'FB03' AND SKIP FIRST SCREEN.
+        ELSE.
+          IF lr_itab-bewtp = 'K'.
+            SET PARAMETER ID 'KBN' FIELD lr_itab-fbelnr.
+            SET PARAMETER ID 'GJR' FIELD lr_itab-fgjahr.
+            CALL TRANSACTION 'MR11SHOW' AND SKIP FIRST SCREEN.
+
+          ELSE.
+            SET PARAMETER ID 'RBN' FIELD lr_itab-fbelnr.
+            SET PARAMETER ID 'GJR' FIELD lr_itab-fgjahr.
+            CALL TRANSACTION 'MIR4' AND SKIP FIRST SCREEN.
+          ENDIF.
+        ENDIF.
+
+        "Cambio b23024 19/12/2024 ECOIS24-512 " de momento no funciona
+        "no se ejecuta pq ninguna factura externa esta subrayada
+      ELSEIF e_column_id-fieldname = 'FXBLNR'.
+
+        DATA: ls_object    TYPE sibflporb,
+              save_request TYPE sgs_flag.
+
+        ls_object-instid = lr_itab-instid_a.
+        ls_object-typeid = lr_itab-typeid_a.
+        ls_object-catid = lr_itab-catid_a." 'BO'.
+        CALL FUNCTION 'GOS_ATTACHMENT_LIST_POPUP'
+          EXPORTING
+            is_object       = ls_object
+            ip_mode         = 'E' " Edit mode
+          IMPORTING
+            ep_save_request = save_request.
+        IF save_request = 'X'.
+          COMMIT WORK.
+        ENDIF.
+        "Fin cambio b23024 19/12/2024 ECOIS24-512
+
+      ENDIF.
+    ENDIF.
+  ENDMETHOD . "handle_double_click
+* DMG Ini INC0209254 show the invoice parked
+  METHOD handle_double_click .
+    DATA: lr_itab      LIKE i_tab,
+          ls_park      TYPE t_park,
+          i_park_popup TYPE TABLE OF t_park.
+    REFRESH i_park_popup.
+*    Mostramos popup con informacion de la tabla i_park
+    READ TABLE i_tab INTO lr_itab INDEX es_row_no-row_id.
+    IF sy-subrc = 0.
+      IF e_column-fieldname = 'PARK'.
+
+        LOOP AT i_park INTO ls_park
+          WHERE ebeln = lr_itab-ebeln AND
+                ebelp = lr_itab-ebelp AND
+                lfgja = lr_itab-lfgja AND
+                lfbnr = lr_itab-lfbnr AND
+                lfpos = lr_itab-lfpos AND
+                xblnr = lr_itab-axblnr.
+
+          APPEND ls_park TO i_park_popup.
+        ENDLOOP.
+
+        CHECK i_park_popup[] IS NOT INITIAL.
+
+        DATA go_alv TYPE REF TO cl_salv_table.
+*Generamos un listado pop-up
+        TRY.
+            cl_salv_table=>factory(
+              IMPORTING
+                r_salv_table = go_alv
+              CHANGING
+                t_table      = i_park_popup[] ).
+
+          CATCH cx_salv_msg.
+        ENDTRY.
+
+        DATA: lr_functions TYPE REF TO cl_salv_functions_list.
+
+        lr_functions = go_alv->get_functions( ).
+        lr_functions->set_all( 'X' ).
+
+        IF go_alv IS BOUND.
+
+          go_alv->set_screen_popup(
+            start_column = 10
+            end_column  = 150
+            start_line  = 10
+            end_line    = 50
+            ).
+
+
+          go_alv->display( ).
+
+        ENDIF.
+
+      ENDIF.
+    ENDIF.
+
+  ENDMETHOD.
+* DMG Fin INC0209254 show the invoice parked
+ENDCLASS.                    "lcl_event_receiver IMPLEMENTATION
+
+*-----------------------------------------------------------------------
+*   DEFINICIÓN DE SUBRUTINAS
+*-----------------------------------------------------------------------
+*&---------------------------------------------------------------------*
+*&      Form  f_seleccionar_ekbe
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM f_seleccionar_ekbe.
+  RANGES: ra_xblnr FOR i_ekbe-xblnr.
+  RANGES: ra_budat FOR ekbe-budat.
+  DATA: auxyear(4) TYPE n.
+  LOOP AT s_budat.
+    IF s_budat-low IS INITIAL.
+      s_budat-low = '19000101'.
+      MODIFY s_budat.
+    ENDIF.
+    ra_budat-option = 'BT'.
+    ra_budat-sign = 'I'.
+    auxyear = s_budat-low(4) - 1.
+    CONCATENATE auxyear '0101' INTO ra_budat-low.
+    IF s_budat-high(4) = '9999'.
+      auxyear = s_budat-high(4).
+    ELSE.
+      auxyear = s_budat-high(4) + 1.
+    ENDIF.
+
+    CONCATENATE auxyear '1231' INTO ra_budat-high.
+  ENDLOOP.
+  IF p_fecha IS INITIAL.
+    APPEND ra_budat.
+  ENDIF.
+
+
+** No filtramos por budat porque es posible que nos lleguen facturas de
+** un albarán en otros periodos.
+  SELECT ekbe~lfbnr  ekbe~lfpos  ekbe~lfgja  ekbe~belnr  ekbe~buzei
+         ekbe~gjahr  ekbe~bewtp  ekbe~bwart  ekbe~shkzg  ekpo~ebeln
+         ekpo~ebelp  ekpo~txz01  ekbe~xblnr  ekbe~budat  ekko~waers
+         ekko~lifnr  ekko~ekorg  ekko~bukrs  ekbe~werks  ekbe~matnr
+         ekbe~menge  ekbe~dmbtr  ekbe~wrbtr  ekbe~arewr  ekbe~areww
+         ekbe~hswae  ekbe~bamng  ekpo~bstyp  ekpo~retpo  ekbe~cpudt
+         "Cambio B23024 15.04.2024 ECOIS24-119
+         ekpo~meins ekbe~bwart ekpo~loekz ekpo~knttp
+         "Fin Cambio B23024
+    INTO CORRESPONDING FIELDS OF TABLE i_ekbe
+    FROM ekko
+    JOIN ekbe
+      ON ekko~ebeln = ekbe~ebeln
+    JOIN ekpo
+      ON ekko~ebeln = ekpo~ebeln
+     AND ekbe~ebelp = ekpo~ebelp
+    WHERE ekko~bukrs =  p_bukrs
+      AND ekko~lifnr      IN s_lifnr
+      AND ekko~lifnr      <> space
+      AND ekpo~werks IN ra_werks
+* ABG Añadir imputación 11.06.2024
+      AND ekpo~knttp IN s_knttp
+* ABG Añadir imputación 11.06.2024
+      AND ekbe~xblnr      IN s_xblnr
+      AND ekpo~loekz IN s_loekz
+      AND ekpo~matnr IN s_matnr
+      AND ekpo~matkl IN s_matkl
+      AND ekko~ebeln IN s_ebeln
+      AND ekko~bstyp IN s_bstyp
+      AND ekbe~lfbnr     IN s_belnr
+      AND ekbe~belnr     <> space
+
+      AND ekpo~wepos     = 'X'
+    "filtramos un año antes y despues. SDR 236
+  AND ekbe~budat     IN  ra_budat.
+  .
+
+* En función del radiobutton borro algunos registros
+  IF p_lfbnr2 IS NOT INITIAL.
+    DELETE i_ekbe WHERE lfbnr IS INITIAL
+                    AND budat NOT IN s_budat.
+  ELSEIF p_lfbnr3 IS NOT INITIAL.
+    DELETE i_ekbe WHERE lfbnr IS INITIAL.
+  ENDIF.
+*si el campo ref esta vacio lo rellenamos con el nº de pedido para que
+*lo case.
+  DATA: d_idx LIKE sy-tabix.
+  LOOP AT i_ekbe.
+    d_idx = sy-tabix.
+    IF i_ekbe-bewtp = 'T'.
+      "Facturas preliminares/retenidas
+      MOVE-CORRESPONDING i_ekbe TO i_park.
+      APPEND i_park.
+      DELETE i_ekbe INDEX d_idx.
+    ELSEIF i_ekbe-lfbnr = 0.
+      i_ekbe-lfbnr(6)   = i_ekbe-ebeln+4(6).
+      i_ekbe-lfbnr+6(4) = i_ekbe-ebelp+1(4).
+      i_ekbe-lfpos  = i_ekbe-ebelp.
+      i_ekbe-lfgja  = i_ekbe-budat(4).
+      MODIFY i_ekbe.
+    ENDIF.
+  ENDLOOP.
+
+
+  "Cambio B23024 15.04.2024 ECOIS24-119
+  DATA: d_idx_109 LIKE sy-tabix,
+        ld_meins  TYPE string,
+        ld_meins2 TYPE string,
+        ld_meins3 TYPE string.
+
+  LOOP AT i_ekbe.
+    d_idx_109 = sy-tabix.
+    IF i_ekbe-bwart = '109'.
+      DELETE i_ekbe INDEX d_idx_109.
+      CONTINUE.
+    ENDIF.
+
+  ENDLOOP.
+  "fin cambio B23024
+
+
+
+* Ahora buscaré todos los albaranes en fechas y todas las facturas en
+* fechas, para luego buscar los albaranes y facturas relacionados con
+* ellos y que no estén en fechas.
+  LOOP AT i_ekbe WHERE budat IN s_budat.
+    IF i_ekbe-shkzg = 'H'.
+      i_ekbe-menge = - i_ekbe-menge.
+      i_ekbe-dmbtr = - i_ekbe-dmbtr."importe moneda local
+      i_ekbe-wrbtr = - i_ekbe-wrbtr."importe moneda documento
+      i_ekbe-arewr = - i_ekbe-arewr."valor compensacion ml.
+      i_ekbe-areww = - i_ekbe-areww."valor compensacion md
+      i_ekbe-bamng = - i_ekbe-bamng.
+    ENDIF.
+
+    IF i_ekbe-bewtp = 'E'. "OR i_ekbe-bewtp = 'O'.
+*     Añado el documento de referencia al rango
+      ra_xblnr-low    = i_ekbe-xblnr.
+      ra_xblnr-sign   = 'I'.
+      ra_xblnr-option = 'EQ'.
+      APPEND ra_xblnr.
+      i_ekbe-mmfi = 'MM'.
+      INSERT i_ekbe INTO TABLE i_albaranes.
+      i_documentos-lfgja = i_ekbe-lfgja.
+      i_documentos-lfbnr = i_ekbe-lfbnr.
+      i_documentos-lfpos = i_ekbe-lfpos.
+      INSERT i_documentos INTO TABLE i_documentos.
+      i_docs-gjahr = i_ekbe-gjahr.
+      i_docs-belnr = i_ekbe-belnr.
+      INSERT i_docs INTO TABLE i_docs.
+
+    ELSEIF i_ekbe-bewtp = 'Q' OR i_ekbe-bewtp = 'K' OR
+           i_ekbe-bewtp = 'N' OR i_ekbe-bewtp = 'R'.
+      "OR i_ekbe-bewtp = 'W' OR
+      "i_ekbe-bewtp = 'T'.
+      ra_xblnr-low    = i_ekbe-xblnr.
+      ra_xblnr-sign   = 'I'.
+      ra_xblnr-option = 'EQ'.
+      APPEND ra_xblnr.
+      INSERT i_ekbe INTO TABLE i_facturas.
+      i_documentos-lfgja = i_ekbe-lfgja.
+      i_documentos-lfbnr = i_ekbe-lfbnr.
+      i_documentos-lfpos = i_ekbe-lfpos.
+      INSERT i_documentos INTO TABLE i_documentos.
+      i_docs-gjahr = i_ekbe-gjahr.
+      i_docs-belnr = i_ekbe-belnr.
+      INSERT i_docs INTO TABLE i_docs.
+    ENDIF.
+*   Borramos el registro para que la tabla se haga mas ligera
+    DELETE i_ekbe.
+  ENDLOOP.
+
+* Borramos tambien los registros cuyo documento no esté entre los que
+* tenemos en el rango
+  IF ra_xblnr[] IS NOT INITIAL.
+    SORT ra_xblnr.
+    DELETE ADJACENT DUPLICATES FROM ra_xblnr.
+    DELETE i_ekbe WHERE xblnr NOT IN ra_xblnr.
+  ENDIF.
+
+* Una vez que tengo los que entran en fechas, guardo los que no están,
+* pero sin cantidades para que no afecten a la suma. Tambien guardamos
+* ya el color que tendrán estas celdas.
+* Primero, docuementos fuera de fechas referentes a albaranes
+  LOOP AT i_albaranes WHERE budat IN s_budat.
+    LOOP AT i_ekbe WHERE budat NOT IN s_budat
+                     AND xblnr = i_albaranes-xblnr
+                     AND lfbnr = i_albaranes-lfbnr
+                     AND lfpos = i_albaranes-lfpos.
+
+      i_ekbe-fuera = 'X'.
+      IF i_ekbe-bewtp = 'E'. "OR i_ekbe-bewtp = 'O'.
+        PERFORM f_colorear_albaran TABLES i_ekbe-cellcolors.
+        IF p_impor IS INITIAL.
+          CLEAR i_ekbe-wrbtr. "importe moneda documento
+          CLEAR i_ekbe-dmbtr. "importe moneda local
+          CLEAR i_ekbe-arewr. "valor compensacion ml.
+          CLEAR i_ekbe-areww. "valor compensacion md.
+        ENDIF.
+        i_ekbe-mmfi = 'MM'.
+        INSERT i_ekbe INTO TABLE i_albaranes.
+        i_documentos-lfgja = i_ekbe-lfgja.
+        i_documentos-lfbnr = i_ekbe-lfbnr.
+        i_documentos-lfpos = i_ekbe-lfpos.
+        INSERT i_documentos INTO TABLE i_documentos.
+        i_docs-gjahr = i_ekbe-gjahr.
+        i_docs-belnr = i_ekbe-belnr.
+        INSERT i_docs INTO TABLE i_docs.
+*       Borramos el registro para que la tabla se haga mas ligera
+        DELETE i_ekbe.
+      ELSEIF i_ekbe-bewtp = 'Q' OR i_ekbe-bewtp = 'K' OR
+             i_ekbe-bewtp = 'N' OR i_ekbe-bewtp = 'R'.
+        "OR i_ekbe-bewtp = 'W' OR
+        "i_ekbe-bewtp = 'T'.
+        PERFORM f_colorear_factura TABLES i_ekbe-cellcolors.
+        IF p_impor IS INITIAL.
+          CLEAR i_ekbe-wrbtr. "importe moneda documento
+          CLEAR i_ekbe-dmbtr. "importe moneda local
+          CLEAR i_ekbe-arewr. "valor compensacion ml.
+          CLEAR i_ekbe-areww. "valor compensacion md.
+        ENDIF.
+        INSERT i_ekbe INTO TABLE i_facturas.
+        i_documentos-lfgja = i_ekbe-lfgja.
+        i_documentos-lfbnr = i_ekbe-lfbnr.
+        i_documentos-lfpos = i_ekbe-lfpos.
+        INSERT i_documentos INTO TABLE i_documentos.
+        i_docs-gjahr = i_ekbe-gjahr.
+        i_docs-belnr = i_ekbe-belnr.
+        INSERT i_docs INTO TABLE i_docs.
+*       Borramos el registro para que la tabla se haga mas ligera
+        DELETE i_ekbe.
+      ENDIF.
+    ENDLOOP.
+  ENDLOOP.
+
+* Ahora, docuementos fuera de fechas referentes a facturas
+  LOOP AT i_facturas WHERE budat IN s_budat.
+    LOOP AT i_ekbe WHERE budat NOT IN s_budat
+                     AND xblnr = i_facturas-xblnr
+                     AND lfbnr = i_facturas-lfbnr
+                     AND lfpos = i_facturas-lfpos.
+      i_ekbe-fuera = 'X'.
+      IF i_ekbe-bewtp = 'E'. "OR i_ekbe-bewtp = 'O'.
+        PERFORM f_colorear_albaran TABLES i_ekbe-cellcolors.
+        IF p_impor IS INITIAL.
+          CLEAR i_ekbe-wrbtr. "importe moneda documento
+          CLEAR i_ekbe-dmbtr. "importe moneda local
+          CLEAR i_ekbe-arewr. "valor compensacion ml.
+          CLEAR i_ekbe-areww. "valor compensacion md.
+        ENDIF.
+        i_ekbe-mmfi = 'MM'.
+        INSERT i_ekbe INTO TABLE i_albaranes.
+        i_documentos-lfgja = i_ekbe-lfgja.
+        i_documentos-lfbnr = i_ekbe-lfbnr.
+        i_documentos-lfpos = i_ekbe-lfpos.
+        INSERT i_documentos INTO TABLE i_documentos.
+        i_docs-gjahr = i_ekbe-gjahr.
+        i_docs-belnr = i_ekbe-belnr.
+        INSERT i_docs INTO TABLE i_docs.
+*       Borramos el registro para que la tabla se haga mas ligera
+        DELETE i_ekbe.
+      ELSEIF i_ekbe-bewtp = 'Q' OR i_ekbe-bewtp = 'K' OR
+             i_ekbe-bewtp = 'N' OR i_ekbe-bewtp = 'R'.
+        "OR i_ekbe-bewtp = 'W' OR
+        "i_ekbe-bewtp = 'T'.
+        PERFORM f_colorear_factura TABLES i_ekbe-cellcolors.
+        IF p_impor IS INITIAL.
+          CLEAR i_ekbe-wrbtr. "importe moneda documento
+          CLEAR i_ekbe-dmbtr. "importe moneda local
+          CLEAR i_ekbe-arewr. "valor compensacion ml.
+          CLEAR i_ekbe-areww. "valor compensacion md.
+        ENDIF.
+        INSERT i_ekbe INTO TABLE i_facturas.
+        i_documentos-lfgja = i_ekbe-lfgja.
+        i_documentos-lfbnr = i_ekbe-lfbnr.
+        i_documentos-lfpos = i_ekbe-lfpos.
+        INSERT i_documentos INTO TABLE i_documentos.
+        i_docs-gjahr = i_ekbe-gjahr.
+        i_docs-belnr = i_ekbe-belnr.
+        INSERT i_docs INTO TABLE i_docs.
+*       Borramos el registro para que la tabla se haga mas ligera
+        DELETE i_ekbe.
+      ENDIF.
+    ENDLOOP.
+  ENDLOOP.
+ENDFORM.                    " f_seleccionar_ekbe
+
+*&---------------------------------------------------------------------*
+*&      Form  f_seleccionar_manuales
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM f_seleccionar_manuales.
+  DATA:   li_bseg TYPE TABLE OF bseg WITH HEADER LINE.
+  RANGES: ra_cuenta FOR t030-konts.
+
+  REFRESH ra_cuenta.
+
+  SELECT konts
+      INTO ra_cuenta-low
+      FROM t030
+      WHERE ktosl = 'WRX'
+        AND bwmod = p_bukrs.
+    "AND konts IN cuentap.
+    ra_cuenta-sign ='I'.
+    ra_cuenta-option = 'EQ'.
+    APPEND ra_cuenta.
+  ENDSELECT.
+  IF sy-subrc <> 0.
+*BUSCAMOS POR PLAN CONTABLE
+    SELECT SINGLE * FROM t001 WHERE bukrs = p_bukrs.
+    SELECT konts
+          INTO ra_cuenta-low
+          FROM t030
+          WHERE ktosl = 'WRX'
+            AND ktopl = t001-ktopl.
+      "AND konts IN cuentap.
+      ra_cuenta-sign ='I'.
+      ra_cuenta-option = 'EQ'.
+      APPEND ra_cuenta.
+    ENDSELECT.
+
+
+
+  ENDIF.
+
+*buscamos documentos contables de las cuentas implicadas
+  REFRESH li_bseg.
+  SELECT *
+    INTO TABLE li_bseg
+    FROM bseg
+    WHERE bukrs = p_bukrs
+      AND gjahr >= s_budat-low(4)
+      AND gjahr <= s_budat-high(4)
+      AND hkont IN ra_cuenta
+  AND ktosl <> 'WRX'.
+
+*si solo se piden la abiertas borramos las compensadas.
+  IF p_error = 'X'.
+    DELETE li_bseg WHERE augbl
+    <> 0.
+  ENDIF.
+
+
+  LOOP AT li_bseg.
+    SELECT SINGLE *
+      FROM bkpf
+      WHERE budat IN s_budat
+        AND bukrs = p_bukrs
+        AND belnr = li_bseg-belnr
+        AND gjahr = li_bseg-gjahr
+    AND  bstat = space.        "solo documentos no preliminares
+
+    IF sy-subrc = 0.
+*    CLEAR docf.
+**BUSCAMOS LA CABECERA
+
+*SI ESTA ENTRE LAS FECHAS SELECCIONADAS
+*MIRAMOS SI ESTA ENTRE LOS DOCUMENTOS LEIDOS ANTERIORMENTE del pedido
+*MOTAMOS CLAVE
+*      READ TABLE i_docs WITH TABLE KEY gjahr = bkpf-awkey+10(4)
+*                                       belnr = bkpf-awkey(10).
+*      IF sy-subrc = 0 AND li_bseg-ktosl <> 'WRX'.
+*        sy-subrc = 8.
+*      ENDIF.
+*si no existia lo añadimos
+*      IF sy-subrc <> 0.
+      CLEAR i_albaranes.
+      i_albaranes-hkont = li_bseg-hkont.
+      i_albaranes-budat = bkpf-budat.
+      "mod IDE SDR 236
+      "i_albaranes-waers = bkpf-hwaer.
+      i_albaranes-hswae = bkpf-hwaer. "moneda local
+      i_albaranes-waers = bkpf-waers. "moneda documento
+
+      i_albaranes-bukrs = bkpf-bukrs.
+      i_albaranes-xblnr = bkpf-xblnr.
+      i_albaranes-lfbnr = bkpf-tcode.
+      i_albaranes-txz01 = bkpf-bktxt.
+      i_albaranes-lfpos = '9999'.
+      i_albaranes-lfgja = '9999'.
+*
+      IF li_bseg-shkzg = 'S'.
+        i_albaranes-menge = - li_bseg-menge.
+        i_albaranes-dmbtr = - li_bseg-dmbtr. "importe moneda local
+        i_albaranes-wrbtr = - li_bseg-wrbtr. "importe moneda documento
+      ELSE.
+        i_albaranes-menge = li_bseg-menge.
+        i_albaranes-dmbtr = li_bseg-dmbtr.   "importe moneda local
+        i_albaranes-wrbtr = - li_bseg-wrbtr. "importe moneda documento
+      ENDIF.
+
+*BUSMAMOS MATERIAL
+      IF li_bseg-matnr <> space.
+        i_albaranes-matnr = li_bseg-matnr.
+      ELSE.
+*BUSCAMOS SI ES CONSIGNA
+        SELECT SINGLE *
+          FROM rkwa
+         WHERE belnr = li_bseg-belnr
+           AND gjahr = li_bseg-gjahr
+           AND bukrs = p_bukrs
+        AND buzei = li_bseg-buzei.
+        IF sy-subrc = 0.
+          i_albaranes-matnr = rkwa-matnr.
+        ELSE.
+*si no es consigna miramos el importe
+
+        ENDIF.
+      ENDIF.
+
+*******moneda
+*        itabx-waers = t001-waers.
+      "mod IDE SDR 236
+      "i_albaranes-waers = bkpf-hwaer.
+      i_albaranes-hswae = bkpf-hwaer. "moneda local
+      i_albaranes-waers = bkpf-waers. "moneda documento
+
+      i_albaranes-belnr = bkpf-belnr.
+      i_albaranes-gjahr = bkpf-gjahr.
+
+*si es un apunte a proveedor
+      IF li_bseg-lifnr <> 0.
+*          itabx-lifnr = bseg-lifnr.
+        i_albaranes-lifnr = li_bseg-lifnr.
+      ELSE.
+*si no lleva proveedor
+        SELECT SINGLE *
+          FROM *bseg
+         WHERE belnr = bkpf-belnr
+           AND bukrs = p_bukrs
+           AND gjahr = li_bseg-gjahr
+        AND lifnr <> space.
+        IF sy-subrc = 0.
+*            itabx-lifnr = *bseg-lifnr.
+          i_albaranes-lifnr = *bseg-lifnr.
+        ELSE.
+          i_albaranes-lifnr = '999999999'.
+        ENDIF.
+      ENDIF.
+      i_albaranes-mmfi  = 'FI'.
+
+*si es consigna lo marcamos como KO
+      IF li_bseg-ktosl = 'KON' OR bkpf-tcode = 'MRKO'.
+        i_albaranes-mmfi  = 'KO'.
+      ENDIF.
+      INSERT i_albaranes INTO TABLE i_albaranes.
+      i_documentos-lfgja = i_albaranes-lfgja.
+      i_documentos-lfbnr = i_albaranes-lfbnr.
+      i_documentos-lfpos = i_albaranes-lfpos.
+      INSERT i_documentos INTO TABLE i_documentos.
+*      ELSE.
+*      ENDIF.
+    ENDIF.
+  ENDLOOP.
+
+
+ENDFORM.                    " f_seleccionar_manuales
+
+
+*&---------------------------------------------------------------------*
+*&      Form  f_fusionar_ekbe
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM f_fusionar_ekbe.
+  DATA: ld_cnt      TYPE sy-tabix,
+        li_tabaux   LIKE i_tab OCCURS 0 WITH HEADER LINE,
+        ld_semaforo TYPE icon_d,
+        ld_mmfi     LIKE i_tab-mmfi,
+        compen      LIKE bseg-augbl,
+        indice      LIKE sy-tabix,
+        ld_sum      LIKE i_tab-arewr,
+        dl_user03   LIKE  usr03.
+
+  DATA: d_idx2 LIKE sy-tabix.
+  "Cambio b23024 19/12/2024 ECOIS24-512
+  DATA: lr_xblnr TYPE RANGE OF rbkp-xblnr.
+  "Fin Cambio b23024 19/12/2024 ECOIS24-512
+
+* En este punto ya tengo en las tablas de albaranes y facturas todos los
+* que tengo que cruzar, así que me dedicaré a cruzarlos para despues
+* mostrar el ALV
+*  SORT: i_albaranes BY lfbnr lfpos lfgja budat,
+*        i_facturas  BY lfbnr lfpos lfgja budat.
+
+  REFRESH: i_tab,
+           i_lifnr.
+
+  DELETE ADJACENT DUPLICATES FROM i_documentos.
+
+
+
+* Selecciono todos los números de factura externa para así evitar tantas
+* lecturas a la RBKP
+  SELECT DISTINCT belnr gjahr xblnr lifnr beznk
+    INTO TABLE i_rbkp
+    FROM rbkp
+    FOR ALL ENTRIES IN i_docs
+    WHERE belnr = i_docs-belnr
+    AND gjahr = i_docs-gjahr
+    .
+*Start WSBUP-471 by I08005 24.04.2025 09:02:52
+  DATA: BEGIN OF ls_lifnr,
+          lifnr LIKE lfa1-lifnr,
+        END OF ls_lifnr,
+        lt_lifnr LIKE TABLE OF ls_lifnr.
+
+*  DATA lr_lifnr TYPE RANGE OF lfa1-lifnr.
+*  "rango con los distintos valores de lifnr en i_albaranes
+*  lr_lifnr = VALUE #(
+*          FOR GROUPS gr1_lifnr OF ls_alb IN i_albaranes
+*        GROUP BY ls_alb-lifnr
+*        WITHOUT MEMBERS ( sign = 'I' option = 'EQ' low = gr1_lifnr )
+*      ).
+*  "añado los distintos valores de lifnr en i_rbkp
+*  lr_lifnr = VALUE #( BASE lr_lifnr
+*          FOR GROUPS gr2_lifnr OF ls_rbkp IN i_rbkp
+*        GROUP BY ls_rbkp-lifnr
+*        WITHOUT MEMBERS ( sign = 'I' option = 'EQ' low = gr2_lifnr )
+*
+*      ).
+*  "ordeno, comparo y borro.
+*  DELETE lr_lifnr WHERE low IS INITIAL.
+*  SORT lr_lifnr BY low.
+*  DELETE ADJACENT DUPLICATES FROM lr_lifnr COMPARING low.
+
+  lt_lifnr[] = VALUE #(
+          FOR GROUPS gr1_lifnr OF ls_alb IN i_albaranes
+        GROUP BY ls_alb-lifnr
+        WITHOUT MEMBERS ( lifnr = gr1_lifnr )
+      ).
+  DELETE lt_lifnr WHERE lifnr IS INITIAL.
+  SORT lt_lifnr..
+  DELETE ADJACENT DUPLICATES FROM lt_lifnr COMPARING lifnr.
+  DATA:lt_aux_lifnr TYPE TABLE OF t_lifnr.
+  IF lt_lifnr[] IS NOT INITIAL.
+    SELECT DISTINCT lifnr name1
+       INTO TABLE lt_aux_lifnr
+       FROM lfa1
+       FOR ALL ENTRIES IN lt_lifnr
+       WHERE lifnr = lt_lifnr-lifnr.
+  ENDIF.
+*  "añado los distintos valores de lifnr en i_rbkp
+  lt_lifnr[] = VALUE #(
+          FOR GROUPS gr2_lifnr OF ls_rbkp IN i_rbkp
+        GROUP BY ls_rbkp-lifnr
+        WITHOUT MEMBERS ( lifnr = gr2_lifnr )
+
+      ).
+  DELETE lt_lifnr WHERE lifnr IS INITIAL.
+  SORT lt_lifnr..
+  DELETE ADJACENT DUPLICATES FROM lt_lifnr COMPARING lifnr.
+  IF lt_lifnr[] IS NOT INITIAL.
+
+
+    SELECT DISTINCT lifnr name1
+       APPENDING TABLE lt_aux_lifnr
+       FROM lfa1
+       FOR ALL ENTRIES IN lt_lifnr
+       WHERE lifnr = lt_lifnr-lifnr.
+  ENDIF.
+  SORT lt_aux_lifnr BY lifnr.
+  DELETE ADJACENT DUPLICATES FROM lt_aux_lifnr COMPARING lifnr.
+  APPEND LINES OF lt_aux_lifnr TO i_lifnr.
+* Selecciono todos los nombres de los proveedores para no tener que
+* hacer tantas lecturas a la LFA1
+*  SELECT DISTINCT lifnr name1
+*    INTO TABLE i_lifnr
+*    FROM lfa1
+*    FOR ALL ENTRIES IN i_albaranes
+*  WHERE lifnr = i_albaranes-lifnr.
+*  SELECT DISTINCT lifnr name1
+*    INTO TABLE i_lifnr
+*    FROM lfa1
+*    FOR ALL ENTRIES IN lt_lifnr
+*    WHERE lifnr = lt_lifnr-lifnr.
+
+*End WSBUP-471 by I08005 24.04.2025 09:02:52
+  "Cambio b23024 19/12/2024 ECOIS24-512 - WSBUP-288
+  "Se comento por problemas de rendimiento
+  IF p_viewsl IS NOT INITIAL.
+    lr_xblnr = VALUE #( FOR ls_rbkp IN i_rbkp ( sign = 'I'
+                  option = 'EQ'
+                  low = ls_rbkp-xblnr )
+                  ) .
+
+    IF lines( lr_xblnr ) > 0.
+      SELECT vbeln xblnr
+        INTO TABLE gt_vbrk
+      FROM vbrk
+      WHERE xblnr IN lr_xblnr
+      %_HINTS ORACLE 'INDEX("VBRK~F15")'.
+    ENDIF.
+  ENDIF.
+  "Fin cambio b23024 19/12/2024 ECOIS24-512
+
+
+  LOOP AT i_documentos.
+    CLEAR: li_tabaux,
+           li_tabaux[],
+           ld_cnt.
+*   Primero creo un registro en el ALV por cada albarán, y luego lo
+*   relacionaré con sus respectivas facturas
+    CLEAR ld_sum.
+    LOOP AT i_albaranes WHERE lfbnr = i_documentos-lfbnr
+                          AND lfpos = i_documentos-lfpos
+                          AND lfgja = i_documentos-lfgja
+                          .
+
+      MOVE-CORRESPONDING i_albaranes TO li_tabaux.
+      "mod IDE SDR 236.
+*      li_tabaux-ahswae = i_albaranes-waers.
+      li_tabaux-awaers = i_albaranes-waers. "moneda documento
+*      li_tabaux-fhswae = i_albaranes-waers.
+      li_tabaux-abelnr = i_albaranes-belnr.
+      li_tabaux-abuzei = i_albaranes-buzei.
+      li_tabaux-agjahr = i_albaranes-gjahr.
+      li_tabaux-axblnr = i_albaranes-xblnr.
+*Mod.Javi Arce.Nov14.PS303706.Albarán original en anulación entregas
+      IF i_albaranes-lfbnr <> i_albaranes-belnr.
+        SELECT SINGLE xblnr INTO li_tabaux-axblnr
+          FROM ekbe
+          WHERE lfbnr = i_albaranes-lfbnr
+            AND lfpos = i_documentos-lfpos
+        AND lfgja = i_documentos-lfgja.
+      ENDIF.
+*End mod.Javi Arce.Nov14.PS303706.
+      li_tabaux-abudat = i_albaranes-budat.
+      li_tabaux-afuera = i_albaranes-fuera.
+      li_tabaux-amenge = i_albaranes-menge.
+      li_tabaux-admbtr = i_albaranes-dmbtr. "importe moneda local
+      li_tabaux-ahswae = i_albaranes-hswae. "moneda local
+      li_tabaux-awrbtr = i_albaranes-wrbtr. "importe moneda documento
+*      li_tabaux-abamng = i_albaranes-bamng.
+      li_tabaux-cellcolors[] = i_albaranes-cellcolors[].
+
+      li_tabaux-arewr = - li_tabaux-admbtr.
+      SUBTRACT li_tabaux-admbtr FROM ld_sum.
+
+      APPEND li_tabaux.
+    ENDLOOP.
+*   Ahora busco las facturas que cumplan las mismas caracteristicas
+*   y las asigno a los mismos registros. Y si hay más, los añado.
+    LOOP AT i_facturas WHERE lfbnr = i_documentos-lfbnr
+                         AND lfpos = i_documentos-lfpos
+                         AND lfgja = i_documentos-lfgja.
+
+      ADD 1 TO ld_cnt.
+      READ TABLE li_tabaux INDEX ld_cnt.
+      IF sy-subrc = 0 AND i_documentos-lfbnr IS NOT INITIAL.
+*       Si existia un registro añado la información
+        li_tabaux-fbelnr = i_facturas-belnr.
+        li_tabaux-fbuzei = i_facturas-buzei.
+        li_tabaux-fgjahr = i_facturas-gjahr.
+
+*        SELECT SINGLE xblnr
+*          INTO li_tabaux-fxblnr
+*          FROM rbkp
+*          WHERE belnr = li_tabaux-fbelnr
+*            AND gjahr = li_tabaux-fgjahr.
+        READ TABLE i_rbkp WITH TABLE KEY belnr = li_tabaux-fbelnr
+                                         gjahr = li_tabaux-fgjahr.
+        IF sy-subrc <> 0.
+          CLEAR li_tabaux-fxblnr.
+*Start WSBUP-471 by I08005 24.04.2025 09:47:04
+          CLEAR: li_tabaux-flifnr, li_tabaux-fname1, li_tabaux-fbeznk.
+*End WSBUP-471 by I08005 24.04.2025 09:47:04
+        ELSE.
+          li_tabaux-fxblnr = i_rbkp-xblnr.
+          "Cambio b23024 19/12/2024 ECOIS24-512
+          IF p_viewsl IS NOT INITIAL.
+            PERFORM f_hotspot_factura_externa
+                        USING i_rbkp-xblnr
+                        CHANGING li_tabaux.
+          ENDIF.
+          "Fin cambio b23024 19/12/2024 ECOIS24-512
+*Start WSBUP-471 by I08005 24.04.2025 09:47:04
+          MOVE: i_rbkp-lifnr TO li_tabaux-flifnr,
+                i_rbkp-beznk TO li_tabaux-fbeznk.
+          ASSIGN i_lifnr[ lifnr = li_tabaux-flifnr ]
+            TO FIELD-SYMBOL(<lf_lfa1>).
+          IF <lf_lfa1> IS ASSIGNED.
+            MOVE <lf_lfa1>-name1 TO li_tabaux-fname1.
+          ENDIF.
+          UNASSIGN <lf_lfa1>.
+*End WSBUP-471 by I08005 24.04.2025 09:47:04
+
+        ENDIF.
+*        li_tabaux-fxblnr = i_facturas-xblnr.
+        li_tabaux-fbudat = i_facturas-budat.
+        li_tabaux-ffuera = i_facturas-fuera.
+        li_tabaux-fmenge = i_facturas-menge.
+        li_tabaux-fdmbtr = i_facturas-dmbtr. "importe moneda local
+        li_tabaux-fwrbtr = i_facturas-wrbtr. "importe moneda documento
+        li_tabaux-farewr = i_facturas-arewr. "valor compensacion ml.
+        li_tabaux-fareww = i_facturas-areww. "valor compensacion md.
+        li_tabaux-fhswae = i_facturas-hswae. "moneda local.
+        li_tabaux-fwaers = i_facturas-waers. "moneda documento
+*        li_tabaux-fbamng = i_facturas-bamng.
+
+        li_tabaux-arewr = li_tabaux-farewr - li_tabaux-admbtr.
+        li_tabaux-areww = li_tabaux-fareww - li_tabaux-awrbtr.
+        ADD li_tabaux-farewr TO ld_sum.
+        li_tabaux-bewtp =  i_facturas-bewtp.
+        APPEND LINES OF i_facturas-cellcolors TO li_tabaux-cellcolors.
+        MODIFY li_tabaux INDEX ld_cnt.
+      ELSE.
+*       Si no quedan albaranes, creo una linea nueva
+***INICIO PMA 23.10.2008: En vez de crear una linea vacia, tomamos los
+***       datos del albaran, excepto los importes
+*        CLEAR: li_tabaux.
+        READ TABLE li_tabaux INDEX 1.
+        IF sy-subrc <> 0.
+          CLEAR: li_tabaux.
+        ELSE.
+          CLEAR: li_tabaux-amenge,
+                 li_tabaux-admbtr,"importe moneda local
+                 li_tabaux-ahswae,"moneda local
+                 li_tabaux-awrbtr,"importe moneda documento
+                 li_tabaux-awaers,"moneda documento
+                 ld_mmfi.
+          ld_mmfi = li_tabaux-mmfi.
+        ENDIF.
+***FIN PMA 23.10.2008
+
+        MOVE-CORRESPONDING i_facturas TO li_tabaux.
+        li_tabaux-mmfi   = ld_mmfi.
+        li_tabaux-fbelnr = i_facturas-belnr.
+        li_tabaux-fbuzei = i_facturas-buzei.
+        li_tabaux-fgjahr = i_facturas-gjahr.
+*        SELECT SINGLE xblnr
+*          INTO li_tabaux-fxblnr
+*          FROM rbkp
+*          WHERE belnr = li_tabaux-fbelnr
+*            AND gjahr = li_tabaux-fgjahr.
+        READ TABLE i_rbkp WITH TABLE KEY belnr = li_tabaux-fbelnr
+                                         gjahr = li_tabaux-fgjahr.
+        IF sy-subrc <> 0.
+          CLEAR li_tabaux-fxblnr.
+*Start WSBUP-471 by I08005 24.04.2025 09:47:04
+          CLEAR: li_tabaux-flifnr, li_tabaux-fname1, li_tabaux-fbeznk.
+*End WSBUP-471 by I08005 24.04.2025 09:47:04
+        ELSE.
+          li_tabaux-fxblnr = i_rbkp-xblnr.
+*          "Cambio b23024 19/12/2024 ECOIS24-512
+          IF p_viewsl IS NOT INITIAL.
+            PERFORM f_hotspot_factura_externa
+              USING i_rbkp-xblnr
+              CHANGING li_tabaux.
+          ENDIF.
+*          "Fin cambio b23024 19/12/2024 ECOIS24-512
+*Start WSBUP-471 by I08005 24.04.2025 09:47:04
+          MOVE: i_rbkp-lifnr TO li_tabaux-flifnr,
+                i_rbkp-beznk TO li_tabaux-fbeznk.
+          ASSIGN i_lifnr[ lifnr = li_tabaux-flifnr ] TO <lf_lfa1>.
+          IF <lf_lfa1> IS ASSIGNED.
+            MOVE <lf_lfa1>-name1 TO li_tabaux-fname1.
+          ENDIF.
+          UNASSIGN <lf_lfa1>.
+*End WSBUP-471 by I08005 24.04.2025 09:47:04
+        ENDIF.
+*        li_tabaux-fxblnr = i_facturas-xblnr.
+        li_tabaux-bewtp =  i_facturas-bewtp.
+        li_tabaux-fbudat = i_facturas-budat.
+        li_tabaux-ffuera = i_facturas-fuera.
+        li_tabaux-fmenge = i_facturas-menge.
+        li_tabaux-fdmbtr = i_facturas-dmbtr. "importe moneda local
+        li_tabaux-farewr = i_facturas-arewr. "valor compensacion ml
+        li_tabaux-fareww = i_facturas-areww. "valor compensacion md
+        li_tabaux-fhswae = i_facturas-hswae. "moneda local
+        li_tabaux-fwrbtr = i_facturas-wrbtr. "importe moneda documento
+        li_tabaux-fwaers = i_facturas-waers. "moneda documento.
+*        li_tabaux-fbamng = i_facturas-bamng.
+
+        li_tabaux-arewr = li_tabaux-farewr.
+        li_tabaux-areww = li_tabaux-fareww.
+
+        ADD li_tabaux-farewr TO ld_sum.
+
+        APPEND LINES OF i_facturas-cellcolors TO li_tabaux-cellcolors.
+        APPEND li_tabaux.
+      ENDIF.
+    ENDLOOP.
+
+*   Ahora compruebo si los importes de factura y albarán son iguales
+*   para marcar los semaforos
+    IF ld_sum IS NOT INITIAL.
+      IF ld_sum > 1 OR ld_sum < 1.
+        ld_semaforo = icon_red_light.
+      ELSE.
+        ld_semaforo = icon_green_light.
+      ENDIF.
+    ELSE.
+      IF p_error IS NOT INITIAL.
+        REFRESH li_tabaux.
+      ELSE.
+        ld_semaforo = icon_green_light.
+      ENDIF.
+    ENDIF.
+
+    LOOP AT li_tabaux.
+*      SELECT SINGLE name1
+*        INTO li_tabaux-name1
+*        FROM lfa1
+*        WHERE lifnr = li_tabaux-lifnr.
+      READ TABLE i_lifnr WITH TABLE KEY lifnr = li_tabaux-lifnr.
+      IF sy-subrc <> 0.
+        CLEAR li_tabaux-name1.
+      ELSE.
+        li_tabaux-name1 = i_lifnr-name1.
+      ENDIF.
+      li_tabaux-icon = ld_semaforo.
+      READ TABLE i_park
+      WITH KEY ebeln = li_tabaux-ebeln
+      ebelp = li_tabaux-ebelp
+      lfgja = li_tabaux-lfgja
+      lfbnr = li_tabaux-lfbnr
+      lfpos = li_tabaux-lfpos
+      xblnr = li_tabaux-axblnr
+      .
+      IF sy-subrc = 0.
+        li_tabaux-park = icon_hold.
+      ELSE.
+        CLEAR li_tabaux-park.
+      ENDIF.
+
+      MODIFY li_tabaux.
+    ENDLOOP.
+
+    "Cambio B23024 15.04.2024 ECOIS24-119
+    CLEAR li_tabaux.
+    DATA: usnam LIKE mseg-usnam_mkpf.
+
+    LOOP AT li_tabaux.
+      CLEAR usnam. "WSDEVERP-2100
+      d_idx2 = sy-tabix.
+*      if li_tabaux-bwart = '109'.
+*        DELETE li_tabaux INDEX d_idx2.
+      IF li_tabaux-bwart = '107'.
+        SELECT SINGLE menge usnam_mkpf
+        FROM mseg
+          INTO (li_tabaux-amenge, li_tabaux-usnam_mkpf)
+        WHERE mblnr = li_tabaux-abelnr
+            AND mjahr = li_tabaux-agjahr
+            AND zeile =  li_tabaux-abuzei
+            AND bwart = li_tabaux-bwart.
+
+        MODIFY li_tabaux.
+
+      ELSEIF li_tabaux-bwart = '101'.
+
+        SELECT SINGLE usnam_mkpf
+        FROM mseg
+          INTO usnam
+        WHERE mblnr = li_tabaux-abelnr
+            AND mjahr = li_tabaux-agjahr
+            AND zeile = li_tabaux-abuzei
+            AND bwart = li_tabaux-bwart.
+
+*----------WSDEVERP-2100-------09/10/2025-------------------
+
+      ELSEIF li_tabaux-bwart = '161'.
+
+        SELECT SINGLE usnam_mkpf
+        FROM mseg
+          INTO usnam
+        WHERE mblnr = li_tabaux-abelnr
+            AND mjahr = li_tabaux-agjahr
+            AND zeile = li_tabaux-abuzei
+            AND bwart = li_tabaux-bwart.
+
+      ELSEIF li_tabaux-bwart = '108'.
+
+        SELECT SINGLE usnam_mkpf
+        FROM mseg
+          INTO usnam
+        WHERE mblnr = li_tabaux-abelnr
+            AND mjahr = li_tabaux-agjahr
+            AND zeile = li_tabaux-abuzei
+            AND bwart = li_tabaux-bwart.
+
+      ELSEIF li_tabaux-bwart = '122'.
+
+        SELECT SINGLE usnam_mkpf
+        FROM mseg
+          INTO usnam
+        WHERE mblnr = li_tabaux-abelnr
+            AND mjahr = li_tabaux-agjahr
+            AND zeile = li_tabaux-abuzei
+            AND bwart = li_tabaux-bwart.
+
+      ELSEIF li_tabaux-bwart = '110'.
+
+        SELECT SINGLE usnam_mkpf
+        FROM mseg
+          INTO usnam
+        WHERE mblnr = li_tabaux-abelnr
+            AND mjahr = li_tabaux-agjahr
+            AND zeile = li_tabaux-abuzei
+            AND bwart = li_tabaux-bwart.
+
+      ELSEIF li_tabaux-bwart = '102'.
+
+        SELECT SINGLE usnam_mkpf
+        FROM mseg
+          INTO usnam
+        WHERE mblnr = li_tabaux-abelnr
+            AND mjahr = li_tabaux-agjahr
+            AND zeile = li_tabaux-abuzei
+            AND bwart = li_tabaux-bwart.
+
+      ENDIF.
+
+      IF  li_tabaux-bwart <> '107'. "WSDEVERP-2100
+*----------WSDEVERP-2100-------09/10/2025-----------Fin-----
+        CALL FUNCTION 'SUSR_USER_ADDRESS_READ'
+          EXPORTING
+            user_name              = usnam
+*           READ_DB_DIRECTLY       = ' '
+            cache_results          = 'X'
+          IMPORTING
+*           USER_ADDRESS           =
+            user_usr03             = dl_user03
+          EXCEPTIONS
+            user_address_not_found = 1
+            OTHERS                 = 2.
+        IF sy-subrc <> 0.
+* MESSAGE ID SY-MSGID TYPE SY-MSGTY NUMBER SY-MSGNO
+*         WITH SY-MSGV1 SY-MSGV2 SY-MSGV3 SY-MSGV4.
+        ELSE.
+          CONCATENATE dl_user03-name1 dl_user03-name2
+          INTO li_tabaux-usnam_mkpf
+          SEPARATED BY space.
+        ENDIF.
+
+        MODIFY li_tabaux.
+
+      ENDIF.
+
+    ENDLOOP.
+    "Fin Cambio B23024 15.04.2024 ECOIS24-119
+*   Al finalizar el proceso volcamos la tabla auxiliar a la del ALV
+    APPEND LINES OF li_tabaux TO i_tab.
+
+
+  ENDLOOP.
+
+*arreglo
+  LOOP AT i_tab.
+    indice = sy-tabix.
+*valor factura <> valor compensación
+    IF i_tab-farewr <> i_tab-fdmbtr.
+      i_tab-admbtr = i_tab-admbtr + i_tab-fdmbtr. "en moneda local
+      i_tab-admbtr = i_tab-admbtr - i_tab-farewr.
+      i_tab-awrbtr = i_tab-awrbtr + i_tab-fwrbtr. "en moneda documento
+      i_tab-awrbtr = i_tab-awrbtr - i_tab-fareww.
+    ENDIF.
+    i_tab-arewr = i_tab-fdmbtr - i_tab-admbtr."en moneda loca
+    i_tab-areww = i_tab-fwrbtr - i_tab-awrbtr."en moneda documento
+    IF i_tab-ahswae = space. "moneda local
+      i_tab-ahswae = i_tab-fhswae.
+    ENDIF.
+    IF i_tab-awaers = space. "moneda documento
+      i_tab-awaers = i_tab-fwaers.
+    ENDIF.
+*buscamos documento financiero
+    IF fina = 'X'.
+*documento material
+      IF i_tab-abelnr <> 0 AND i_tab-lfpos <> 9999.
+        CONCATENATE i_tab-abelnr i_tab-agjahr INTO d_awkey.
+        SELECT SINGLE * FROM bkpf WHERE awtyp = 'MKPF'
+                                  AND awkey = d_awkey
+                                  AND bukrs = i_tab-bukrs
+*Mod.Javi Arce.Ene12.PS208803.Agilizar ZMI01 (buscar x año)
+* El año debería ser el mismo, así que lo incluimos en el where
+        AND gjahr = i_tab-agjahr.
+*End Mod.Javi Arce.Ene12.PS208803.
+        IF sy-subrc = 0.
+          i_tab-abelnr = bkpf-belnr.
+        ELSE.
+          i_tab-abelnr = '-'.
+        ENDIF.
+      ENDIF.
+      IF i_tab-fbelnr <> 0 AND i_tab-lfpos <> 9999.
+        CONCATENATE i_tab-fbelnr i_tab-fgjahr INTO d_awkey.
+        SELECT SINGLE * FROM bkpf WHERE awtyp = 'RMRP'
+                                  AND awkey = d_awkey
+                                  AND bukrs = i_tab-bukrs
+*Mod.Javi Arce.Ene12.PS208803.Agilizar ZMI01 (buscar x año)
+* El año debería ser el mismo, así que lo incluimos en el where
+        AND gjahr = i_tab-fgjahr.
+*End Mod.Javi Arce.Ene12.PS208803.
+
+        IF sy-subrc = 0.
+          i_tab-fbelnr = bkpf-belnr.
+        ELSE.
+          i_tab-fbelnr = '-'.
+
+        ENDIF.
+      ENDIF.
+                                                            "PS 58482.
+*Mod.Javi Arce.Feb11.PS121508.ZMI01 Cuenta Mayor
+*        select single hkont into i_tab-fhkont from bseg
+*        where bukrs = p_bukrs
+*          and belnr = i_tab-fbelnr
+*          and buzei = i_tab-fgjahr
+*          and ktosl = 'WRX'.
+      DATA: d_fhkont LIKE bseg-hkont.
+      CLEAR d_fhkont.
+      SELECT SINGLE hkont augbl INTO (d_fhkont, compen)  FROM bseg
+        WHERE bukrs = p_bukrs
+          AND belnr = i_tab-abelnr
+          AND gjahr = i_tab-agjahr
+      AND ktosl = 'WRX'.
+      IF sy-subrc <> 0.
+        SELECT SINGLE hkont augbl INTO (d_fhkont, compen) FROM bseg
+          WHERE bukrs = p_bukrs
+            AND belnr = i_tab-fbelnr
+            AND gjahr = i_tab-fgjahr
+        AND ktosl = 'WRX'.
+      ENDIF.
+      i_tab-fhkont = d_fhkont.
+*End Mod.Javi Arce.Feb11.PS121508.
+
+      "end PS: 58482
+*si buscamos el documento financiero tambien podemos ver si esta
+*compensado o no.
+
+    ENDIF.
+*   if p_error = 'X' and compen <> 0.
+*     delete i_tab index indice.
+*   else.
+    MODIFY i_tab.
+*   endif.
+  ENDLOOP.
+  IF p_error = 'X'.
+    DELETE i_tab WHERE admbtr = 0 AND fdmbtr = 0.
+  ENDIF.
+*quitamos tambien aqueloos documentos que el total por albaran op or
+*documento sea 0
+  IF p_error = 'X'.
+    REFRESH i_tab2.
+    LOOP AT i_tab.
+      MOVE-CORRESPONDING i_tab TO i_tab2.
+      APPEND i_tab2.
+    ENDLOOP.
+
+    SORT i_tab2 BY bukrs werks lifnr lfbnr lfpos lfgja.
+    LOOP AT i_tab2.
+      AT NEW lifnr.
+        SUM.
+        IF i_tab2-arewr = 0.
+          DELETE i_tab
+          WHERE werks = i_tab2-werks
+          AND lifnr = i_tab2-lifnr.
+        ENDIF.
+      ENDAT.
+      AT NEW lfbnr.
+        SUM.
+        IF i_tab2-arewr = 0.
+          DELETE i_tab
+          WHERE werks = i_tab2-werks
+            AND  lifnr = i_tab2-lifnr
+            AND lfbnr = i_tab2-lfbnr.
+        ELSE.
+*si la cantidad recepcion es igual a la cantidad facturada
+*realmnte esta
+*compensado
+          difi = abs( i_tab2-arewr ).
+          IF i_tab2-fmenge = i_tab2-amenge AND difi < 1.
+            DELETE i_tab
+                    WHERE werks = i_tab2-werks
+                      AND  lifnr = i_tab2-lifnr
+                      AND lfbnr = i_tab2-lfbnr.
+          ENDIF.
+        ENDIF.
+      ENDAT.
+    ENDLOOP.
+
+  ENDIF.
+
+* Inc 343759 26.03.2015
+* Hago las modificaciones al final porque como vamos a acceder a la VBFA
+*y la lectura tarda, la realizamos cuando haya borrado todos los
+*registros que no se utilicen.
+  IF i_tab[] IS NOT INITIAL.
+    DATA: lt_mkpf  TYPE TABLE OF mkpf,
+          ls_mkpf  TYPE mkpf,
+          lt_marc  TYPE TABLE OF marc,
+          ls_marc  TYPE marc,
+          lt_t024d TYPE TABLE OF t024d,
+          ls_t024d TYPE t024d.
+
+    SELECT * INTO TABLE lt_mkpf
+      FROM mkpf
+      FOR ALL ENTRIES IN i_tab
+      WHERE mblnr = i_tab-abelnr
+        AND mjahr = i_tab-agjahr.
+
+    SELECT * INTO TABLE lt_marc
+      FROM marc
+      FOR ALL ENTRIES IN i_tab
+      WHERE werks = i_tab-werks
+        AND matnr = i_tab-matnr.
+
+    IF lt_marc[] IS NOT INITIAL.
+      SELECT *
+        INTO TABLE lt_t024d
+        FROM t024d
+        FOR ALL ENTRIES IN lt_marc
+        WHERE werks EQ lt_marc-werks
+        AND dispo EQ lt_marc-dispo.
+    ENDIF.
+
+  ENDIF.
+
+  LOOP AT i_tab.
+*    SELECT SINGLE vbelv FROM vbfa INTO i_tab-avbeln
+*      WHERE vbeln = i_tab-abelnr
+*        AND posnn = i_tab-abuzei.
+*    SELECT SINGLE xblnr FROM mkpf INTO i_tab-avbeln
+*        WHERE mblnr = i_tab-abelnr
+*    AND mjahr = i_tab-agjahr.
+    CLEAR ls_mkpf.
+    READ TABLE lt_mkpf INTO ls_mkpf
+      WITH KEY mblnr = i_tab-abelnr
+               mjahr = i_tab-agjahr.
+    IF sy-subrc = 0.
+      i_tab-avbeln = ls_mkpf-xblnr.
+    ENDIF.
+    CLEAR ls_mkpf.
+    READ TABLE lt_marc INTO ls_marc
+      WITH KEY werks = i_tab-werks
+               matnr = i_tab-matnr.
+    IF sy-subrc = 0.
+      i_tab-mmsta = ls_marc-mmsta.
+      CLEAR ls_t024d.
+      READ TABLE lt_t024d INTO ls_t024d
+      WITH KEY werks = ls_marc-werks
+               dispo = ls_marc-dispo.
+      IF sy-subrc EQ 0.
+        i_tab-dsnam = ls_t024d-dsnam.
+      ENDIF.
+    ENDIF.
+    MODIFY i_tab.
+*    ENDIF.
+  ENDLOOP.
+* Inc 343759 26.03.2015
+ENDFORM.                    " f_fusionar_ekbe
+
+
+*&---------------------------------------------------------------------*
+*&      Form  f_colorear_albaran
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_I_EKBE_CELLCOLORS  text
+*----------------------------------------------------------------------*
+FORM f_colorear_albaran  TABLES ps_cellcolors STRUCTURE lr_cellcolor.
+* Colores
+  lr_cellcolor-fname = 'ABELNR'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'ABUZEI'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'AGJAHR'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'AXBLNR'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'ABUDAT'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'AMENGE'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'ADMBTR'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'AWRBTR'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'AFUERA'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'AHSWAE'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'AWAERS'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'ABAMNG'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+ENDFORM.                    " f_colorear_albaran
+
+*&---------------------------------------------------------------------*
+*&      Form  f_colorear_factura
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_I_EKBE_CELLCOLORS  text
+*----------------------------------------------------------------------*
+FORM f_colorear_factura TABLES ps_cellcolors STRUCTURE lr_cellcolor.
+* Colores
+  lr_cellcolor-fname = 'FBELNR'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'FBUZEI'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'FGJAHR'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'FXBLNR'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'FBUDAT'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'FMENGE'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'FDMBTR'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'FWRBTR'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'FFUERA'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'FHSWAE'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'FWAERS'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+  lr_cellcolor-fname = 'FBAMNG'.
+  lr_cellcolor-color-col = '6'.
+  lr_cellcolor-color-int = '1'.
+  APPEND lr_cellcolor TO i_ekbe-cellcolors.
+ENDFORM.                    " f_colorear_factura
+
+
+*&---------------------------------------------------------------------*
+*&      Module  M_STATUS_9000  OUTPUT
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+MODULE m_status_9000 OUTPUT.
+  DATA: lr_variant   TYPE disvariant,
+        lr_layout    TYPE lvc_s_layo,
+        li_filter    TYPE lvc_t_filt,
+        li_fcataux   TYPE slis_t_fieldcat_alv WITH HEADER LINE,
+        li_fcat      TYPE lvc_t_fcat WITH HEADER LINE,
+        ld_repid     LIKE sy-repid VALUE sy-repid,
+        ld_begda(10),
+        ld_endda(10).
+
+  SET PF-STATUS '001'.
+  SET TITLEBAR  '001'.
+
+  IF splitter IS INITIAL.
+*    CALL FUNCTION 'REUSE_ALV_FIELDCATALOG_MERGE'
+*      EXPORTING
+*        i_program_name         = ld_repid
+*        i_internal_tabname     = 'I_TAB'
+*        i_inclname             = ld_repid
+*        i_bypassing_buffer     = 'X'
+*      CHANGING
+*        ct_fieldcat            = li_fcataux[]
+*      EXCEPTIONS
+*        inconsistent_interface = 1
+*        program_error          = 2
+*        OTHERS                 = 3.
+    li_fcataux[] = zcl_ga_util=>get_slis_fcat( ip_data = i_tab[] ).
+
+    LOOP AT li_fcataux.
+      MOVE-CORRESPONDING li_fcataux TO li_fcat.
+      li_fcat-scrtext_l = li_fcataux-seltext_l.
+      li_fcat-scrtext_m = li_fcataux-seltext_m.
+      li_fcat-scrtext_s = li_fcataux-seltext_s.
+      IF li_fcataux-fieldname CS 'BELNR'.
+        li_fcat-hotspot = 'X'.
+      ELSEIF li_fcataux-fieldname = 'ICON'.
+        li_fcat-icon = 'X'.
+      ELSEIF li_fcataux-fieldname = 'PARK'.
+        li_fcat-icon = 'X'.
+        li_fcat-scrtext_l = 'Park'.
+        li_fcat-scrtext_m = 'Park'.
+        li_fcat-scrtext_s = 'Park'.
+        "Cambio B23024 15.04.2024 ECOIS24-119
+* ABG 23.10.2024 Usuario notificación
+      ELSEIF li_fcataux-fieldname = 'USNAM_MKPF'.
+        li_fcat-scrtext_l = TEXT-102.
+        li_fcat-scrtext_m = TEXT-102.
+        li_fcat-scrtext_s = TEXT-102.
+* ABG 23.10.2024
+      ELSEIF li_fcataux-fieldname = 'DSNAM'.
+        li_fcat-scrtext_l = TEXT-103.
+        li_fcat-scrtext_m = TEXT-103.
+        li_fcat-scrtext_s = TEXT-103.
+      ELSEIF li_fcataux-fieldname = 'MEINS'.
+        li_fcat-edit_mask = '==CUNIT'.
+        "Fin Cambio
+      ELSEIF li_fcataux-fieldname = 'AREWR'.
+        li_fcat-coltext = TEXT-104.
+        li_fcat-scrtext_l = TEXT-104.
+        li_fcat-scrtext_m = TEXT-104.
+        li_fcat-scrtext_s = TEXT-104.
+      ELSEIF li_fcataux-fieldname = 'AREWW'.
+        li_fcat-coltext = TEXT-105.
+        li_fcat-scrtext_l = TEXT-105.
+        li_fcat-scrtext_m = TEXT-105.
+        li_fcat-scrtext_s = TEXT-105.
+      ENDIF.
+*      "mod IDE SDR 236
+*      IF NOT rb_monl IS INITIAL AND "quito campos moneda documento
+*        ( li_fcataux-fieldname = 'AWRBTR' OR
+*          li_fcataux-fieldname = 'AWAERS' OR
+*          li_fcataux-fieldname = 'FWRBTR' OR
+*          li_fcataux-fieldname = 'FWAERS' ).
+*        CONTINUE.
+*      ELSEIF NOT rb_mond IS INITIAL AND "quito campos moneda local
+*        ( li_fcataux-fieldname = 'ADMBTR' OR
+*          li_fcataux-fieldname = 'AHSWAE' OR
+*          li_fcataux-fieldname = 'FDMBTR' OR
+*          li_fcataux-fieldname = 'FHSWAE' ).
+*        CONTINUE.
+*      ENDIF.
+      CLEAR li_fcat-key.
+      APPEND li_fcat.
+    ENDLOOP.
+***04.02.2014sdr1304
+*    CREATE OBJECT splitter
+*      EXPORTING
+**        parent  = custom_container
+*        parent  = cl_gui_container=>default_screen
+*        rows    = 1
+*        columns = 1.
+*    CALL METHOD splitter->get_container
+*      EXPORTING
+*        row       = 1
+*        column    = 1
+*      RECEIVING
+*        container = parent_grid.
+***04.02.2014sdr1304
+*    CREATE OBJECT custom_container
+*      EXPORTING
+*        container_name              = 'CUSTOM_CONTAINER'
+*      EXCEPTIONS
+*        cntl_error                  = 1
+*        cntl_system_error           = 2
+*        create_error                = 3
+*        lifetime_error              = 4
+*        lifetime_dynpro_dynpro_link = 5.
+*Start WSBUP-524 by I08005 15.07.2025 14:31:33
+*    CREATE OBJECT custom_container
+*      EXPORTING
+*        side                        =
+*                                      cl_gui_docking_container=>dock_at_left
+*        extension                   = 780
+*        caption                     = 'Materials'
+*      EXCEPTIONS
+*        cntl_error                  = 1
+*        cntl_system_error           = 2
+*        create_error                = 3
+*        lifetime_error              = 4
+*        lifetime_dynpro_dynpro_link = 5
+*        OTHERS                      = 6.
+*    IF sy-subrc <> 0.
+*      MESSAGE ID sy-msgid TYPE sy-msgty NUMBER sy-msgno
+*      WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+*    ENDIF. " IF sy-subrc <> 0.
+*End WSBUP-524 by I08005 15.07.2025 14:31:33
+
+
+* To Create the Grid Instance
+    CREATE OBJECT grid
+      EXPORTING
+*Start WSBUP-524 by I08005 15.07.2025 14:34:38
+        i_parent          = cl_gui_container=>default_screen
+*End WSBUP-524 by I08005 15.07.2025 14:34:38
+      EXCEPTIONS
+        error_cntl_create = 1
+        error_cntl_init   = 2
+        error_cntl_link   = 3
+        error_dp_create   = 4
+        OTHERS            = 5.
+    IF sy-subrc <> 0.
+      MESSAGE ID sy-msgid TYPE sy-msgty NUMBER sy-msgno
+      WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+    ENDIF. " IF sy-subrc <> 0.
+
+
+
+
+
+
+*    CREATE OBJECT grid
+*      EXPORTING
+**        i_parent = custom_container.
+*        i_parent = parent_grid.
+
+    CREATE OBJECT event_handler.
+    SET HANDLER event_handler->handle_hotspot_click FOR grid.
+* DMG Ini INC0209254 show the invoice parked
+    SET HANDLER event_handler->handle_double_click FOR grid .
+* DMG Fin INC0209254 show the invoice parked
+    WRITE: s_budat-low  TO ld_begda,
+           s_budat-high TO ld_endda.
+    CONCATENATE ld_begda '-' ld_endda INTO lr_layout-grid_title
+                                      SEPARATED BY space.
+    lr_layout-ctab_fname = 'CELLCOLORS'.
+    lr_layout-stylefname = 'CELLHOTSPOT'.
+    lr_variant-report    = ld_repid.
+    CLEAR lr_variant-variant.
+
+    IF NOT alv_def IS INITIAL.
+      lr_variant-variant = alv_def.
+    ELSE.
+      IF NOT rb_mond IS INITIAL.
+        lr_variant-variant = '/DEFAULTMD'.
+      ENDIF.
+    ENDIF.
+
+*   Por ultimo, mostramos nuestro ALV
+    CALL METHOD grid->set_table_for_first_display
+      EXPORTING
+        is_layout       = lr_layout
+        i_save          = 'A'
+        is_variant      = lr_variant
+      CHANGING
+*       it_filter       = li_filter
+        it_fieldcatalog = li_fcat[]
+        it_outtab       = i_tab[].
+  ENDIF.
+ENDMODULE.                 " M_STATUS_9000  OUTPUT
+
+*&---------------------------------------------------------------------*
+*&      Module  M_USER_COMMAND_9000  INPUT
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+MODULE m_user_command_9000 INPUT.
+  CASE d_okcode.
+    WHEN 'EXIT'.
+      SET SCREEN 0.
+  ENDCASE.
+ENDMODULE.                 " M_USER_COMMAND_9000  INPUT
+
+
+"Cambio b23024 19/12/2024 ECOIS24-512
+FORM f_hotspot_factura_externa
+        USING i_xblnr TYPE rbkp-xblnr
+        CHANGING li_tabaux LIKE i_tab.
+
+
+  DATA: ls_object TYPE sibflporb,
+        lt_atta   TYPE  gos_t_atta.
+
+
+  READ TABLE gt_vbrk
+    ASSIGNING FIELD-SYMBOL(<ls_vbrk>)
+    WITH KEY xblnr = i_xblnr .
+
+  IF sy-subrc = 0.
+
+    "compruebo si tiene adjunto y en ese caso le doy estilo.
+    ls_object-instid = <ls_vbrk>-vbeln.
+    ls_object-typeid = 'VBRK'.
+    ls_object-catid = 'BO'.
+
+    CALL FUNCTION 'GOS_API_GET_ATTA_LIST'
+      EXPORTING
+        is_object = ls_object
+*       IT_FILTER =
+*       IV_HANDLE =
+      IMPORTING
+        et_atta   = lt_atta.
+*       ES_RETURN       =
+*     EXCEPTIONS
+*       ERROR           = 1
+*       OTHERS          = 2
+
+
+    IF lines( lt_atta ) > 0.
+
+      li_tabaux-instid_a = <ls_vbrk>-vbeln.
+      li_tabaux-typeid_a = 'VBRK'.
+      li_tabaux-catid_a  = 'BO'.
+
+      lr_cellhotspot-fieldname = 'FXBLNR'.
+      lr_cellhotspot-style =
+      cl_gui_alv_grid=>mc_style_hotspot.
+      APPEND lr_cellhotspot TO li_tabaux-cellhotspot.
+    ENDIF.
+
+  ENDIF.
+
+ENDFORM.
+"Fin cambio b23024 19/12/2024 ECOIS24-512
