@@ -1,0 +1,1871 @@
+*&---------------------------------------------------------------------*
+*&    (C)   P R I M U S  TECHSYSTEMS PVT. LTD.
+*&*--------------------------------------------------------------------*
+*& CLIENT           : SHRIRAM PISTON
+*& REPORT           : ZPUARCOM
+*& DESCRIPTION      : Purchasing Prices Sheet
+*& DEVLOPER NAME    : Tushar Pawar.
+*& FUNCTIONAL NAME  : Kalpesh Sawant
+*& DATE             : 18/06/2026
+*& TCODE            : ZPIP
+*&*--------------------------------------------------------------------*
+
+REPORT zpuarcom LINE-SIZE 180 LINE-COUNT 60(0) MESSAGE-ID zc
+            NO STANDARD PAGE HEADING.
+
+INCLUDE zinbatch.
+
+************************************************************************
+*Definición de tablas del sistema
+***********************************************************************
+TABLES: mara,
+        marc,
+        t001,
+        lfa1,
+        tspa,   "Unidad organización: Sectores comerciales
+        tspat,   "Unidad organización: Sectores comerciales textos
+        t024,                          "Grupo de Compras
+        t001w,                          "Centro de Trabajo
+        makt,
+        ekko,
+        ekpo,
+        a016,
+        a017,
+        konh,
+        eord,
+        konp,
+        equk,
+        equp,
+        zpuaut,
+        tcurx,
+        dd03l,
+        dd04t,
+        mseg,
+        mkpf,
+        ekbe.
+*       aedt, "Servicio de modificaciones: elementos de fecha
+*       aenr,                          "Registro maestro modificación
+*       aeoi.  "Registros de gestión de objetos del maestro de modif.
+************************************************************************
+*Definición de constantes
+************************************************************************
+****CONSTANTS: c_clase_con LIKE a017-kschl VALUE 'PB00', "Precio Bruto "Comitted by Awais
+CONSTANTS: c_clase_con LIKE a017-kschl VALUE 'ZPB0', "Added by Awais
+           c_clase_por LIKE a016-kschl VALUE 'ZICM', "Porcentaje
+           c_bstyp     LIKE ekko-bstyp VALUE 'L', "Plan de entregas.
+           c_kappl     LIKE a016-kappl VALUE 'M'. "Compras
+
+************************************************************************
+*Definición de variables
+************************************************************************
+DATA: d_centro            LIKE marc-werks,
+      d_bukrs             LIKE ekko-bukrs,
+
+      d_divisi            LIKE mara-spart,
+      d_compra            LIKE marc-ekgrp,
+      d_materi            LIKE mara-matnr,
+      d_famili            LIKE mara-matkl,
+      d_proved            LIKE lfa1-lifnr,
+      d_entradas          LIKE sy-tabix,        "Nº Entradas de i_materiales
+      d_pagina(10),
+      d_flag(1), "Control de impresión de las diferentes partes de la...
+      d_rb(1),   "Radiobutton           "...Cabecera
+      d_desc_centro       LIKE t001w-name1,  "Nombre Centro, Cabecera
+      d_desc_soc          LIKE t001-butxt,  "Nombre Centro, Cabecera
+
+      d_desc_division     LIKE tspat-vtext, "Nombre división
+      d_cantidad_por      LIKE konp-kbetr,
+      d_precio_aux        TYPE kbetr_kond, "LIKE bsim-dmbtr,
+      d_factor_conversion TYPE f. "Convesión de unidades, para función
+DATA: aut(1)  VALUE '*',
+      aut1(2) VALUE '**',
+      aut2(3) VALUE '***'.
+
+
+DATA t_zt001s    LIKE  zt001s OCCURS 0 WITH HEADER LINE.
+DATA: t_t683s                 TYPE TABLE OF t683s     WITH HEADER LINE.
+*----------------------------------------------------------------------*
+*  Variables para ALV
+*----------------------------------------------------------------------*
+TYPE-POOLS:
+  slis.
+DATA:
+  i_grid_settings    TYPE lvc_s_glay,
+  is_layout          TYPE slis_layout_alv,
+  is_variant         TYPE disvariant,
+  it_fieldcat        TYPE slis_t_fieldcat_alv,
+  it_list_commentary TYPE slis_t_listheader,
+  ls_list_commentary TYPE slis_listheader,
+*MOD JCRF
+  ls_specialcol      TYPE slis_specialcol_alv.
+*END JCRF
+DATA: tab_list_of_list TYPE slis_t_listheader,
+      s_line           TYPE slis_listheader.
+
+
+
+************************************************************************
+*Definición de tablas internas
+************************************************************************
+*Table interna con los documentos de compras.
+DATA: BEGIN OF i_ekko OCCURS 100,
+        ebeln LIKE ekko-ebeln,
+        bstyp LIKE ekko-bstyp,
+        lifnr LIKE ekko-ebeln,
+        ekgrp LIKE ekko-ekgrp,
+        waers LIKE ekko-waers,
+        spras LIKE ekko-spras,
+        inco1 LIKE ekko-inco1,
+        inco2 LIKE ekko-inco2,
+        zterm LIKE ekko-zterm,
+      END OF i_ekko.
+*Tabla interna con los datos iniciales de materiales.
+DATA: BEGIN OF i_materiales OCCURS 100,
+        matnr       LIKE mara-matnr,
+        descripcion LIKE makt-maktx,
+        werks       LIKE ekpo-werks,
+        matkl       LIKE ekpo-matkl,
+        dispo       TYPE dispo,
+        bismt       LIKE mara-bismt,
+        waers       LIKE ekko-waers,         "Moneda de la sociedad
+        meins       LIKE ekpo-bprme,         "Unidad del material
+*MOD JCRF
+        mmsta       LIKE marc-mmsta,         "Codigo de estado
+*END JCRF
+*Mod.Javi Arce.Nov11.PS122712.Añadir Proyecto y navegabilidad a pedido
+        prdha       LIKE mara-prdha,
+*End Mod.Javi Arce.Nov11.PS122712.
+      END OF i_materiales.
+*Tabla interna con los datos de posición de documento
+DATA: BEGIN OF i_ekpo OCCURS 100,
+        ebeln         LIKE ekpo-ebeln,
+        ebelp         LIKE ekpo-ebelp,
+        matnr         LIKE mara-matnr,
+        lifnr         LIKE ekko-lifnr,
+        waers         LIKE ekko-waers,         "Moneda de doc. compras.
+        werks         LIKE ekpo-werks,
+        lgort         LIKE ekpo-lgort,      "DEVELOP05 08/21/2024
+        ekgrp         LIKE ekko-ekgrp,
+        matkl         LIKE ekpo-matkl,
+        fecha_inicial LIKE a016-datab,
+        fecha_final   LIKE a016-datab,
+        porcent       LIKE equp-quote,
+        modif         LIKE konh-kzust,
+        linea1        LIKE konh-linea1,
+        linea2        LIKE konh-linea2,
+        linea3        LIKE konh-linea3,
+        linea4        LIKE konh-linea4,
+        impuesto      LIKE konh-impuesto,
+        reper         LIKE konh-reper,
+        lccp          LIKE konh-lccp,
+        serie         LIKE konh-serie,
+        proyecto      LIKE konh-proyecto,
+        zterm         LIKE ekko-zterm,
+        ppmtxt        LIKE ekpo-ppmtxt,
+        nincidentxt   LIKE ekpo-nincidentxt,
+        zveces        LIKE ekpo-zveces,
+        zzfrecuencia  LIKE ekpo-zzfrecuencia,
+        bstmi         LIKE ekpo-bstmi,
+        zzenbalage    LIKE ekpo-zzenbalage,
+        plifz         LIKE ekpo-plifz,
+        zzfechapri    LIKE ekpo-zzfechapri,
+        zplazomuestxt LIKE ekpo-zplazomuestxt,
+*Precios de la linea de detalle
+        precio_prov   TYPE p DECIMALS 5, "Precio proveedor
+        precio_efect  TYPE p DECIMALS 5, "like konp-kbetr,  "Precio efecti
+        precio_fca    TYPE p DECIMALS 5, "like konp-kbetr,  "Precio efecti
+        precio_log    TYPE p DECIMALS 5, "like konp-kbetr,  "Precio efecti
+        moneda1       LIKE konv-waers,
+        base          LIKE konp-kpein,
+        unid_ped      LIKE konp-kmein,
+        spras         LIKE ekko-spras,
+        nivel         LIKE zppning-zppniv,
+        decimales     TYPE i,
+        inco1         LIKE ekko-inco1,
+        inco2         LIKE ekko-inco2,
+        pstyp         LIKE ekpo-pstyp,
+        loekz         LIKE ekpo-loekz,
+        mmsta         LIKE marc-mmsta,
+        zicms         TYPE p DECIMALS 2,
+        labnr         LIKE ekpo-labnr,
+*        INI - FA INC0419754 12.07.2021
+        revno         LIKE konh-revno,
+        zlog          LIKE icon-id,
+        netpr_tra     LIKE  zpuarcom-netpr_tra,
+        netpr_log     LIKE   zpuarcom-netpr_log,
+        netpr_adn     LIKE   zpuarcom-netpr_log,
+        netpr_otr     LIKE   zpuarcom-netpr_log,
+        creationdate  LIKE ekpo-creationdate,
+      END OF i_ekpo.
+*Tabla interna con los proveedores de cada material
+DATA: BEGIN OF i_proveedores OCCURS 30,
+        lifnr LIKE lfa1-lifnr,
+        name1 LIKE lfa1-name1,
+      END OF i_proveedores.
+**Tabla interna para los niveles de ingenieria.
+*data: begin of i_niveles occurs 10,
+*            aennr like  aenr-aennr,
+*            datuv like aenr-datuv,
+*            revlv like aeoi-revlv,
+*      end of i_niveles.
+
+*Tabla interna para el alv
+DATA: BEGIN OF i_alv OCCURS 0.
+        INCLUDE STRUCTURE zpuarcom.
+*MOD JCRF
+*        DATA: MMSTA LIKE MARC-MMSTA.
+DATA: color TYPE slis_t_specialcol_alv.
+*END JCRF
+DATA: END OF i_alv.
+RANGES: loekz FOR ekpo-loekz.
+
+*----------------------------------------------------------------------*
+*DEFINICIÓN DE PANTALLA DE SELECCIÓN
+*----------------------------------------------------------------------*
+SELECTION-SCREEN: BEGIN OF BLOCK marco WITH FRAME TITLE TEXT-001.
+  SELECTION-SCREEN: SKIP.
+  SELECT-OPTIONS: bukrs FOR t001-bukrs MEMORY ID buk.
+  SELECT-OPTIONS: werks FOR marc-werks MEMORY ID wrk.
+  PARAMETERS: p_divisi LIKE mara-spart NO-DISPLAY.
+  PARAMETERS: p_compra LIKE marc-ekgrp.
+  SELECTION-SCREEN: SKIP.
+  SELECT-OPTIONS: obsole FOR marc-mmsta.
+  SELECT-OPTIONS: s_materi FOR mara-matnr MATCHCODE OBJECT mat1 MEMORY ID mat.
+  SELECT-OPTIONS: s_famili FOR mara-matkl.
+  SELECT-OPTIONS: s_proved FOR lfa1-lifnr MATCHCODE OBJECT kred.
+  SELECT-OPTIONS: s_plani FOR marc-dispo.
+*SELECT-OPTIONS: s_revno FOR ekko-revno.
+  PARAMETERS: compra LIKE usr21-bname.
+
+  PARAMETERS: p_fecha LIKE a016-datab OBLIGATORY.
+  SELECT-OPTIONS: s_create FOR ekpo-creationdate.
+
+  PARAMETERS: borra AS CHECKBOX.
+  SELECTION-SCREEN: SKIP.
+  PARAMETERS: p_ord_pr LIKE d_rb RADIOBUTTON GROUP orde.
+  PARAMETERS: p_ord_rf LIKE d_rb RADIOBUTTON GROUP orde.
+
+*MOD JCRF
+*PARAMETERS: p_consu AS CHECKBOX.
+*PARAMETERS: p_mes(2) TYPE n.
+*PARAMETERS: p_ano(4) TYPE n.
+*END JCRF
+  PARAMETERS: rcf AS CHECKBOX.
+SELECTION-SCREEN: END OF BLOCK marco.
+
+PARAMETERS: rfc(8) NO-DISPLAY DEFAULT ''.
+
+************************************************************************
+*                  LOGICA DEL PROGRAMA
+************************************************************************
+*----------------------------------------------------------------------*
+* INICIALIZACION ANTES DE PEDIR LOS PARAMETROS
+*----------------------------------------------------------------------*
+INITIALIZATION.
+  REFRESH s_materi.
+  REFRESH s_famili.
+  REFRESH s_proved.
+  REFRESH i_proveedores.
+  REFRESH i_ekko.
+  REFRESH i_ekpo.
+  REFRESH i_materiales.
+  REFRESH i_alv.
+  p_fecha = sy-datum.
+*----------------------------------------------------------------------*
+* START-OF-SELECTION
+*----------------------------------------------------------------------*
+START-OF-SELECTION.
+  PERFORM validation.
+
+  PERFORM seleccion.
+  "PERFORM descripcion_material.
+  PERFORM datos_proveedores.
+  PERFORM datos_condiciones.
+  PERFORM conversion_unidades.
+  PERFORM decimales.
+
+** Modificacio de Jesus Presencio -> En cambio mostrarlo por pantalla
+** (LINEA_DETALLE) lo metemos en el ALV (CREAL_ALV y MOSTRAR_ALV)
+  PERFORM crear_alv.
+  IF rfc IS INITIAL.
+*  PERFORM LINEA_DETALLE.
+    IF rcf = 'X'.
+      PERFORM buscar_sap.
+    ENDIF.
+    PERFORM mostrar_alv.
+  ELSE.
+    EXPORT i_alv TO MEMORY ID rfc.
+  ENDIF.
+*----------------------------------------------------------------------*
+* TOP-OF-PAGE
+*----------------------------------------------------------------------*
+TOP-OF-PAGE.
+*  PERFORM CABECERA.
+*  IF D_FLAG = SPACE.
+*    PERFORM CABECERA_DATOS.
+*  ENDIF.
+*  IF P_ORD_RF = 'X'.
+*    PERFORM CABECERA_LINEA_MATERIAL.
+*  ELSE.
+*    PERFORM CABECERA_LINEA_PROVED.
+*  ENDIF.
+*----------------------------------------------------------------------*
+*                      FORMS - SUBRUTINAS
+*----------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*&      Form  CABECERA
+*&---------------------------------------------------------------------*
+*   Cabecera del Listado                                               *
+*----------------------------------------------------------------------*
+FORM cabecera.
+  MOVE sy-pagno TO d_pagina.
+  CONCATENATE TEXT-002 d_pagina+7(2) INTO d_pagina SEPARATED BY space.
+  WRITE: 2 TEXT-003,  50 TEXT-004,
+                          103 TEXT-005, 110 sy-datum, 122 d_pagina.
+  ULINE.
+ENDFORM.                               " CABECERA
+*&---------------------------------------------------------------------*
+*&      Form  CABECERA_DATOS
+*&---------------------------------------------------------------------*
+*   Datos de la pantalla de selección de la cabecera de la hoja        *
+*----------------------------------------------------------------------*
+FORM cabecera_datos.
+  WRITE: /80 TEXT-009, 100 TEXT-010.
+  NEW-LINE.
+  ULINE AT 79(7).
+  ULINE AT 99(7).
+  IF d_desc_division IS INITIAL.
+    WRITE: /2 TEXT-006, TEXT-030.
+    WRITE:  60 TEXT-011, 80 s_proved-low, 100 s_proved-high.
+  ELSE.
+    WRITE: /2 TEXT-006, d_desc_division, 60 TEXT-011,
+                    80 s_proved-low, 100 s_proved-high.
+  ENDIF.
+  IF  d_desc_soc IS INITIAL.
+    WRITE: /1 TEXT-007, TEXT-030.
+  ELSE.
+    WRITE: /2 TEXT-007, d_desc_soc.
+  ENDIF.
+
+  IF  d_desc_centro IS INITIAL.
+    WRITE: /2 TEXT-007, TEXT-030.
+    WRITE:  60 TEXT-012, 80 s_famili-low, 100 s_famili-high.
+  ELSE.
+    WRITE: /2 TEXT-007, d_desc_centro, 60 TEXT-012,
+            80 s_famili-low, 100 s_famili-high.
+  ENDIF.
+  IF  p_compra IS INITIAL.
+    WRITE: /2 TEXT-008, TEXT-030.
+    WRITE:  60 TEXT-013, 80 s_materi-low, 100 s_materi-high.
+  ELSE.
+    WRITE: /2 TEXT-008, p_compra, 60 TEXT-013,
+                        80 s_materi-low, 100 s_materi-high.
+  ENDIF.
+  WRITE: /60 TEXT-014, 80 p_fecha.
+ENDFORM.                               " CABECERA_DATOS
+*&---------------------------------------------------------------------*
+*&      Form  CABECERA_LINEA_PROVED
+*&---------------------------------------------------------------------*
+*    Cabecera para la línea de detalle de proveedor                    *
+*----------------------------------------------------------------------*
+FORM cabecera_linea_proved.
+  WRITE: /1 TEXT-015, 6 TEXT-016.
+  NEW-LINE.
+  ULINE AT 1(4).
+  ULINE AT 6(35).
+  WRITE: /3 TEXT-017, 17 TEXT-018, 58 TEXT-031, 62 TEXT-019,
+    66 TEXT-020, 70 TEXT-022, 74 TEXT-023, 85 TEXT-024, 87 TEXT-026,
+               91 TEXT-027, 103 TEXT-028, 107 TEXT-029, 119 TEXT-028,
+               123 TEXT-032, 139 TEXT-044, 151 TEXT-055.
+  NEW-LINE.
+  ULINE AT 3(12).
+  ULINE AT 17(40).
+  ULINE AT 58(3).
+  ULINE AT 62(3).
+  ULINE AT 66(3).
+  ULINE AT 70(3).
+  ULINE AT 74(10).
+  ULINE AT 85(1).
+  ULINE AT 87(3).
+  ULINE AT 91(11).
+  ULINE AT 103(3).
+  ULINE AT 107(11).
+  ULINE AT 119(3).
+  ULINE AT 123(14).
+  ULINE AT 139(10).
+  ULINE AT 151(30).
+ENDFORM.                               " CABECERA_LINEA_PROVED
+*&---------------------------------------------------------------------*
+*&      Form  CABECERA_LINEA_MATERIAL
+*&---------------------------------------------------------------------*
+*      Cabecera de la línea de detalle para orden por material         *
+*----------------------------------------------------------------------*
+FORM cabecera_linea_material.
+  WRITE: /1 TEXT-017, 16 TEXT-018, 57 TEXT-031, 61 TEXT-019,
+                                                      65 TEXT-020.
+  NEW-LINE.
+  ULINE AT 1(12).
+  ULINE AT 16(40).
+  ULINE AT 57(3).
+  ULINE AT 61(3).
+  ULINE AT 65(3).
+  WRITE: /3 TEXT-015, 8 TEXT-016, 61 TEXT-022, 65 TEXT-023,
+         76 TEXT-024, 78 TEXT-026, 82 TEXT-027, 95 TEXT-028,
+         99 TEXT-029, 111 TEXT-028, 119 TEXT-032.
+
+  NEW-LINE.
+  ULINE AT 3(4).
+  ULINE AT 8(35).
+  ULINE AT 61(3).
+  ULINE AT 65(10).
+  ULINE AT 76(1).
+  ULINE AT 78(3).
+  ULINE AT 82(11).
+  ULINE AT 95(3).
+  ULINE AT 99(11).
+  ULINE AT 111(3).
+  ULINE AT 115(18).
+ENDFORM.                               " CABECERA_LINEA_MATERIAL
+*&---------------------------------------------------------------------*
+*&      Form  DESCRIPCION_MATERIAL
+*&---------------------------------------------------------------------*
+*   Descripción del material.                                          *
+*----------------------------------------------------------------------*
+FORM descripcion_material.
+*Descripción del material
+  LOOP AT i_materiales.
+    SELECT SINGLE * FROM makt                 "#EC CI_ALL_FIELDS_NEEDED
+        WHERE matnr = i_materiales-matnr
+                              AND spras = sy-langu.
+    IF sy-subrc = 0.
+      i_materiales-descripcion = makt-maktx.
+    ENDIF.
+    MODIFY i_materiales.
+  ENDLOOP.
+
+ENDFORM.                               " DESCRIPCION_MATERIAL
+*&---------------------------------------------------------------------*
+*&      Form  DATOS_PROVEEDORES
+*&---------------------------------------------------------------------*
+*    Datos de los proveedores                                          *
+*----------------------------------------------------------------------*
+FORM datos_proveedores.
+*Descripción del proveedor
+  LOOP AT i_proveedores.
+    SELECT SINGLE * FROM lfa1                 "#EC CI_ALL_FIELDS_NEEDED
+      WHERE lifnr = i_proveedores-lifnr.
+    IF sy-subrc = 0.
+      i_proveedores-name1 = lfa1-name1.
+      MODIFY i_proveedores.
+    ENDIF.
+  ENDLOOP.
+ENDFORM.                               " DATOS_PROVEEDORES
+*&---------------------------------------------------------------------*
+*&      Form  DATOS_CONDICIONES
+*&---------------------------------------------------------------------*
+*  Se obtiene la condición de precio efectivo y de proveedor para      *
+* el periodo de fecha señalado en la pantalla de selección.            *
+*----------------------------------------------------------------------*
+FORM datos_condiciones.
+  LOOP AT i_ekpo.
+    IF i_ekpo-pstyp <> '2'.
+* Condición para el documento en la fecha señalada.
+      SELECT SINGLE * FROM a016 WHERE kappl = c_kappl
+                          AND  kschl = c_clase_con
+                          AND  evrtn = i_ekpo-ebeln
+                          AND  evrtp = i_ekpo-ebelp
+                          AND  datbi >= p_fecha
+                          AND  datab <= p_fecha.
+    ELSE.
+      SELECT SINGLE * FROM a017   WHERE kappl = c_kappl
+       AND kschl = c_clase_con
+
+                                          AND lifnr = i_ekpo-lifnr
+                                          AND matnr = i_ekpo-matnr
+                                          AND werks = i_ekpo-werks
+                                          AND esokz = '2'
+                                          AND datbi >= p_fecha
+                                          AND  datab <= p_fecha.
+
+      IF sy-subrc = 0.
+        MOVE-CORRESPONDING a017 TO a016.
+      ENDIF.
+    ENDIF.
+    IF sy-subrc = 0.
+      i_ekpo-fecha_inicial = a016-datab.
+*se añade fecha final
+      i_ekpo-fecha_final = a016-datbi.
+      SELECT SINGLE * FROM konh WHERE knumh = a016-knumh
+                                AND kappl = c_kappl
+                                AND kschl = c_clase_con.
+      IF sy-subrc = 0.                 "Modificación
+        IF konh-inco1 <> space.
+          i_ekpo-inco1 = konh-inco1.
+          i_ekpo-inco2 = konh-inco2.
+        ENDIF.
+        IF konh-fechar <> 0.
+          i_ekpo-fecha_inicial = konh-fechar.
+        ENDIF.
+        i_ekpo-modif = konh-kzust.
+        i_ekpo-linea1 = konh-linea1.
+        i_ekpo-linea2 = konh-linea2.
+        i_ekpo-linea3 = konh-linea3.
+        i_ekpo-linea4 = konh-linea4.
+        i_ekpo-impuesto = konh-impuesto.
+        i_ekpo-reper = konh-reper.
+        i_ekpo-lccp = konh-lccp.
+        i_ekpo-serie = konh-serie.
+        i_ekpo-proyecto = konh-proyecto.
+        i_ekpo-nivel = konh-zppniv.
+*        INI - FA INC0419754 12.07.2021
+        i_ekpo-revno = konh-revno.
+*        FIN - FA INC0419754 12.07.2021
+      ENDIF.
+*Precio bruto para cada condición, moneda, base y unidad
+      SELECT * FROM konp WHERE knumh = a016-knumh "#EC CI_ALL_FIELDS_NEEDED
+                         AND kappl = c_kappl
+                         AND kschl = c_clase_con
+                         AND loevm_ko = space. "Indicador de borrado
+        i_ekpo-precio_prov = konp-kbetr.
+        i_ekpo-base = konp-kpein.
+        i_ekpo-moneda1 = konp-konwa.
+        i_ekpo-unid_ped = konp-kmein.
+      ENDSELECT.
+*Se calculan los precios efectivos y de proveedor.
+      PERFORM calculo_precios.
+*Nivel de ingeniería del material
+      PERFORM nivel_ingenieria.
+* Modificación MCA 05.2002
+*Datos del porcentaje de participación
+      SELECT SINGLE * FROM equk               "#EC CI_ALL_FIELDS_NEEDED
+        WHERE matnr = i_ekpo-matnr
+          AND   werks = i_ekpo-werks
+          AND   bdatu >= p_fecha.
+*                               AND   BDATU >= A016-DATAB
+*                               AND   VDATU <= A016-DATBI.
+      IF sy-subrc = 0.
+**************
+        SELECT * FROM equp                    "#EC CI_ALL_FIELDS_NEEDED
+          WHERE qunum = equk-qunum
+                           AND   lifnr = i_ekpo-lifnr.
+          i_ekpo-porcent = equp-quote.
+        ENDSELECT.
+*Si no encuentra por proveedor, lo buscamos por centro suministrador.
+        IF sy-subrc <> 0.
+          SELECT * FROM equp                  "#EC CI_ALL_FIELDS_NEEDED
+            WHERE qunum = equk-qunum
+                             AND   bewrk = i_ekpo-werks.
+            i_ekpo-porcent = equp-quote.
+          ENDSELECT.
+*Mod.Javi Arce.Sep12.PS193487.Cálculo de cuota en ZPIP
+          IF sy-subrc <> 0.
+            i_ekpo-porcent = 100.
+          ENDIF.
+*End Mod.Javi Arce.Sep12.PS193487.
+        ENDIF.
+*Mod.Javi Arce.Sep12.PS193487.Cálculo de cuota en ZPIP
+      ELSE.
+        i_ekpo-porcent = 100.
+*End Mod.Javi Arce.Sep12.PS193487.
+      ENDIF.
+      MODIFY i_ekpo.
+    ELSE.
+      DELETE i_ekpo.
+    ENDIF.
+  ENDLOOP.
+  DESCRIBE TABLE i_ekpo LINES d_entradas.
+  IF d_entradas = 0.
+    MESSAGE s011.
+  ENDIF.
+
+*Mod.Javi Arce.Oct11.Corr.Interno Queremos que salgan todos los pedidos en los que
+*                    el material tenga precio vigente
+**Si existen varioas planes de entrega vigentes para el material,centro,
+**proveedor, nos quedamos con la última de todos ellos.
+*  sort i_ekpo by matnr lifnr werks fecha_inicial descending.
+*  delete adjacent duplicates from i_ekpo comparing matnr lifnr werks.
+  SORT i_ekpo BY matnr lifnr werks fecha_inicial ebeln ebelp DESCENDING.
+  DELETE ADJACENT DUPLICATES FROM i_ekpo COMPARING matnr lifnr werks ebeln ebelp.
+*End Mod.Javi Arce.Oct11.
+* Borra las líneas sin precio
+  DELETE i_ekpo WHERE precio_prov = 0 AND precio_efect = 0.
+
+ENDFORM.                               " DATOS_CONDICIONES
+*&---------------------------------------------------------------------*
+*&      Form  CALCULO_PRECIOS
+*&---------------------------------------------------------------------*
+* Se calcula el precio proveedor y el precio efectivo con los datos de *
+* KONP, operando con las diferentes clases de condiciones.
+*----------------------------------------------------------------------*
+FORM calculo_precios.
+
+  DATA: t_konh TYPE TABLE OF konh WITH HEADER LINE.
+  DATA: t_konp TYPE TABLE OF konp WITH HEADER LINE.
+
+  DATA: t_konh2 TYPE TABLE OF konh WITH HEADER LINE.
+  DATA: t_konp2 TYPE TABLE OF konp WITH HEADER LINE.
+*******************************ICMS
+* El precio de proveedor es la cantidad con clase de condición Precio
+* Bruto PB00, que tenemos en i_ekpo-precio_prov menos un porcentaje que*
+* viene con la clase de condición de ZICM
+  SELECT * FROM konp                          "#EC CI_ALL_FIELDS_NEEDED
+               WHERE knumh = a016-knumh
+                 AND kappl = c_kappl
+                 AND  kschl = c_clase_por
+                 AND loevm_ko = space. "Indicador de borrado
+  ENDSELECT.
+
+  IF sy-subrc = 0.
+    d_cantidad_por = ( i_ekpo-precio_prov * ( konp-kbetr / 10 ) ) / 100.
+    i_ekpo-precio_prov =  i_ekpo-precio_prov + d_cantidad_por.
+
+*   guardamos el icms para sacarlo en una columna
+    IF  konp-kschl = 'ZICM'.
+      i_ekpo-zicms = konp-kbetr / 10.
+    ENDIF.
+  ENDIF.
+**********************ICMS****************************
+  i_ekpo-zlog = space.
+
+* El precio efectivo es el precio de proveedor más todos los demás
+* importes de las clases de condición. Se tiene en cuenta que algunos
+* pueden ser porcentajes.
+  i_ekpo-precio_efect = i_ekpo-precio_prov.
+  i_ekpo-precio_log = i_ekpo-precio_prov.
+*SE BUSCA EN EL PROPIO PEDIDO TODAS LAS CONDICIONES
+  SELECT * FROM konp                          "#EC CI_ALL_FIELDS_NEEDED
+          WHERE knumh = a016-knumh
+            AND kappl = c_kappl
+            AND kschl <> c_clase_por
+            AND kschl <> c_clase_con
+            AND kznep = ' '
+            AND loevm_ko = space. "Indicador de borrado
+    IF konp-konwa <> '%'.
+*     Se tiene en cuenta que diferentes condiciones de un mismo material
+*     puedan venir en diferentes unidades ó base.
+      IF konp-kpein <> i_ekpo-base.
+*      Se pone en la misma base que el precio bruto
+*Mod.Javi Arce.Feb14.PS274071.Divide by Zero Error.ZPFS/ZPIP
+        IF konp-kpein <> 0.
+          konp-kbetr = konp-kbetr * ( i_ekpo-base / konp-kpein ).
+        ELSE.
+          konp-kbetr = 0.
+        ENDIF.
+*End Mod.Javi Arce.Feb14.PS274071.
+      ENDIF.
+
+      IF konp-kmein <> i_ekpo-unid_ped.
+        PERFORM funcion_conversion USING konp-kmein i_ekpo-unid_ped.
+*Mod.Javi Arce.Feb14.PS274071.Divide by Zero Error.ZPFS/ZPIP
+        IF d_factor_conversion <> 0.
+          konp-kbetr = konp-kbetr / d_factor_conversion.
+        ELSE.
+          konp-kbetr = 0.
+        ENDIF.
+*End Mod.Javi Arce.Feb14.PS274071.
+      ENDIF.
+      IF konp-konwa = i_ekpo-moneda1.  "Si es la misma moneda
+
+        i_ekpo-precio_efect = i_ekpo-precio_efect + konp-kbetr.
+
+*     Si la moneda de la condición es distinta de la de precio bruto.
+        READ TABLE t_t683s WITH KEY      kschl = konp-kschl.
+        IF sy-subrc = 0.
+          CASE  t_t683s-kvsl2.
+            WHEN 'FR1'.
+              ADD konp-kbetr TO i_ekpo-netpr_tra.
+            WHEN 'FR2'.
+              ADD konp-kbetr TO i_ekpo-netpr_adn.
+            WHEN 'FR3' OR 'FR4'.
+              ADD konp-kbetr TO i_ekpo-netpr_otr.
+            WHEN OTHERS.
+          ENDCASE.
+        ENDIF.
+      ELSE.
+        PERFORM conversion_moneda.
+        READ TABLE t_t683s WITH KEY      kschl = konp-kschl.
+        IF sy-subrc = 0.
+          CASE  t_t683s-kvsl2.
+            WHEN 'FR1'.
+              ADD d_precio_aux TO i_ekpo-netpr_tra.
+            WHEN 'FR2'.
+              ADD d_precio_aux TO i_ekpo-netpr_adn.
+            WHEN 'FR3' OR 'FR4'.
+              ADD d_precio_aux TO i_ekpo-netpr_otr.
+            WHEN OTHERS.
+          ENDCASE.
+        ENDIF.
+      ENDIF.
+
+
+
+
+    ELSE.                              "Si es porcentaje
+      d_cantidad_por = ( i_ekpo-precio_prov * ( konp-kbetr / 10 ) )
+                       / 100.
+      i_ekpo-precio_efect = i_ekpo-precio_efect + d_cantidad_por.
+
+      READ TABLE t_t683s WITH KEY      kschl = konp-kschl.
+      IF sy-subrc = 0.
+        CASE  t_t683s-kvsl2.
+          WHEN 'FR1'.
+            ADD d_cantidad_por TO i_ekpo-netpr_tra.
+          WHEN 'FR2'.
+            ADD d_cantidad_por TO i_ekpo-netpr_adn.
+          WHEN 'FR3' OR 'FR4'.
+            ADD d_cantidad_por TO i_ekpo-netpr_otr.
+          WHEN OTHERS.
+        ENDCASE.
+      ENDIF.
+    ENDIF.
+
+  ENDSELECT.
+*
+
+****************************************************************************
+*precio fca
+****************************************************************************
+  SELECT * FROM konp                          "#EC CI_ALL_FIELDS_NEEDED
+    WHERE knumh = a016-knumh
+      AND kappl = c_kappl
+      AND kschl = 'ZFCA'
+      AND loevm_ko = space. "Indicador de borrado
+
+
+*     Se tiene en cuenta que diferentes condiciones de un mismo material
+*     puedan venir en diferentes unidades ó base.
+    IF konp-kpein <> i_ekpo-base.
+*      Se pone en la misma base que el precio bruto
+*Mod.Javi Arce.Feb14.PS274071.Divide by Zero Error.ZPFS/ZPIP
+      IF konp-kpein <> 0.
+        konp-kbetr = konp-kbetr * ( i_ekpo-base / konp-kpein ).
+      ELSE.
+        konp-kbetr = 0.
+      ENDIF.
+*End Mod.Javi Arce.Feb14.PS274071.
+    ENDIF.
+
+    IF konp-kmein <> i_ekpo-unid_ped.
+      PERFORM funcion_conversion USING konp-kmein i_ekpo-unid_ped.
+*Mod.Javi Arce.Feb14.PS274071.Divide by Zero Error.ZPFS/ZPIP
+      IF d_factor_conversion <> 0.
+        konp-kbetr = konp-kbetr / d_factor_conversion.
+      ELSE.
+        konp-kbetr = 0.
+      ENDIF.
+*End Mod.Javi Arce.Feb14.PS274071.
+    ENDIF.
+
+    IF konp-konwa = i_ekpo-moneda1.  "Si es la misma moneda
+      IF konp-kpein <> 0.
+        i_ekpo-precio_fca =  konp-kbetr / konp-kpein.
+      ELSE.
+        CLEAR i_ekpo-precio_fca.
+      ENDIF.
+
+
+*     Si la moneda de la condición es distinta de la de precio bruto.
+    ELSE.
+      PERFORM conversion_moneda_fca.
+    ENDIF.
+
+
+  ENDSELECT.
+***********************************************************************
+*coste logistico
+
+************************condiciones logistica.
+* ponemos como fecha d evalidez la fecha inicial.
+*tenemos que buscar los registro
+  CALL FUNCTION 'Z_GET_LOG_PRICE'
+    EXPORTING
+      p_werks = i_ekpo-werks
+      p_lifnr = i_ekpo-lifnr
+      p_matnr = i_ekpo-matnr
+      p_datab = p_fecha
+    TABLES
+*     T_A363  =
+      t_konh  = t_konh
+      t_konp  = t_konp.
+* EXCEPTIONS
+*   NO_COND       = 1
+*   OTHERS        = 2
+
+  LOOP AT t_konp INTO konp.
+    IF konp-konwa <> '%'.
+*     Se tiene en cuenta que diferentes condiciones de un mismo material
+*     puedan venir en diferentes unidades ó base.
+      IF konp-kpein <> i_ekpo-base.
+*      Se pone en la misma base que el precio bruto
+*Mod.Javi Arce.Feb14.PS274071.Divide by Zero Error.ZPFS/ZPIP
+        IF konp-kpein <> 0.
+          konp-kbetr = konp-kbetr * ( i_ekpo-base / konp-kpein ).
+        ELSE.
+          konp-kbetr = 0.
+        ENDIF.
+*End Mod.Javi Arce.Feb14.PS274071.
+      ENDIF.
+
+      IF konp-kmein <> i_ekpo-unid_ped.
+        PERFORM funcion_conversion USING konp-kmein i_ekpo-unid_ped.
+*Mod.Javi Arce.Feb14.PS274071.Divide by Zero Error.ZPFS/ZPIP
+        IF d_factor_conversion <> 0.
+          konp-kbetr = konp-kbetr / d_factor_conversion.
+        ELSE.
+          konp-kbetr = 0.
+        ENDIF.
+*End Mod.Javi Arce.Feb14.PS274071.
+      ENDIF.
+      IF konp-konwa <> i_ekpo-moneda1.  "Si es la misma moneda
+        PERFORM conversion_moneda_log.
+      ENDIF.
+      i_ekpo-precio_log = i_ekpo-precio_log + konp-kbetr.
+
+      i_ekpo-netpr_log = i_ekpo-netpr_log + konp-kbetr.
+
+
+    ELSE.                              "Si es porcentaje
+      d_cantidad_por = ( i_ekpo-precio_prov * ( konp-kbetr / 10 ) )
+                       / 100.
+      i_ekpo-precio_log = i_ekpo-precio_log + d_cantidad_por.
+    ENDIF.
+
+  ENDLOOP.
+
+******************************************************************************
+*Mod.Javi Arce.Feb14.PS274071.Divide by Zero Error.ZPFS/ZPIP
+  IF i_ekpo-base <> 0.
+    i_ekpo-precio_prov = i_ekpo-precio_prov / i_ekpo-base.
+    i_ekpo-precio_efect = i_ekpo-precio_efect / i_ekpo-base.
+    i_ekpo-precio_log = i_ekpo-precio_log / i_ekpo-base.
+
+    i_ekpo-netpr_log = i_ekpo-netpr_log / i_ekpo-base.
+    i_ekpo-netpr_tra = i_ekpo-netpr_tra / i_ekpo-base.
+    i_ekpo-netpr_adn = i_ekpo-netpr_adn  / i_ekpo-base.
+    i_ekpo-netpr_otr = i_ekpo-netpr_otr  / i_ekpo-base.
+
+  ELSE.
+
+    i_ekpo-precio_prov = 0.
+    i_ekpo-precio_efect = 0.
+  ENDIF.
+*End Mod.Javi Arce.Feb14.PS274071.
+  i_ekpo-precio_fca = i_ekpo-precio_prov - i_ekpo-precio_fca .
+ENDFORM.                               " CALCULO_PRECIOS
+
+
+*&---------------------------------------------------------------------*
+*&      Form CREAR_ALV                                                 *
+*&---------------------------------------------------------------------*
+*  Pasamos los datos definitivos al formato ALV                        *
+*----------------------------------------------------------------------*
+
+FORM crear_alv.
+
+
+  LOOP AT i_materiales.
+    CLEAR i_alv.
+* 1º comprueba que existe alguna entrada en i_ekpo con el material,
+* y si no existe no escribo el material y lo saltamos.
+    READ TABLE i_ekpo WITH KEY matnr = i_materiales-matnr
+                               werks = i_materiales-werks.
+    IF sy-subrc = 0.
+      MOVE i_materiales-matnr TO i_alv-matnr.
+      MOVE i_materiales-descripcion TO i_alv-descripcion.
+      MOVE i_materiales-bismt TO i_alv-bismt.
+      MOVE i_materiales-meins TO i_alv-meins.
+      MOVE i_materiales-werks TO i_alv-werks.
+      MOVE i_materiales-matkl TO i_alv-matkl.
+      MOVE i_materiales-dispo TO i_alv-dispo.
+*MOD JCRF
+      MOVE i_materiales-mmsta TO i_alv-mmsta.
+*Mod.Javi Arce.Nov11.PS122712.Añadir Proyecto y navegabilidad a pedido
+      MOVE i_materiales-prdha TO i_alv-prdha.
+*End Mod.Javi Arce.Nov11.PS122712.
+      IF i_materiales-mmsta = 'ZT'.
+        REFRESH i_alv-color.
+        SELECT * FROM dd03l                   "#EC CI_ALL_FIELDS_NEEDED
+              WHERE tabname = 'ZPUARCOM' ORDER BY position.
+          SELECT SINGLE * FROM dd04t          "#EC CI_ALL_FIELDS_NEEDED
+                         WHERE rollname   = dd03l-rollname
+                           AND ddlanguage = sy-langu.
+          IF sy-subrc <> 0.
+            dd04t-ddtext = dd03l-fieldname.
+          ENDIF.
+          CLEAR ls_specialcol.
+          ls_specialcol-fieldname = dd03l-fieldname.
+          ls_specialcol-color-col = 3.
+          APPEND ls_specialcol TO i_alv-color.
+        ENDSELECT.
+      ENDIF.
+*END JCRF
+    ENDIF.
+    LOOP AT i_ekpo WHERE matnr = i_materiales-matnr
+                    AND werks = i_materiales-werks.
+      READ TABLE i_proveedores WITH KEY lifnr = i_ekpo-lifnr.
+      IF sy-subrc = 0.
+        MOVE-CORRESPONDING i_ekpo TO i_alv.
+        MOVE i_materiales-mmsta TO i_alv-mmsta.
+        MOVE i_proveedores-name1 TO i_alv-name1.
+        MOVE i_proveedores-lifnr TO i_alv-lifnr.
+        MOVE i_ekpo-ebeln TO i_alv-ebeln.
+        MOVE i_ekpo-ebelp TO i_alv-ebelp.
+*Mod.Javi Arce.Nov11.PS122712.Añadir Proyecto y navegabilidad a pedido
+        CLEAR i_alv-bstyp.
+        READ TABLE i_ekko
+          WITH KEY ebeln = i_ekpo-ebeln.
+        IF sy-subrc = 0.
+          i_alv-bstyp = i_ekko-bstyp.
+        ENDIF.
+
+        SELECT SINGLE MAX( budat ) INTO i_alv-budat
+          FROM ekbe
+          WHERE ebeln = i_ekpo-ebeln
+            AND ebelp = i_ekpo-ebelp
+            AND bewtp = 'E'.
+
+*End Mod.Javi Arce.Nov11.PS122712.
+        MOVE i_ekpo-nivel TO i_alv-nivel.
+        MOVE i_ekpo-fecha_inicial TO i_alv-fecha_inicial.
+        MOVE i_ekpo-modif TO i_alv-modif.
+        MOVE i_ekpo-linea1 TO i_alv-linea1.
+        MOVE i_ekpo-linea2 TO i_alv-linea2.
+        MOVE i_ekpo-linea3 TO i_alv-linea3.
+        MOVE i_ekpo-linea4 TO i_alv-linea4.
+
+        i_alv-impuesto = i_ekpo-impuesto.
+        i_alv-repers = i_ekpo-reper.
+        i_alv-lccp = i_ekpo-lccp.
+
+        MOVE i_ekpo-porcent TO i_alv-porcent.
+        MOVE i_ekpo-precio_prov TO i_alv-precio_prov.
+        MOVE i_ekpo-moneda1 TO i_alv-moneda1.
+        MOVE i_ekpo-precio_efect TO i_alv-precio_efect.
+        MOVE i_ekpo-moneda1 TO i_alv-moneda2.
+        MOVE i_ekpo-inco1 TO i_alv-inco1.
+        MOVE i_ekpo-inco2 TO i_alv-inco2.
+        MOVE i_ekpo-labnr TO i_alv-labnr.
+        MOVE i_ekpo-fecha_final TO i_alv-fecha_final.
+        MOVE i_ekpo-zicms TO i_alv-zicms.
+*Modificación: Ignacio INC0430093 05.08.2021 09:54:13
+*
+*        IF i_ekpo-loekz = 'S'.
+*          i_alv-loekz = 'B'.
+*        ELSE.
+*          i_alv-loekz = space.
+*        ENDIF.
+        CASE i_ekpo-loekz.
+          WHEN 'S'.
+            i_alv-loekz = 'B'.
+          WHEN 'L'.
+            i_alv-loekz = 'D'.
+          WHEN OTHERS.
+            CLEAR i_alv-loekz.
+        ENDCASE.
+*FinModificacion. INC0430093 05.08.2021 09:54:13
+        MOVE i_ekpo-zterm TO i_alv-zterm.
+*        INI - FA INC0419754 12.07.2021
+        MOVE i_ekpo-revno TO i_alv-revno.
+*        FIN - FA INC0419754 12.07.2021
+        MOVE i_ekpo-lgort TO i_alv-lgort.  "DEVELOP05 08/21/2024
+*SI TENEMOS PRECIO TRASPORTE
+        IF i_ekpo-netpr_log <> 0 AND  i_ekpo-netpr_tra <> 0.
+
+          IF  i_ekpo-netpr_log =  i_ekpo-netpr_tra.
+            ls_specialcol-color-col = 5.
+          ELSE.
+            ls_specialcol-color-col = 3.
+          ENDIF.
+          ls_specialcol-fieldname = 'NETPR_LOG'.
+          APPEND ls_specialcol TO i_alv-color.
+
+          ls_specialcol-fieldname = 'NETPR_TRA'.
+
+          APPEND ls_specialcol TO i_alv-color.
+        ENDIF.
+
+        IF i_ekpo-netpr_log <> 0 AND  i_ekpo-netpr_tra = 0.
+          ls_specialcol-fieldname = 'NETPR_LOG'.
+          ls_specialcol-color-col = 5.
+          APPEND ls_specialcol TO i_alv-color.
+        ENDIF.
+
+        IF i_ekpo-netpr_log = 0 AND  i_ekpo-netpr_tra <> 0.
+          ls_specialcol-fieldname = 'NETPR_TRA'.
+          ls_specialcol-color-col = 5.
+          APPEND ls_specialcol TO i_alv-color.
+        ENDIF.
+
+
+
+        APPEND i_alv.
+      ENDIF.
+    ENDLOOP.
+  ENDLOOP.
+
+  IF p_ord_rf = 'X'.
+*   Ordenamos por Material
+    SORT i_alv BY matnr werks fecha_inicial DESCENDING lifnr.
+  ELSE.
+*   Ordenamos por proveedor
+    SORT i_alv BY lifnr matnr werks.
+  ENDIF.
+*libro de pedidos
+  LOOP AT i_alv.
+    SELECT SINGLE * FROM eord WHERE ebeln = i_alv-ebeln AND ebelp = i_alv-ebelp AND notkz = space AND
+    vdatu <= p_fecha  AND bdatu >= p_fecha AND autet = '2'. "#EC CI_ALL_FIELDS_NEEDED
+    IF sy-subrc <> 0.
+      i_alv-icon = '@5C@'.
+    ELSE.
+      i_alv-icon = '@C9@'.
+    ENDIF.
+    MODIFY i_alv INDEX sy-tabix.
+  ENDLOOP.
+
+ENDFORM.                    "CREAR_ALV
+
+*&---------------------------------------------------------------------*
+*&      Form MOSTRAR_ALV
+*&---------------------------------------------------------------------*
+*  Mostramos el ALV                                                    *
+*----------------------------------------------------------------------*
+FORM mostrar_alv.
+  DATA: it_fieldcat        TYPE slis_t_fieldcat_alv.
+
+*eliminamos la columna del precio si la transacion es la ZPIP2
+  PERFORM campos2 TABLES it_fieldcat.
+
+  MOVE 'X' TO is_layout-zebra.
+
+  MOVE 'COLOR' TO is_layout-coltab_fieldname.
+
+* MOSTRAMOS EL ALV
+  CALL FUNCTION 'REUSE_ALV_GRID_DISPLAY'
+    EXPORTING
+      i_callback_program      = 'ZPUARCOM'
+      i_callback_top_of_page  = 'TOP_OF_PAGE'
+      i_callback_user_command = 'USER_COMMAND'
+*     i_structure_name        = 'ZPUARCOM'
+      i_grid_title            = sy-title
+      i_grid_settings         = i_grid_settings
+      is_layout               = is_layout
+      it_fieldcat             = it_fieldcat
+      i_save                  = 'A'
+      is_variant              = is_variant
+    TABLES
+      t_outtab                = i_alv
+    EXCEPTIONS
+      program_error           = 1
+      OTHERS                  = 2.
+  IF sy-subrc <> 0.
+    MESSAGE ID sy-msgid TYPE sy-msgty NUMBER sy-msgno
+            WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+  ENDIF.
+*fin de mostrar el alv
+
+ENDFORM.                    "MOSTRAR_ALV
+
+END-OF-SELECTION.
+*---------------------------------------------------------------------*
+*       FORM TOP_OF_PAGE                                              *
+*---------------------------------------------------------------------*
+*       ........                                                      *
+*---------------------------------------------------------------------*
+FORM top_of_page.
+  DATA:tit1(80).
+
+  DATA: listheader TYPE slis_t_listheader.
+  DATA: wa_listheader TYPE slis_listheader.
+  DATA numero TYPE i.
+  DATA empty(3).
+  DATA underscore(40).
+  CLEAR wa_listheader.
+
+*Division
+  wa_listheader-typ = 'S'.
+  IF d_desc_division IS INITIAL.
+    CONCATENATE TEXT-006 TEXT-030  INTO tit1.
+  ELSE.
+    CONCATENATE TEXT-006 d_desc_division  INTO tit1.
+  ENDIF.
+
+  wa_listheader-info = tit1.
+
+  APPEND wa_listheader TO listheader.
+
+*SOCIEDAD
+  wa_listheader-typ = 'S'.
+  IF d_desc_soc IS INITIAL.
+    CONCATENATE TEXT-007 TEXT-030  INTO tit1.
+  ELSE.
+    CONCATENATE TEXT-056  d_desc_soc  INTO tit1.
+  ENDIF.
+
+  wa_listheader-info = tit1.
+  APPEND wa_listheader TO listheader.
+
+*Empresa
+  wa_listheader-typ = 'S'.
+  IF d_desc_centro IS INITIAL.
+    CONCATENATE TEXT-007 TEXT-030  INTO tit1.
+  ELSE.
+    CONCATENATE TEXT-007  d_desc_centro  INTO tit1.
+  ENDIF.
+
+  wa_listheader-info = tit1.
+  APPEND wa_listheader TO listheader.
+
+* Compras
+  wa_listheader-typ = 'S'.
+  IF p_compra IS INITIAL.
+    CONCATENATE TEXT-008 TEXT-030  INTO tit1.
+  ELSE.
+    CONCATENATE TEXT-008 p_compra  INTO tit1.
+  ENDIF.
+  wa_listheader-info = tit1.
+  APPEND wa_listheader TO listheader.
+
+
+
+
+* Proveedor
+  wa_listheader-typ = 'S'.
+  CONCATENATE TEXT-011 s_proved-low ' - ' s_proved-high  INTO tit1.
+  wa_listheader-info = tit1.
+  APPEND wa_listheader TO listheader.
+
+
+* Familia
+  wa_listheader-typ = 'S'.
+  CONCATENATE TEXT-012 s_famili-low ' - ' s_famili-high  INTO tit1.
+  wa_listheader-info = tit1.
+  APPEND wa_listheader TO listheader.
+
+* Material
+  wa_listheader-typ = 'S'.
+  CONCATENATE TEXT-013 s_materi-low ' - ' s_materi-high  INTO tit1.
+  wa_listheader-info = tit1.
+  APPEND wa_listheader TO listheader.
+
+*Fecha
+
+  wa_listheader-typ = 'S'.
+  CONCATENATE TEXT-014 p_fecha+6(2) '.' p_fecha+4(2) '.' p_fecha+0(4)
+                        ' - '   INTO tit1.
+  wa_listheader-info = tit1.
+  APPEND wa_listheader TO listheader.
+
+
+
+
+
+* Fecha
+*  CONCATENATE text-004  ': ' sy-datum INTO TIT1.
+*  WA_LISTHEADER-TYP = 'S'.
+*  WA_LISTHEADER-INFO = tit1.
+*  APPEND WA_LISTHEADER TO LISTHEADER.
+
+
+
+  CALL FUNCTION 'REUSE_ALV_COMMENTARY_WRITE'
+    EXPORTING
+      it_list_commentary = listheader.
+
+ENDFORM.                    "TOP_OF_PAGE
+
+
+*&---------------------------------------------------------------------*
+*&      Form  LINEA_DETALLE
+*&---------------------------------------------------------------------*
+*  Pasamos los datos definitivos en el orden adecuado a i_linea_det    *
+*----------------------------------------------------------------------*
+FORM linea_detalle.
+
+  IF p_ord_rf = 'X'.                   "Listado ordenado por material
+    SORT i_ekpo ASCENDING BY matnr werks fecha_inicial DESCENDING lifnr.
+    LOOP AT i_materiales.
+* 1º comprueba que existe alguna entrada en i_ekpo con el material, y
+*si no existe no escribo el material y lo saltamos.
+      READ TABLE i_ekpo WITH KEY matnr = i_materiales-matnr
+                                 werks = i_materiales-werks.
+      IF sy-subrc = 0.
+        WRITE: /1 i_materiales-matnr, 21 i_materiales-descripcion,
+                62 i_materiales-meins,
+                66 i_materiales-werks, 70 i_materiales-matkl.
+      ENDIF.
+      LOOP AT i_ekpo WHERE matnr = i_materiales-matnr
+                     AND   werks = i_materiales-werks.
+        READ TABLE i_proveedores WITH KEY lifnr = i_ekpo-lifnr.
+        WRITE: /3 i_ekpo-lifnr, 8 i_proveedores-name1,
+                61 i_ekpo-nivel, 65 i_ekpo-fecha_inicial,
+                76(1) i_ekpo-modif, 78 i_ekpo-porcent NO-ZERO,
+                82(11) i_ekpo-precio_prov
+                                   DECIMALS i_ekpo-decimales NO-SIGN,
+                95 i_ekpo-moneda1,
+                99(11) i_ekpo-precio_efect
+                                   DECIMALS i_ekpo-decimales NO-SIGN,
+                111 i_ekpo-moneda1, 115 i_ekpo-inco1, i_ekpo-inco2(14),
+               135 i_ekpo-fecha_final.
+        d_flag = 'X'.
+      ENDLOOP.
+    ENDLOOP.
+  ELSE.                                    "Ordenado por proveedor
+    SORT i_ekpo ASCENDING BY lifnr matnr werks.
+    LOOP AT i_proveedores.
+* 1º comprueba que existe alguna entrada en i_ekpo con el proveedor, y
+*si no existe no escribo el proveedor y lo saltamos.
+      READ TABLE i_ekpo WITH KEY lifnr = i_proveedores-lifnr.
+      IF sy-subrc = 0.
+        WRITE: /1 i_proveedores-lifnr, 6 i_proveedores-name1.
+      ENDIF.
+      LOOP AT i_ekpo WHERE lifnr = i_proveedores-lifnr.
+        READ TABLE i_materiales WITH KEY matnr = i_ekpo-matnr
+                                         werks = i_ekpo-werks.
+        WRITE: /3 i_materiales-matnr, 22 i_materiales-descripcion,
+                63 i_materiales-meins,
+                67 i_materiales-werks, 71 i_materiales-matkl.
+        WRITE:  75 i_ekpo-nivel, 79 i_ekpo-fecha_inicial,
+                90(1) i_ekpo-modif, 92 i_ekpo-porcent NO-ZERO,
+                96(11) i_ekpo-precio_prov
+                                    DECIMALS i_ekpo-decimales NO-SIGN,
+                108 i_ekpo-moneda1,
+                112(11) i_ekpo-precio_efect
+                                 DECIMALS i_ekpo-decimales NO-SIGN,
+                124 i_ekpo-moneda1, 128 i_ekpo-inco1, i_ekpo-inco2(10),
+                144 i_ekpo-fecha_final, 156 i_ekpo-lifnr,
+                163 i_proveedores-name1(20).
+        d_flag = 'X'.
+      ENDLOOP.
+    ENDLOOP.
+  ENDIF.
+ENDFORM.                               " LINEA_DETALLE
+*&--------------------------------------------------------------------*
+*&      Form  NIVEL_INGENIERIA
+*&---------------------------------------------------------------------*
+* Calculo del nivel de ingenieria                                      *
+*----------------------------------------------------------------------*
+FORM nivel_ingenieria.
+  DATA lv_matnr TYPE matnr18.
+  IF i_ekpo-nivel = space.
+    lv_matnr = i_ekpo-matnr.
+    CALL FUNCTION 'Z_PP_NIVEL_INGENIERIA'
+      EXPORTING
+        werks_imp = i_ekpo-werks
+        matnr_imp = lv_matnr
+        date_imp  = i_ekpo-fecha_inicial
+      IMPORTING
+        nivel     = i_ekpo-nivel
+      EXCEPTIONS
+        not_found = 1
+        OTHERS    = 2.
+
+    IF sy-subrc <> 0.
+      i_ekpo-nivel = space.
+    ENDIF.
+  ENDIF.
+ENDFORM.                               " NIVEL_INGENIERIA
+*&---------------------------------------------------------------------*
+*&      Form  CONVERSION_MONEDA
+*&---------------------------------------------------------------------*
+* Conversión de la moneda de la condición a la moneda de precio bruto. *
+* Se aplica el cambio para la fecha inicial de la condición.           *
+*----------------------------------------------------------------------*
+FORM conversion_moneda.
+
+  DATA: lv_local_amt TYPE kbetr_kond.
+
+  CALL FUNCTION 'CONVERT_TO_LOCAL_CURRENCY'
+    EXPORTING
+      date             = i_ekpo-fecha_inicial
+      foreign_amount   = konp-kbetr
+      foreign_currency = konp-konwa
+      local_currency   = i_ekpo-moneda1
+*     RATE             = 0
+      type_of_rate     = 'M'
+    IMPORTING
+*     exchange_rate    = d_tipo_cambio
+      local_amount     = d_precio_aux
+    EXCEPTIONS
+      no_rate_found    = 1
+      overflow         = 2
+      no_factors_found = 3
+      no_spread_found  = 4
+      OTHERS           = 5.
+  IF sy-subrc = 0.
+    i_ekpo-precio_efect = i_ekpo-precio_efect
+                                 + ( d_precio_aux ).
+*                                 / konp-kpein ).
+    i_ekpo-precio_efect = i_ekpo-precio_efect .
+*    / i_ekpo-base.
+
+
+  ENDIF.
+
+
+ENDFORM.                               " CONVERSION_MONEDA
+FORM conversion_moneda_log.
+
+  DATA: lv_local_amt TYPE kbetr_kond.
+
+  CALL FUNCTION 'CONVERT_TO_LOCAL_CURRENCY'
+    EXPORTING
+      date             = i_ekpo-fecha_inicial
+      foreign_amount   = konp-kbetr
+      foreign_currency = konp-konwa
+      local_currency   = i_ekpo-moneda1
+*     RATE             = 0
+      type_of_rate     = 'M'
+    IMPORTING
+*     exchange_rate    = d_tipo_cambio
+      local_amount     = konp-kbetr
+    EXCEPTIONS
+      no_rate_found    = 1
+      overflow         = 2
+      no_factors_found = 3
+      no_spread_found  = 4
+      OTHERS           = 5.
+  IF sy-subrc <> 0.
+    konp-kbetr = 0.
+  ENDIF.
+
+
+ENDFORM.                               " CONVERSION_MONEDA
+*&---------------------------------------------------------------------*
+*&      Form  CONVERSION_UNIDADES
+*&---------------------------------------------------------------------*
+*Si los precios de proveedor y efectivo viene para una unidad diferente*
+*a la unidad del material en MARA, se convierten estos precios.
+*----------------------------------------------------------------------*
+FORM conversion_unidades.
+  LOOP AT i_ekpo.
+    READ TABLE i_materiales WITH KEY matnr = i_ekpo-matnr
+                                     werks = i_ekpo-werks.
+    IF sy-subrc = 0.
+      IF i_materiales-meins <> i_ekpo-unid_ped.
+        PERFORM funcion_conversion USING i_materiales-meins
+                                         i_ekpo-unid_ped.
+*Mod.Javi Arce.Feb14.PS274071.Divide by Zero Error.ZPFS/ZPIP
+        IF d_factor_conversion <> 0.
+          i_ekpo-precio_prov = i_ekpo-precio_prov / d_factor_conversion.
+          i_ekpo-precio_efect = i_ekpo-precio_efect / d_factor_conversion.
+        ELSE.
+          i_ekpo-precio_prov = 0.
+          i_ekpo-precio_efect = 0.
+        ENDIF.
+*End Mod.Javi Arce.Feb14.PS274071.
+        MODIFY i_ekpo.
+      ENDIF.
+    ENDIF.
+  ENDLOOP.
+ENDFORM.                               " CONVERSION_UNIDADES
+*&---------------------------------------------------------------------*
+*&      Form  FUNCION_CONVERSION
+*&---------------------------------------------------------------------*
+* Función para hallar el factor de conversión de dod unidades de un mat*
+*----------------------------------------------------------------------*
+FORM funcion_conversion USING d_unid_ori LIKE bsim-meins
+                             d_unid_des LIKE bsim-meins.
+  d_factor_conversion = 0.
+  CALL FUNCTION 'MC_UNIT_CONVERSION'
+    EXPORTING
+      matnr                = i_materiales-matnr
+      nach_meins           = d_unid_ori
+      von_meins            = d_unid_des
+    IMPORTING
+      umref                = d_factor_conversion
+    EXCEPTIONS
+      conversion_not_found = 1
+      material_not_found   = 2
+      nach_meins_missing   = 3
+      overflow             = 4
+      von_meins_missing    = 5
+      OTHERS               = 6.
+  IF  d_factor_conversion = 0.
+    d_factor_conversion = 1.
+  ENDIF.
+ENDFORM.                               " FUNCION_CONVERSION
+*&---------------------------------------------------------------------*
+*&      Form  DECIMALES
+*&---------------------------------------------------------------------*
+* Cálculo del número de decimales con los que se mostrará el importe.  *
+* Si la moneda no tiene  decimales, al estar guardada en las tabla con *
+* 2 decimales, hay que multiplicar el importe por 100.
+*----------------------------------------------------------------------*
+FORM decimales.
+
+  LOOP AT i_ekpo.
+    SELECT SINGLE * FROM tcurx WHERE currkey = i_ekpo-moneda1.
+*si se encuentra quiere decir que el numero de decimales no es 2.
+    IF sy-subrc = 0.
+      IF tcurx-currdec = 0.
+        i_ekpo-precio_prov = i_ekpo-precio_prov * 100 .
+        i_ekpo-precio_efect = i_ekpo-precio_efect * 100 .
+* Ini 11/2019 INC0224307 error calculo precio presupuestos precio FCA
+        i_ekpo-precio_fca = i_ekpo-precio_fca * 100 .
+* Fin 11/2019 INC0224307 error calculo precio presupuestos precio FCA
+        i_ekpo-decimales = 2.          "Se imprime con 2 decimales.
+      ELSEIF tcurx-currdec = 1.
+        i_ekpo-precio_prov = i_ekpo-precio_prov / 10 .
+        i_ekpo-precio_efect = i_ekpo-precio_efect / 10 .
+* Ini 11/2019 INC0224307 error calculo precio presupuestos precio FCA
+        i_ekpo-precio_fca = i_ekpo-precio_fca / 10 .
+* Fin 11/2019 INC0224307 error calculo precio presupuestos precio FCA
+        i_ekpo-decimales = 3.          "Se imprime con 3 decimales.
+      ELSE.
+        i_ekpo-decimales = 5.          "Se imprime con 5 decimales.
+      ENDIF.
+    ELSE.
+      i_ekpo-decimales = 5.            "Se imprime con 5 decimales.
+    ENDIF.
+    MODIFY i_ekpo.
+  ENDLOOP.
+
+
+
+ENDFORM.                               " DECIMALES
+*&---------------------------------------------------------------------*
+*&      Form  AUTORI
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM autori.
+  aut(1) = '*'.
+  aut1(2) = '**'.
+  aut2(3) = '***'.
+
+  aut1+0(1) = ekpo-matkl+0(1).
+  aut2+0(2) = ekpo-matkl+0(2).
+
+  SELECT * FROM zpuaut                        "#EC CI_ALL_FIELDS_NEEDED
+    WHERE ( zwerks = ekpo-werks OR
+                               zwerks = '*' ) AND
+                             ( zmatkl = aut   OR
+                               zmatkl = aut1  OR
+                               zmatkl = aut2  OR
+                               zmatkl = ekpo-matkl ) AND
+                             ( zbname = compra ).       "#EC CI_NOFIELD
+
+  ENDSELECT.
+
+
+ENDFORM.                    " AUTORI
+
+
+*MOD JCRF
+*&---------------------------------------------------------------------*
+*&      Form  SOLO_CONSUMIDOS
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+
+*&---------------------------------------------------------------------*
+*&      Form  SELECCION
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM seleccion.
+  IF borra = space.
+    loekz-low = space.
+    loekz-sign ='I'.
+    loekz-option = 'EQ'.
+    APPEND loekz.
+
+  ENDIF.
+  SELECT * FROM t683s INTO TABLE t_t683s WHERE kvewe = 'A' AND kappl = 'M' AND kalsm = 'ZM0000' AND kvsl2 <> ' '.
+*  AT SELECTION-SCREEN.
+  IF s_materi-low <> space.
+    SELECT * FROM ekpo                        "#EC CI_ALL_FIELDS_NEEDED
+      WHERE ( matnr IN s_materi OR matnr LIKE d_materi )
+         AND werks IN werks
+         AND ( matkl IN s_famili OR matkl LIKE d_famili )
+         AND creationdate IN s_create
+*Si loekz distinto de espacio indica que está marcado para borrado
+         AND loekz IN loekz.
+      SELECT SINGLE * FROM ekko               "#EC CI_ALL_FIELDS_NEEDED
+        WHERE ebeln = ekpo-ebeln AND
+                           ( lifnr IN s_proved OR lifnr LIKE d_proved )
+*Documentos que sean 'Plan de Entregas'
+                   AND bstyp = c_bstyp
+                 AND   ( ekgrp LIKE d_compra ) AND ( bukrs IN bukrs ).
+      IF sy-subrc = 0.
+        MOVE-CORRESPONDING ekko TO i_ekko.
+        APPEND i_ekko.
+      ENDIF.
+    ENDSELECT.
+    DELETE ADJACENT DUPLICATES FROM i_ekko.
+    READ TABLE i_ekko.
+    IF sy-subrc <> 0.
+      MESSAGE i011.
+    ENDIF.
+
+*Selección de los documentos de compra con proveedor y Gr. compras
+  ELSE.
+    SELECT * FROM ekko INTO CORRESPONDING FIELDS OF TABLE i_ekko
+                     WHERE ( lifnr IN s_proved OR lifnr LIKE d_proved )
+*Documentos que sean 'Plan de Entregas'
+                 AND bstyp = c_bstyp
+                 AND   ( ekgrp LIKE d_compra ) AND ( bukrs IN bukrs ).
+    IF sy-subrc <> 0.
+      IF rfc IS INITIAL.
+        MESSAGE i011.
+      ENDIF.
+    ENDIF.
+
+  ENDIF.
+*  De los registros de i_ekko vemos cuales cumplen las condiciones
+* de la pantalla de selección material, centro y Grupo de artículos de
+* los documentos de compras, y se añaden las entradas a i_ekpo. También
+* añadimos a i_material los datos de materiales y a i_proveedores el
+* proveedor.
+  REFRESH i_ekpo.
+  LOOP AT i_ekko.
+
+    SELECT * FROM ekpo                        "#EC CI_ALL_FIELDS_NEEDED
+      WHERE ebeln = i_ekko-ebeln
+        AND ( matnr IN s_materi OR matnr LIKE d_materi )
+        AND werks IN werks
+        AND ( matkl IN s_famili OR matkl LIKE d_famili )
+        AND creationdate IN s_create
+*Si loekz distinto de espacio indica que está marcado para borrado
+        AND loekz IN loekz.
+
+*      AUTHORITY-CHECK OBJECT 'Z_BO_WERKS'
+*                      ID 'WERKS' FIELD ekpo-werks.
+      IF sy-subrc = 0.
+*        message id 'M3' type 'E' number '855' with ekpo-werks.
+        CLEAR i_ekpo.
+        CLEAR i_materiales.
+        CLEAR i_proveedores.
+*Validamos el parámetro de la pantalla de selección de división con la
+*tabla Mara.
+        SELECT SINGLE * FROM mara             "#EC CI_ALL_FIELDS_NEEDED
+         WHERE matnr = ekpo-matnr
+                                  AND spart LIKE d_divisi.
+        IF sy-subrc = 0.
+          SELECT SINGLE * FROM marc           "#EC CI_ALL_FIELDS_NEEDED
+                WHERE matnr = ekpo-matnr
+                AND   werks = ekpo-werks
+                AND   mmsta IN obsole
+                AND   dispo IN s_plani.
+          IF sy-subrc = 0.
+            IF compra <> ' '.
+              PERFORM autori.
+            ELSE.
+              sy-subrc = 0.
+            ENDIF.
+            IF sy-subrc = 0.
+              MOVE-CORRESPONDING ekpo TO i_ekpo.
+              i_ekpo-ebeln = ekpo-ebeln.
+              i_ekpo-ebelp = ekpo-ebelp.
+              i_ekpo-matnr = ekpo-matnr.
+              i_ekpo-werks = ekpo-werks.
+              i_ekpo-matkl = ekpo-matkl.
+              i_ekpo-labnr = ekpo-labnr.
+              i_ekpo-loekz = ekpo-loekz.
+              i_ekpo-lifnr = i_ekko-lifnr.
+              i_ekpo-waers = i_ekko-waers.
+              i_ekpo-ekgrp = i_ekko-ekgrp.
+              i_ekpo-spras = i_ekko-spras.
+              i_ekpo-zterm = i_ekko-zterm.
+              i_ekpo-lgort = ekpo-lgort.   "DEVELOP05 08/21/2024
+
+*          Si hay condiciones a nivel de posición las tomamos.
+              IF ekpo-inco1 IS INITIAL.
+                i_ekpo-inco1 = i_ekko-inco1.
+                i_ekpo-inco2 = i_ekko-inco2.
+              ELSE.
+                i_ekpo-inco1 = ekpo-inco1.
+                i_ekpo-inco2 = ekpo-inco2.
+              ENDIF.
+              i_ekpo-pstyp = ekpo-pstyp.
+              APPEND i_ekpo.
+              i_materiales-matnr = ekpo-matnr.
+              i_materiales-descripcion = ekpo-txz01.
+              i_materiales-werks = ekpo-werks.
+              i_materiales-matkl = ekpo-matkl.
+              i_materiales-meins = ekpo-bprme. " Unidad del material
+              i_materiales-bismt = mara-bismt.
+              i_materiales-mmsta = marc-mmsta.
+              i_materiales-dispo = marc-dispo.
+*Mod.Javi Arce.Nov11.PS122712.Añadir Proyecto y navegabilidad a pedido
+              i_materiales-prdha = mara-prdha.
+*End Mod.Javi Arce.Nov11.PS122712.
+              APPEND i_materiales.
+              i_proveedores-lifnr = i_ekko-lifnr.
+              APPEND i_proveedores.
+            ENDIF.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+    ENDSELECT.
+  ENDLOOP.
+  SORT i_materiales ASCENDING BY matnr werks.
+  SORT i_proveedores ASCENDING BY lifnr.
+*Borramos las entradas duplicadas
+  DELETE ADJACENT DUPLICATES FROM i_materiales COMPARING matnr werks.
+  DELETE ADJACENT DUPLICATES FROM i_proveedores COMPARING lifnr.
+  DESCRIBE TABLE i_materiales LINES d_entradas.
+  IF d_entradas = 0.
+*  message e011.
+  ENDIF.
+
+
+
+ENDFORM.                    " SELECCION
+
+*&---------------------------------------------------------------------*
+*&      Form  campos2
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->CT_FIELDCAT  text
+*----------------------------------------------------------------------*
+FORM campos2 TABLES   ct_fieldcat TYPE slis_t_fieldcat_alv.
+
+  CALL FUNCTION 'REUSE_ALV_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_program_name     = 'ZPUARCOM'
+      i_internal_tabname = 'i_alv'
+      i_structure_name   = 'ZPUARCOM'
+    CHANGING
+      ct_fieldcat        = ct_fieldcat[].
+
+
+  LOOP AT ct_fieldcat.
+    IF ( ct_fieldcat-fieldname = 'PRECIO_PROV' OR ct_fieldcat-fieldname = 'PRECIO_EFECT' ) AND sy-tcode = 'ZPIP2'.
+      DELETE ct_fieldcat.
+    ENDIF.
+
+    IF ct_fieldcat-fieldname = 'ICON'.
+      ct_fieldcat-seltext_l = TEXT-777.
+      ct_fieldcat-seltext_m  = TEXT-777.
+      ct_fieldcat-seltext_s  = TEXT-777.
+      MODIFY  ct_fieldcat INDEX sy-tabix.
+    ENDIF.
+  ENDLOOP.
+
+
+ENDFORM.                                                    "campos2
+
+
+*Mod.Javi Arce.Nov11.PS122712.Añadir Proyecto y navegabilidad a pedido
+FORM user_command USING r_ucomm LIKE sy-ucomm
+                    rs_selfield TYPE slis_selfield.
+
+  READ TABLE i_alv INDEX rs_selfield-tabindex.
+
+  CASE r_ucomm.
+    WHEN OTHERS.
+      IF rs_selfield-fieldname = 'NETPR_LOG'.
+        PERFORM mek3_call.
+
+      ELSE.
+*     VISUALIZAR SC
+        IF i_alv-bstyp = 'L'.
+          REFRESH i_bdcdata.
+          PERFORM bdc_dynpro      USING 'SAPMM06E' '0205'.
+          PERFORM bdc_field       USING 'BDC_CURSOR'
+                                  'RM06E-EVRTN'.
+          PERFORM bdc_field       USING 'BDC_OKCODE'
+                                  '/00'.
+          PERFORM bdc_field       USING 'RM06E-EVRTN'
+                                  i_alv-ebeln.
+          PERFORM bdc_dynpro      USING 'SAPMM06E' '0220'.
+          PERFORM bdc_field       USING 'BDC_CURSOR'
+                                  'RM06E-EBELP'.
+          PERFORM bdc_field       USING 'BDC_OKCODE'
+                                  '/00'.
+          PERFORM bdc_field       USING 'RM06E-EBELP'
+                                  i_alv-ebelp.
+*        PERFORM bdc_dynpro      USING 'SAPMM06E' '0220'.
+*        PERFORM bdc_field       USING 'BDC_CURSOR'
+*                                'RM06E-EVRTP(01)'.
+*        PERFORM bdc_field       USING 'BDC_OKCODE'
+*                                '=KO'.
+*        PERFORM bdc_field       USING 'RM06E-EBELP'
+*                                i_alv-ebelp.
+*        PERFORM bdc_field       USING 'RM06E-TCSELFLAG(01)'
+*                                'X'.
+
+          DATA: lv_tcode    LIKE sy-tcode,
+                lv_not_auth TYPE c.
+          CALL FUNCTION 'ZCHECK_PURCH_AUTHORIZATION'
+            EXPORTING
+              p_uname          = sy-uname
+*             P_MATKL          =
+              p_matnr          = i_alv-matnr
+              p_werks          = i_alv-werks
+            IMPORTING
+              p_not_authorized = lv_not_auth.
+          IF lv_not_auth = 'X'.
+            lv_tcode = 'ME33L'.
+          ELSE.
+            lv_tcode = 'ME32L'.
+          ENDIF.
+
+          CALL TRANSACTION lv_tcode USING i_bdcdata MODE 'E'.
+
+        ELSE.
+          CALL FUNCTION 'ME_DISPLAY_PURCHASE_DOCUMENT'
+            EXPORTING
+              i_ebeln      = i_alv-ebeln
+              i_enjoy      = 'X'
+            EXCEPTIONS
+              not_found    = 1
+              no_authority = 2
+              invalid_call = 3
+              OTHERS       = 4.
+        ENDIF.
+      ENDIF.
+  ENDCASE.
+
+ENDFORM.                    "user_command
+
+*&---------------------------------------------------------------------*
+*&      Form  validation
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM validation.
+*----------------------------------------------------------------------*
+* VALIDACIONES DE PARAMETROS
+*----------------------------------------------------------------------*
+*Validación de Centro.
+
+*Validación de Division o Sector
+  IF p_divisi IS INITIAL.
+    d_divisi = '%'.
+  ELSE.
+    SELECT SINGLE * FROM tspa WHERE spart = p_divisi.
+    IF sy-subrc <> 0.
+      MESSAGE e019 WITH p_divisi.
+    ENDIF.
+    d_divisi = p_divisi.
+*Buscamos el texto de la división
+    SELECT SINGLE * FROM tspat WHERE spras = sy-langu
+                               AND   spart = p_divisi.
+    IF sy-subrc = 0.
+      d_desc_division = tspat-vtext.
+    ENDIF.
+  ENDIF.
+*Validación de Grupo de Compras.
+  IF p_compra IS INITIAL.
+    d_compra = '%'.
+  ELSE.
+    SELECT SINGLE * FROM t024 WHERE ekgrp = p_compra.
+    IF sy-subrc <> 0.
+      MESSAGE e020 WITH p_compra.
+    ENDIF.
+    d_compra = p_compra.
+  ENDIF.
+*Materiales.
+  IF s_materi IS INITIAL.
+    d_materi = '%'.
+  ELSE.
+    d_materi = '*'.                    "Truco para no coger los blancos
+  ENDIF.
+*Familia
+  IF s_famili IS INITIAL.
+    d_famili = '%'.
+  ELSE.
+    d_famili = '*'.                    "Truco para no coger los blancos
+  ENDIF.
+*Proveedor
+  IF s_proved IS INITIAL.
+    d_proved = '%'.
+  ELSE.
+    d_proved = '*'.                    "Truco
+  ENDIF.
+ENDFORM.                    "validation
+*End Mod.Javi Arce.Nov11.PS122712
+FORM conversion_moneda_fca.
+  CALL FUNCTION 'CONVERT_TO_LOCAL_CURRENCY'
+    EXPORTING
+      date             = i_ekpo-fecha_inicial
+      foreign_amount   = konp-kbetr
+      foreign_currency = konp-konwa
+      local_currency   = i_ekpo-moneda1
+*     RATE             = 0
+      type_of_rate     = 'M'
+    IMPORTING
+*     exchange_rate    = d_tipo_cambio
+      local_amount     = d_precio_aux
+    EXCEPTIONS
+      no_rate_found    = 1
+      overflow         = 2
+      no_factors_found = 3
+      no_spread_found  = 4
+      OTHERS           = 5.
+  IF sy-subrc = 0.
+    IF konp-kpein <> 0.
+      i_ekpo-precio_fca =  d_precio_aux / konp-kpein.
+    ELSE.
+      CLEAR i_ekpo-precio_fca.
+    ENDIF.
+  ENDIF.
+ENDFORM.                               " CONVERSION_MONEDA
+*&---------------------------------------------------------------------*
+*&      Form  BUSCAR_SAP
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM buscar_sap .
+  SELECT * FROM zt001s                        "#EC CI_ALL_FIELDS_NEEDED
+    INTO TABLE t_zt001s                                 "#EC CI_NOFIELD
+   WHERE sysname = 'SS2' OR sysname = 'INP'.
+  LOOP AT t_zt001s.
+    LOOP AT i_alv WHERE werks = t_zt001s-werks.
+*read table t_lfa1 with key lifnr = i_alv-lifnr.
+*if t_lfa1-sap_ss2 is not initial.
+
+*  endif.
+
+    ENDLOOP.
+  ENDLOOP.
+ENDFORM.                    " BUSCAR_SAP
+*&---------------------------------------------------------------------*
+*&      Form  MEK3_CALL
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM mek3_call .
+  DATA: fechat(10).
+  PERFORM bdc_dynpro      USING 'SAPMV13A' '0100'.
+  PERFORM bdc_field       USING 'BDC_CURSOR'
+                                'RV13A-KSCHL'.
+  PERFORM bdc_field       USING 'BDC_OKCODE'
+                                '/00'.
+  PERFORM bdc_field       USING 'RV13A-KSCHL'
+                                'ZFLE'.
+  PERFORM bdc_dynpro      USING 'RV13A363' '1000'.
+  PERFORM bdc_field       USING 'BDC_CURSOR'
+                                'F003-LOW'.
+  PERFORM bdc_field       USING 'BDC_OKCODE'
+                                '=ONLI'.
+  PERFORM bdc_field       USING 'F001'
+                                i_alv-werks.
+  PERFORM bdc_field       USING 'F002'
+                                i_alv-lifnr.
+  PERFORM bdc_field       USING 'F003-LOW'
+                                i_alv-matnr.
+  WRITE sy-datum TO fechat.
+  PERFORM bdc_field       USING 'SEL_DATE'
+                           fechat.
+  CALL TRANSACTION 'MEK3' USING i_bdcdata MODE 'E'.
+
+ENDFORM.
