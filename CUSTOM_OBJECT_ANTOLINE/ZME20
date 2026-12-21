@@ -1,0 +1,2751 @@
+REPORT zcoestalis .
+********************************************************
+*nuevo listado de compras.
+*Evolución
+*Arturo Sagredo*
+**********************************************************
+TABLES:
+  zcoestfnew,
+  zcoestalis_new,
+  zcoestfnewhis,
+  zauxiliar,
+  ekko,
+  a017,
+  mara,
+  ekpo,
+  zekko,
+  t179t,
+  konh,
+  zgiref,
+  t001,
+  t001w,
+  t001k,
+  t023t,
+  t023,
+  marav,
+  lfmh,
+  tzont,
+  t686d,
+  plaf,
+  zcoestalisf,
+  t024e,
+  zpuaut,
+  zpvol,
+  lfa1,
+  zlfa1,
+  zt001w,
+  sscrfields,
+  lfb1.
+
+DATA: r_dyntxt LIKE smp_dyntxt.
+DATA: sw(1).
+*********************
+DATA: BEGIN OF i_estructuras OCCURS 0,
+        werks   LIKE   marc-werks,
+        hijo    LIKE   mara-matnr,
+        padre   LIKE   mara-matnr,
+        menge   LIKE zgiref-menge,
+        proy    LIKE   mara-prdha,
+        kunnr   LIKE   kna1-kunnr,
+        find(1),
+      END OF i_estructuras.
+DATA: i_estruct_aux LIKE i_estructuras OCCURS 0.
+
+DATA: BEGIN OF i_padres OCCURS 0,
+        werks LIKE  marc-werks,
+        matnr LIKE marc-matnr,
+      END OF i_padres.
+DATA: BEGIN OF tcli OCCURS 0.
+DATA: werks LIKE marc-werks.
+DATA: matnr LIKE mara-matnr.
+DATA: menge LIKE zgiref-menge.
+DATA: kunnr LIKE zgiref-kunnr.
+
+DATA: END OF tcli.
+
+DATA: BEGIN OF t_pro OCCURS 0.
+        INCLUDE STRUCTURE t179t.
+      DATA: END OF t_pro.
+DATA: i_kna1    TYPE TABLE OF kna1 WITH HEADER LINE.
+DATA: i_t179t    TYPE TABLE OF t179t WITH HEADER LINE.
+DATA: i_mara    TYPE TABLE OF marav WITH HEADER LINE.
+DATA: i_gproy_v LIKE zbw_glob_proy_v OCCURS 0 WITH HEADER LINE.
+***************************
+DATA: aut(1),
+      aut1(2),
+      aut2(3).
+DATA: auxdec TYPE p DECIMALS 2.
+
+DATA: campo(50).
+DATA: texto(50).
+FIELD-SYMBOLS: <pt> TYPE any.
+DATA: tabu TYPE x VALUE 09.
+DATA: indice LIKE sy-tabix.
+DATA: sinmot(1).
+DATA: aux TYPE p.
+DATA: preult TYPE p DECIMALS 8.
+DATA: preiac TYPE p DECIMALS 8.
+
+DATA: evol TYPE p DECIMALS 4.
+DATA: iacpro TYPE p DECIMALS 4.
+
+RANGES: matkl2 FOR ekpo-matkl.
+DATA: d_version_nx(3) TYPE n.
+DATA: anof(4).
+DATA: mesf(2).
+DATA: mesh(2).
+DATA: texto1(50).
+DATA: mess(2).
+DATA: anoi(4).
+DATA: mesi(2).
+DATA: nmes(2).
+DATA: mesd(2).
+DATA: nlin(3).
+DATA: canpre LIKE zpvol-cantid.
+DATA: volpre LIKE zpvol-importe.
+DATA: aux15 TYPE p DECIMALS 6.
+DATA: mej_compra LIKE zpvol-mej_compra.
+DATA: canmes LIKE zcoestfnew-cantid.
+DATA: difpre TYPE p DECIMALS 4.
+DATA: menos1 LIKE zcoestfnew-anomes.
+DATA: ok(1).
+DATA: titulo(70).
+DATA: fecha(10).
+DATA: fich_des LIKE rlgrap-filename.   "Fichero destino para Intranet
+*************************
+DATA: BEGIN OF tablaf OCCURS 0,
+        linea(2000),
+      END OF tablaf.
+**********************
+TYPE-POOLS kkblo .
+TYPE-POOLS: slis.
+DATA: s_grid_settings TYPE lvc_s_glay,
+      titletext       TYPE lvc_title.
+TYPES:  kkblo_selfield TYPE slis_selfield.
+TYPES:  rs_selfield TYPE slis_selfield.
+DATA: ct_fieldcat TYPE slis_t_fieldcat_alv,
+      it_sort     TYPE slis_t_sortinfo_alv,
+      ls_sort     TYPE slis_sortinfo_alv.
+
+DATA: is_u_layout TYPE slis_layout_alv.
+DATA: l_variant        TYPE disvariant.
+****************************************************
+RANGES: swerks FOR ekpo-werks.
+RANGES: sbukrs FOR ekko-bukrs.
+DATA: t_marc TYPE TABLE OF marc WITH HEADER LINE.
+****************************************************
+DATA: BEGIN OF tabla OCCURS 100.
+DATA: xselp(1).
+INCLUDE STRUCTURE zcoestalis.
+DATA: ircloc LIKE zcoestfnew-ircloc.
+DATA: fcaloc LIKE zcoestfnew-fcaloc.
+DATA: iacloc LIKE zcoestfnew-iacloc.
+DATA: iocloc LIKE zcoestfnew-iocloc.
+DATA: difloc LIKE zcoestfnew-difloc.
+DATA: fleloc LIKE zcoestfnew-fleloc.
+DATA: iocloc2 LIKE  zcoestfnew-iocloc2.
+DATA: mejloc LIKE zcoestfnew-mejloc.
+DATA: anumh LIKE a016-knumh.
+DATA: iacpedh LIKE zcoestfnew-iacped.
+DATA: anomes LIKE  zcoestfnew-anomes.
+DATA: linkada LIKE ekpo-matnr.
+DATA: END OF tabla.
+****************************************************
+
+DATA: BEGIN OF tablax OCCURS 100.
+DATA: xselp(1).
+INCLUDE STRUCTURE zcoestalis.
+DATA: ircloc LIKE zcoestfnew-ircloc.
+DATA: fcaloc LIKE zcoestfnew-fcaloc.
+DATA: iacloc LIKE zcoestfnew-iacloc.
+DATA: iocloc LIKE zcoestfnew-iocloc.
+DATA: difloc LIKE zcoestfnew-difloc.
+DATA: fleloc LIKE zcoestfnew-fleloc.
+DATA: iocloc2 LIKE  zcoestfnew-iocloc2.
+DATA: mejloc LIKE zcoestfnew-mejloc.
+DATA: anumh LIKE a016-knumh.
+DATA: iacpedh LIKE zcoestfnew-iacped.
+DATA: anomes LIKE  zcoestfnew-anomes.
+DATA: linkada LIKE ekpo-matnr.
+DATA: END OF tablax.
+******************************************************
+DATA: BEGIN OF tablac OCCURS 100.
+        INCLUDE STRUCTURE zcoestalist.
+      DATA: END OF tablac.
+
+DATA: BEGIN OF tablat OCCURS 100.
+        INCLUDE STRUCTURE zcoestalis.
+      DATA: END OF tablat.
+
+DATA: BEGIN OF tablap OCCURS 100.
+DATA: xselp(1).
+INCLUDE STRUCTURE zcoestalis.
+DATA: ircloc LIKE zcoestfnew-ircloc.
+DATA: iacloc LIKE zcoestfnew-iacloc.
+DATA: iocloc LIKE zcoestfnew-iocloc.
+DATA: difloc LIKE zcoestfnew-difloc.
+DATA: mejloc LIKE zcoestfnew-mejloc.
+DATA: anumh LIKE a016-knumh.
+DATA: iacpedh LIKE zcoestfnew-iacped.
+DATA: anomes LIKE  zcoestfnew-anomes.
+DATA: END OF tablap.
+
+
+****************************************************
+DATA: BEGIN OF grup OCCURS 10.
+        INCLUDE STRUCTURE dd07v.
+      DATA:END OF grup.
+
+
+DATA: BEGIN OF xkonh OCCURS 100.
+        INCLUDE STRUCTURE konh.
+        DATA: ebeln LIKE ekpo-ebeln.
+DATA: ebelp LIKE ekpo-ebelp.
+DATA: END OF xkonh.
+**********
+DATA: BEGIN OF aekpo OCCURS 100.
+DATA: ebeln LIKE ekpo-ebeln.
+DATA: ebelp LIKE ekpo-ebelp.
+DATA: lifnr LIKE ekpo-matnr.
+DATA: matnr LIKE ekpo-matnr.
+DATA: pstyp LIKE ekpo-pstyp.
+DATA: inco1 LIKE ekpo-inco1.
+DATA: inco2 LIKE ekpo-inco2.
+DATA: inco3 LIKE ekpo-inco1.
+DATA: inco4 LIKE ekpo-inco2.
+DATA: zterm  LIKE ekko-zterm.
+DATA: bstmi LIKE ekpo-bstmi.
+DATA: xersy LIKE ekpo-xersy.
+DATA: END OF aekpo.
+*************
+DATA: BEGIN OF total OCCURS 100.
+        INCLUDE STRUCTURE zcoestalis2.
+        DATA: iacped LIKE zcoestalis-ircped.
+DATA: volpre  LIKE zcoestalis-ircped.
+DATA: total(1).
+DATA: num LIKE sy-tabix.
+DATA: END OF total.
+DATA: num LIKE sy-tabix.
+
+*************
+DATA: BEGIN OF totaludn OCCURS 100.
+        INCLUDE STRUCTURE zcoestalis3.
+        DATA: iacped LIKE zcoestalis-ircped.
+DATA: volpre  LIKE zcoestalis-ircped.
+DATA: total(1).
+DATA: num LIKE sy-tabix.
+DATA: END OF totaludn.
+
+
+DATA: BEGIN OF xa016 OCCURS 100.
+        INCLUDE STRUCTURE a016.
+      DATA: END OF xa016.
+DATA: BEGIN OF xa017 OCCURS 100.
+        INCLUDE STRUCTURE a017.
+      DATA: END OF xa017.
+
+
+DATA: BEGIN OF xzpvol OCCURS 100.
+DATA: bukrs LIKE zpvol-bukrs.
+DATA: werks LIKE zpvol-werks.
+DATA: lifnr LIKE zpvol-lifnr.
+DATA: matnr LIKE zpvol-matnr.
+DATA: cantid LIKE zpvol-cantid.
+DATA: importe LIKE zpvol-importe.
+DATA: mej_compra LIKE zpvol-mej_compra.
+DATA: motivo_pla  LIKE zpvol-motivo_pla.
+DATA: importep LIKE zpvol-importep.
+DATA: matkl    LIKE zpvol-matkl.
+DATA: END OF xzpvol.
+
+*data: begin of xmbew occurs 100.
+*data: bwkey like zpvol-bukrs.
+*data: matnr like zpvol-matnr.
+*data: zplp1 like mbew-zplp1.
+*data: peinh like mbew-peinh.
+*data: end of xmbew.
+
+DATA: BEGIN OF xekpo OCCURS 100.
+        INCLUDE STRUCTURE ekpo.
+      DATA: END OF xekpo.
+
+DATA: BEGIN OF xt001 OCCURS 100.
+        INCLUDE STRUCTURE t001.
+      DATA: END OF xt001.
+
+DATA: BEGIN OF xt001w OCCURS 100.
+        INCLUDE STRUCTURE zmt001w.
+      DATA: END OF xt001w.
+
+DATA: BEGIN OF xt024e OCCURS 100.
+        INCLUDE STRUCTURE t024e.
+      DATA: END OF xt024e.
+
+DATA: BEGIN OF xzpuaut OCCURS 100.
+        INCLUDE STRUCTURE zpuaut.
+      DATA: END OF xzpuaut.
+
+
+DATA: BEGIN OF xt023t OCCURS 100.
+DATA: begru LIKE t023-begru.
+DATA: grupo LIKE t023-grupo.
+DATA: lref3 LIKE t023-lref3.
+DATA: grupot(20).
+INCLUDE STRUCTURE t023t.
+DATA: END OF xt023t.
+
+DATA: BEGIN OF xlfa1 OCCURS 100.
+        INCLUDE STRUCTURE lfa1.
+      DATA: END OF xlfa1.
+
+DATA: BEGIN OF xmarav OCCURS 100.
+        INCLUDE STRUCTURE marav.
+      DATA: END OF xmarav.
+DATA: BEGIN OF xmvke OCCURS 100.
+        INCLUDE STRUCTURE mvke.
+      DATA: END OF xmvke.
+
+DATA: BEGIN OF xt179t OCCURS 100.
+        INCLUDE STRUCTURE t179t.
+      DATA: END OF xt179t.
+
+DATA: BEGIN OF xt686d OCCURS 100.
+        INCLUDE STRUCTURE t686d.
+      DATA: END OF xt686d.
+
+DATA: BEGIN OF xtzont OCCURS 100.
+        INCLUDE STRUCTURE tzont.
+      DATA: END OF xtzont.
+
+
+DATA: t_t052u LIKE t052u  OCCURS 0 WITH HEADER LINE.
+DATA: t_zpvol LIKE zpvol  OCCURS 0 WITH HEADER LINE.
+
+DATA: BEGIN OF xusr21 OCCURS 100.
+DATA: bname LIKE usr21-bname.
+DATA: persnumber LIKE usr21-persnumber.
+DATA: name_text LIKE adrp-name_text.
+DATA: END OF xusr21.
+**********************
+*ata: his(1).
+DATA: bukrsn(40).
+DATA: lpu(3).
+DATA:lpud(50).
+DATA: area(20).
+DATA: territorio(20).
+DATA: werksn(40).
+DATA: lifnrn(40).
+DATA: land1 LIKE lfa1-land1.
+DATA: pstlz LIKE lfa1-pstlz.
+DATA: lifnrh(40).
+DATA: matnrn(40).
+DATA: matkln(60).
+DATA: grupo(20).
+DATA: tipo(20).
+DATA: jerarquia LIKE mara-prdha.
+DATA: namec(70).
+DATA: descripj(40).
+DATA: motivon(70).
+DATA: preact TYPE p DECIMALS 4.
+DATA: preant TYPE p DECIMALS 4.
+DATA: BEGIN OF tablah OCCURS 100.
+        INCLUDE STRUCTURE zcoestfnewhis.
+      DATA: END OF tablah.
+
+DATA: BEGIN OF tablahx OCCURS 100.
+        INCLUDE STRUCTURE zcoestfnewhis.
+      DATA: END OF tablahx.
+
+DATA: fechapre LIKE sy-datum.
+
+
+SELECTION-SCREEN FUNCTION KEY 1.
+SELECTION-SCREEN BEGIN OF BLOCK blq9 WITH FRAME TITLE TEXT-069.
+SELECT-OPTIONS: lpup  FOR zpuaut-ekorg.
+SELECT-OPTIONS: bukrs FOR ekko-bukrs.
+SELECT-OPTIONS: werks FOR ekpo-werks.
+SELECT-OPTIONS: ano FOR zcoestfnew-ano DEFAULT sy-datum(4) OBLIGATORY.
+SELECT-OPTIONS: mes FOR zcoestfnew-mes  OBLIGATORY.
+SELECTION-SCREEN END OF BLOCK blq9.
+
+SELECTION-SCREEN BEGIN OF BLOCK blq3 WITH FRAME TITLE TEXT-024.
+SELECT-OPTIONS: matkl  FOR ekpo-matkl.
+SELECT-OPTIONS: como  FOR t023-grupo.
+SELECT-OPTIONS: hlifnr  FOR lfmh-hlifnr MATCHCODE OBJECT kred.
+SELECT-OPTIONS: lifnr  FOR ekko-lifnr MATCHCODE OBJECT kred.
+SELECT-OPTIONS: s_prdha  FOR mara-prdha.
+SELECT-OPTIONS: matnr  FOR ekpo-matnr MATCHCODE OBJECT mat1.
+SELECTION-SCREEN END OF BLOCK blq3.
+
+SELECTION-SCREEN BEGIN OF BLOCK blq7 WITH FRAME TITLE TEXT-025.
+SELECT-OPTIONS : motivo FOR zauxiliar-kzust.
+SELECT-OPTIONS : reper FOR zcoestfnew-reper.
+SELECT-OPTIONS : impuesto FOR zcoestfnew-impuesto.
+SELECT-OPTIONS : indexado FOR konh-serie.
+SELECTION-SCREEN END OF BLOCK blq7.
+
+
+SELECTION-SCREEN BEGIN OF BLOCK blq8 WITH FRAME TITLE TEXT-066.
+PARAMETERS : leer AS CHECKBOX  DEFAULT 'X'.
+*PARAMETERS : his AS CHECKBOX .
+PARAMETERS : comp(1) NO-DISPLAY.
+PARAMETERS : obj(1) NO-DISPLAY.
+PARAMETERS : info AS CHECKBOX DEFAULT ' '.
+PARAMETERS:  p_cli AS CHECKBOX.
+*PARAMETERS:  p_proy AS CHECKBOX.
+SELECTION-SCREEN END OF BLOCK blq8.
+
+
+SELECTION-SCREEN BEGIN OF BLOCK blq99 WITH FRAME TITLE TEXT-067.
+PARAMETERS : acu AS CHECKBOX.
+PARAMETERS : sec AS CHECKBOX.
+
+SELECTION-SCREEN END OF BLOCK blq99.
+
+SELECTION-SCREEN: BEGIN OF BLOCK marco1 WITH FRAME TITLE TEXT-401.
+PARAMETERS: eur RADIOBUTTON GROUP g1 DEFAULT 'X'.
+PARAMETERS: loc RADIOBUTTON GROUP g1.
+SELECTION-SCREEN: END OF BLOCK marco1.
+SELECTION-SCREEN: BEGIN OF BLOCK marco9 WITH FRAME TITLE TEXT-409.
+PARAMETERS: fich_dat LIKE rlgrap-filename.
+PARAMETERS: intranet AS CHECKBOX.
+* Incluyo ano y mes de Volcado en la intranet. MGB
+PARAMETERS: anovol LIKE zcoestfnew-ano DEFAULT sy-datum(4) NO-DISPLAY.
+PARAMETERS: mesvol LIKE zcoestfnew-mes DEFAULT sy-datum+4(2) NO-DISPLAY.
+SELECTION-SCREEN: END OF BLOCK marco9.
+
+PARAMETERS: p_layout LIKE disvariant-variant.
+
+
+
+INITIALIZATION.
+  PERFORM f_set_help_icon.
+  PERFORM camposno.
+  PERFORM aservidorcentral.
+
+
+  REFRESH swerks.
+  REFRESH sbukrs.
+  mesvol = mesvol - 1.
+
+AT SELECTION-SCREEN.
+
+  CASE sscrfields-ucomm.
+    WHEN 'FC01'.
+      SUBMIT zcoesta_proy VIA SELECTION-SCREEN AND RETURN.
+  ENDCASE.
+
+
+AT SELECTION-SCREEN ON VALUE-REQUEST FOR fich_dat.
+  PERFORM f4_p_path.
+
+
+
+
+START-OF-SELECTION.
+*****************************************************************
+*Prepara y valida datos
+
+  PERFORM preparad.
+  PERFORM comodities.
+*buscamos datos
+
+  PERFORM seleccion.
+
+
+  READ TABLE tabla INDEX 1.
+  IF sy-subrc <> 0.
+*    MESSAGE i802(DH).
+*   No existen valores para esta selección
+  ELSE.
+*se calculan los datos o se visualizan directamente
+
+    PERFORM importes.
+
+*****************************************************************
+*importes interanual y mondea local o eur*
+
+*****************************************************************
+*informacion adicional.
+    IF info = 'X'.
+      PERFORM regkonh.
+    ENDIF.
+
+    PERFORM datos_pedido.
+*****************************************************************
+*compracion mes anterior ( mejora contra mes anterior.
+*****************************************************************
+    IF leer = ' '.
+*****************************************************************
+*completamos descripciones
+      PERFORM textos.
+*****************************************************************
+*datos proyectos
+      IF p_cli = 'X'.
+        PERFORM buscar_porcentajes.
+      ENDIF.
+    ENDIF.
+
+  ENDIF.
+
+*campos varios
+  PERFORM logistica.
+*aranceles
+
+*****************************************************************
+*sacamos listado
+
+*    acumular sin mes.
+***
+  PERFORM acumula.
+
+*****************************************************************
+*preparacion listado
+  PERFORM campos TABLES ct_fieldcat.
+*
+*****************************************************************
+*subtotales
+  PERFORM subtotal.
+
+  PERFORM listado.
+
+
+  REFRESH werks.
+  REFRESH bukrs.
+
+
+
+*****************************************************************
+*&---------------------------------------------------------------------*
+*&      Form  seleccion
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM seleccion.
+
+* si no se ha marcado el flag de leer recalcula todos los datos
+  IF leer = ' '.
+    SELECT * FROM zcoestfnew INTO CORRESPONDING FIELDS OF TABLE tabla
+      WHERE
+      ( bukrs IN bukrs AND bukrs IN sbukrs ) AND
+      ( werks IN werks AND werks IN swerks ) AND
+      ano IN ano AND
+      mes IN mes AND
+      lifnr IN lifnr AND
+      matnr IN matnr AND
+      motivo IN motivo AND
+      matkl IN matkl2 AND
+      impuesto IN impuesto AND
+      reper IN reper AND
+      serie IN indexado.
+
+    IF sec = ' '.
+*Carga de secuenciado
+      SELECT u~werks u~matnr INTO CORRESPONDING FIELDS OF
+      TABLE xekpo FROM ekpo AS u
+        INNER JOIN ekko AS a
+        ON ( u~ebeln = a~ebeln )
+      WHERE ekgrp = 300
+        AND pstyp = 3
+        AND a~bukrs IN bukrs
+        AND werks IN werks
+        AND matnr IN matnr
+        AND lifnr IN lifnr
+        AND ihrez = 'NO'.
+      SORT xekpo BY werks matnr.
+      PERFORM borrasec.
+    ENDIF.
+  ELSE.
+*toma los datos de la tabla ya calculada
+    SELECT * FROM zcoestalisf INTO CORRESPONDING FIELDS OF TABLE tabla
+      WHERE ( bukrs IN bukrs AND bukrs IN sbukrs )
+        AND ( werks IN werks AND werks IN swerks )
+        AND ano IN ano
+        AND mes IN mes
+        AND lifnr IN lifnr
+        AND matnr IN matnr
+        AND motivo IN motivo
+        AND matkl IN matkl2
+        AND impuesto IN impuesto
+        AND reper IN reper
+        AND serie IN indexado
+      .
+
+  ENDIF.
+
+
+* DELETE tabla WHERE matnr(1) = '2'.
+  DELETE tabla WHERE cantid = 0.
+
+*  delete tabla where cantid = 0 and canpresu = 0.
+
+*  delete tabla where ircPED = 0 and imppresu = 0.
+
+* INI CSDPASAPD-1364
+* Buscamos campo MMSTA en la MARC y añadimos al resultado ALV
+  IF tabla[] IS NOT INITIAL.
+
+    SELECT * FROM marc INTO TABLE t_marc  FOR ALL ENTRIES IN tabla WHERE werks = tabla-werks AND matnr = tabla-matnr.
+
+    LOOP AT tabla.
+      indice = sy-tabix.
+      READ TABLE t_marc WITH KEY werks = tabla-werks  matnr = tabla-matnr.
+      IF sy-subrc = 0.
+        tabla-mmsta = t_marc-mmsta.
+      ELSE.
+        tabla-mmsta = space.
+      ENDIF.
+      MODIFY tabla.
+    ENDLOOP.
+  ENDIF.
+
+* FIN CSDPASAPD-1364
+
+*
+  IF mes-high = 0.
+    SORT tabla BY ano DESCENDING mes DESCENDING.
+    READ TABLE tabla INDEX 1.
+    mesf = tabla-mes.
+    anof = tabla-ano - 1.
+  ELSE.
+    mesf = mes-high.
+    anof = ano-low.
+  ENDIF.
+
+  IF mes-low = 0.
+    SORT tabla BY ano DESCENDING mes ASCENDING.
+    READ TABLE tabla INDEX 1.
+    mesi = tabla-mes.
+    anoi = tabla-ano - 1.
+  ELSE.
+    mesi = mes-low.
+    anoi = ano-low.
+
+  ENDIF.
+
+ENDFORM.                    " seleccion
+*&---------------------------------------------------------------------*
+*&      Form  textos
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM textos.
+
+*cargamos usuario
+  SELECT u~persnumber u~bname a~name_text INTO CORRESPONDING FIELDS OF
+ TABLE xusr21 FROM usr21 AS u INNER JOIN adrp AS a ON ( u~persnumber =
+                                                        a~persnumber ).
+*cargamos valores en tablas internas
+  SELECT * FROM t001 INTO CORRESPONDING FIELDS OF TABLE xt001
+  WHERE bukrs IN bukrs.
+  SORT xt001.
+
+  SELECT * FROM zmt001w INTO CORRESPONDING FIELDS OF TABLE xt001w
+  WHERE werks IN werks.
+  SORT xt001w.
+
+  SELECT * FROM t024e INTO CORRESPONDING FIELDS OF TABLE xt024e
+  WHERE ekorg IN lpup.
+  SORT xt024e.
+*autorizaciones
+  SELECT * FROM zpuaut INTO CORRESPONDING FIELDS OF TABLE xzpuaut.
+  SORT xzpuaut BY begru zmatkl ekorg zwerks zclase.
+
+
+  SELECT u~matkl u~wgbez60 a~begru a~grupo a~lref3 INTO CORRESPONDING FIELDS OF
+  TABLE xt023t FROM t023t AS u INNER JOIN t023
+  AS a ON ( u~matkl = a~matkl ) WHERE spras = sy-langu.
+  SORT xt023t.
+*añadimos descripciones
+  CALL FUNCTION 'GET_DOMAIN_VALUES'
+    EXPORTING
+      domname    = 'ZGRUPOF'
+    TABLES
+      values_tab = grup.
+  LOOP AT grup.
+    LOOP AT xt023t WHERE grupo = grup-domvalue_l.
+      xt023t-grupot = grup-ddtext.
+      MODIFY  xt023t.
+    ENDLOOP.
+  ENDLOOP.
+
+*****
+  SELECT * FROM lfa1  INTO CORRESPONDING FIELDS OF TABLE xlfa1
+  FOR ALL ENTRIES IN tabla
+  WHERE lifnr = tabla-lifnr OR lifnr = tabla-hlifnr.
+  SORT xlfa1.
+
+  SELECT * FROM marav  INTO CORRESPONDING FIELDS OF TABLE xmarav
+   FOR ALL ENTRIES IN tabla
+   WHERE matnr = tabla-matnr AND spras = sy-langu.
+  SORT xmarav.
+
+  SELECT * FROM mvke  INTO CORRESPONDING FIELDS OF TABLE xmvke
+   FOR ALL ENTRIES IN tabla
+   WHERE matnr = tabla-matnr AND vkorg = tabla-werks.
+  SORT xmvke.
+
+  SELECT * FROM t686d INTO CORRESPONDING FIELDS OF TABLE xt686d
+  WHERE spras = sy-langu.
+  SORT xt686d.
+
+  SELECT * FROM tzont INTO CORRESPONDING FIELDS OF TABLE xtzont
+  WHERE spras = 'S'.
+  SORT xtzont.
+*****************bucle principal***************************
+*proveedor
+  SORT tabla BY bukrs werks matkl hlifnr lifnr matnr motivo.
+  LOOP AT tabla.
+
+    indice = sy-tabix.
+*sociedad
+    AT NEW bukrs.
+      READ TABLE xt001 WITH KEY bukrs = tabla-bukrs
+      BINARY SEARCH.
+      bukrsn = xt001-butxt.
+    ENDAT.
+*CENTRO
+    AT NEW werks.
+      READ TABLE xt001w WITH KEY werks = tabla-werks.
+      werksn = xt001w-name1.
+
+      area   = xt001w-bezek2.
+      territorio = xt001w-bezek.
+*lpu
+      READ TABLE xt024e WITH KEY ekorg = xt001w-ekorg
+      BINARY SEARCH.
+      lpu = xt001w-ekorg.
+      lpud = xt024e-ekotx.
+
+    ENDAT.
+
+    AT NEW matkl.
+*familia
+      READ TABLE xt023t WITH KEY matkl = tabla-matkl.
+      matkln = xt023t-wgbez60.
+*Estrategica
+      CASE xt023t-begru.
+        WHEN 'L'.
+          tipo = TEXT-300.
+        WHEN 'E'.
+          tipo   = TEXT-301.
+        WHEN 'T'.
+          tipo   = TEXT-309.
+        WHEN 'P'.
+          tipo   = TEXT-310.
+        WHEN ' '.
+          tipo   = TEXT-300.
+
+      ENDCASE.
+*grupo de mamlia
+      grupo = xt023t-grupot.
+*comprador
+
+      PERFORM comprador.
+
+    ENDAT.
+*jerarquia
+    AT NEW hlifnr.
+      READ TABLE xlfa1 WITH KEY lifnr = tabla-hlifnr
+      BINARY SEARCH.
+      IF sy-subrc = 0.
+        lifnrh = xlfa1-name1.
+      ELSE.
+        lifnrh = ''.
+      ENDIF.
+
+    ENDAT.
+
+*proveedor
+    AT NEW lifnr.
+      READ TABLE xlfa1 WITH KEY lifnr = tabla-lifnr
+      BINARY SEARCH.
+
+      IF sy-subrc = 0.
+        lifnrn = xlfa1-name1.
+        land1  = xlfa1-land1.
+        pstlz =  xlfa1-pstlz.
+      ENDIF.
+    ENDAT.
+
+*material
+    AT NEW matnr.
+
+      READ TABLE xmarav WITH KEY matnr = tabla-matnr
+      BINARY SEARCH.
+      matnrn = xmarav-maktx.
+
+      READ TABLE xmvke WITH KEY matnr = tabla-matnr vkorg = tabla-werks
+      BINARY SEARCH.
+      IF sy-subrc = 0 AND xmvke-prodh IS NOT INITIAL.
+        jerarquia = xmvke-prodh.
+      ELSE.
+        jerarquia = xmarav-prdha.
+      ENDIF.
+    ENDAT.
+*motivo
+    AT NEW motivo.
+      READ TABLE xt686d WITH KEY kzust = tabla-motivo
+      BINARY SEARCH.
+      motivon = xt686d-vtext.
+    ENDAT.
+
+    tabla-bukrsn = bukrsn.
+    tabla-werksn = werksn.
+    tabla-lpu    = lpu.
+    tabla-lpud   = lpud.
+    tabla-lifnrn = lifnrn.
+    tabla-lifnrh = lifnrh.
+    tabla-matnrn = matnrn.
+    tabla-motivon = motivon.
+    tabla-matkln = matkln.
+    tabla-pstlz = pstlz.
+    tabla-tipof  = tipo.
+    tabla-grupo  = grupo.
+    tabla-land1 = land1.
+    tabla-area   = area.
+    tabla-territorio  = territorio.
+    tabla-prdha  = jerarquia.
+    tabla-namec = namec.
+*    tabla-vtext  = descripj.
+    CONDENSE tabla-motivo.
+    tabla-tipo = TEXT-703.
+*TIPO DE PROVEEDOR
+*INTERNO
+    IF tabla-lifnr > '0000009800' AND tabla-lifnr < '0000009899'.
+      tabla-tipo = TEXT-700.
+
+    ENDIF.
+
+    IF tabla-lifnr > '0000098000' AND tabla-lifnr < '0000098999'.
+      tabla-tipo = TEXT-700.
+    ENDIF.
+
+    IF tabla-tipo <> TEXT-700 AND tabla-impuesto = 'X'.
+      tabla-tipo = TEXT-701.
+    ENDIF.
+
+*indexado
+    IF tabla-serie = 'X' AND  tabla-impuesto = ' '.
+      tabla-tipo = TEXT-741.
+    ENDIF.
+
+    MODIFY tabla INDEX indice.
+
+  ENDLOOP.
+********************************************************************
+
+ENDFORM.                    " textos
+*&---------------------------------------------------------------------*
+*&      Form  listado
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM listado.
+  IF intranet = ' '.
+    IF fich_dat = ' '.
+
+      is_u_layout-box_fieldname     = 'XSELP'.
+      is_u_layout-zebra             = 'X'.
+      is_u_layout-group_change_edit = 'X'.
+      IF p_layout IS NOT INITIAL.
+        l_variant-variant = p_layout.
+      ENDIF.
+
+      CALL FUNCTION 'REUSE_ALV_GRID_DISPLAY'
+        EXPORTING
+          i_bypassing_buffer       = 'X'
+          i_buffer_active          = 'X'
+          i_callback_pf_status_set = 'STATUS'
+          i_callback_user_command  = 'DETALLES'
+          i_callback_program       = 'ZCOESTALIS'
+*         i_structure_name         = 'ZCOESTALIS_NEW'
+          i_grid_title             = TEXT-100
+          i_grid_settings          = s_grid_settings
+          is_layout                = is_u_layout
+          it_fieldcat              = ct_fieldcat
+          it_sort                  = it_sort
+          i_default                = 'X'
+          i_save                   = 'A'
+          is_variant               = l_variant
+        TABLES
+          t_outtab                 = tabla.
+
+    ELSE.
+      .
+      PERFORM fichero TABLES ct_fieldcat.
+
+    ENDIF.
+  ELSE.
+    PERFORM ficheintra.
+*Mod.Javi Arce.Abr09.Se elimina el volcado de datos a intranet
+*    perform lanzarvolcadointranet.
+*End Mod.Javi Arce.Abr09.
+  ENDIF.
+ENDFORM.                    " listado
+
+*---------------------------------------------------------------------*
+*       FORM status                                                   *
+*---------------------------------------------------------------------*
+*       ........                                                      *
+*---------------------------------------------------------------------*
+*  -->  FTIP_EXCL                                                     *
+*---------------------------------------------------------------------*
+FORM status USING ftip_excl TYPE kkblo_t_extab .
+  SET PF-STATUS 'STANDARD_FULLSCREEN'.
+ENDFORM.                    "status
+
+*---------------------------------------------------------------------*
+*       FORM detalles                                                 *
+*---------------------------------------------------------------------*
+*       ........                                                      *
+*---------------------------------------------------------------------*
+*  -->  R_UCOMM                                                       *
+*  -->  RS_SELFIELD                                                   *
+*---------------------------------------------------------------------*
+FORM detalles USING r_ucomm LIKE sy-ucomm
+                    rs_selfield TYPE slis_selfield.
+  READ TABLE tabla INDEX rs_selfield-tabindex.
+  IF r_ucomm = 'PRECIO'.
+    SUBMIT zpuarcos    WITH s_materi = tabla-matnr
+                       WITH d_centro = tabla-werks
+                       AND RETURN.
+  ENDIF.
+
+
+
+ENDFORM.                    "detalles
+*&---------------------------------------------------------------------*
+*&      Form  campos
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM campos TABLES ct_fieldcat TYPE slis_t_fieldcat_alv.
+  DATA: posicion(5).
+  CALL FUNCTION 'REUSE_ALV_FIELDCATALOG_MERGE'
+    EXPORTING
+*     i_program_name   = 'ZCOESTALIS'
+*     i_internal_tabname = 'TABLA'
+      i_structure_name = 'ZCOESTALIS_NEW'
+    CHANGING
+      ct_fieldcat      = ct_fieldcat[].
+
+  LOOP AT ct_fieldcat.
+    indice = sy-tabix.
+    WRITE indice TO posicion.
+    CONCATENATE posicion ct_fieldcat-seltext_l INTO ct_fieldcat-seltext_l SEPARATED BY '-'.
+    CONCATENATE posicion ct_fieldcat-seltext_m INTO ct_fieldcat-seltext_m SEPARATED BY '-'.
+    CONCATENATE posicion ct_fieldcat-seltext_s INTO ct_fieldcat-seltext_s SEPARATED BY '-'.
+    IF ct_fieldcat-datatype =  'CURR'.
+      ct_fieldcat-decimals_out = 0.
+    ENDIF.
+    IF ct_fieldcat-datatype = 'QUAN'.
+      ct_fieldcat-decimals_out = 0.
+    ENDIF.
+
+    MODIFY  ct_fieldcat INDEX indice.
+  ENDLOOP.
+
+
+  LOOP AT ct_fieldcat.
+    indice = sy-tabix.
+
+*******************************************************
+
+*******************************************************
+*INTERANUAL
+
+*******************************************************
+*DE MOMENTO ESTOS CAMPO SNO SE SACAN
+    IF ct_fieldcat-fieldname =  'IACMES' OR
+     ct_fieldcat-fieldname =  'PORMES'   OR
+     ct_fieldcat-fieldname =  'MEJMES'.
+      DELETE ct_fieldcat.
+      CONTINUE.
+    ENDIF.
+*******************************************************
+*INFORMACION PRECIO
+    IF info = space.
+      IF ct_fieldcat-fieldname =  'KNUMH'    OR
+         ct_fieldcat-fieldname =  'NAMEC'    OR
+         ct_fieldcat-fieldname =  'ERDAT'    OR
+         ct_fieldcat-fieldname =  'DATAB'    OR
+         ct_fieldcat-fieldname =  'DATBI'    OR
+         ct_fieldcat-fieldname =  'LINEA1'   OR
+         ct_fieldcat-fieldname =  'LINEA2'   OR
+         ct_fieldcat-fieldname =  'INFOPRE'  OR
+         ct_fieldcat-fieldname =  'STATUS'   OR
+         ct_fieldcat-fieldname =  'AERDAT'   OR
+         ct_fieldcat-fieldname =  'ADATAB'   OR
+         ct_fieldcat-fieldname =  'ADATBI'   OR
+         ct_fieldcat-fieldname =  'LINEA3'.
+        DELETE ct_fieldcat.
+        CONTINUE.
+      ENDIF.
+    ENDIF.
+    IF acu = 'X'.
+      IF ct_fieldcat-fieldname =  'MES'.
+        DELETE ct_fieldcat.
+        CONTINUE.
+      ENDIF.
+    ENDIF.
+    IF p_cli = ' '.
+      IF
+*         ct_fieldcat-fieldname = 'PRDHA_CLI' OR
+*         ct_fieldcat-fieldname = 'VTEXT_CLI' OR
+        ct_fieldcat-fieldname =  'GPRODH' OR
+        ct_fieldcat-fieldname =  'GVTEXT' OR
+        ct_fieldcat-fieldname =  'KUNNR_GLO' OR
+        ct_fieldcat-fieldname =  'NAME_GLO'.
+        DELETE ct_fieldcat.
+        CONTINUE.
+      ENDIF.
+
+    ENDIF.
+
+    IF fich_dat <> space.
+* cv ecc6.0 uccheck. Ignacio Diez. Está intentando meter una tabulador
+* utilizo a mitad entre campos
+*      concatenate tablaf-linea tabu ct_fieldcat-seltext_m into
+*tablaf-linea.
+      CONCATENATE tablaf-linea cl_abap_char_utilities=>horizontal_tab
+                  ct_fieldcat-seltext_m INTO tablaf-linea.
+* fin cv ecc6.0
+      CONDENSE tablaf-linea.
+
+    ENDIF.
+
+
+
+  ENDLOOP.
+
+*******************************************************
+*
+
+ENDFORM.                    " campos
+*&---------------------------------------------------------------------*
+*&      Form  regkonh
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM regkonh.
+*leemos tabla konh para mas rapidez
+  SELECT * FROM konh INTO CORRESPONDING FIELDS OF TABLE xkonh FOR ALL
+  ENTRIES IN tabla  WHERE ( knumh = tabla-knumh   OR
+                            knumh = tabla-anumh ) AND
+                          kschl = 'PB00'  AND
+                          kappl = 'M'     AND
+                          kvewe = 'A'     AND
+                     ( kotabnr  = '016'    OR
+                       kotabnr  = '017' ).
+
+  SORT xkonh BY zvakey.
+  LOOP AT xkonh.
+    xkonh-ebeln = xkonh-zvakey(10).
+    xkonh-ebelp = xkonh-zvakey+10(5).
+    MODIFY xkonh.
+  ENDLOOP.
+
+*guardamos tabla a016 para fechas de validez
+  SELECT * FROM a016 INTO CORRESPONDING FIELDS OF TABLE xa016 FOR ALL
+  ENTRIES IN xkonh  WHERE kappl = 'M'         AND
+                          kschl = 'PB00'      AND
+                          evrtn = xkonh-ebeln AND
+                          evrtp = xkonh-ebelp AND
+                          knumh = xkonh-knumh.
+*guardamos la a017 de consigna para lo mismo
+  SELECT * FROM a017 INTO CORRESPONDING FIELDS OF TABLE xa017 FOR ALL
+  ENTRIES IN tabla  WHERE kappl = 'M'         AND
+                          kschl = 'PB00'      AND
+                          lifnr = tabla-lifnr AND
+                          matnr = tabla-matnr AND
+                          werks = tabla-werks AND
+                          esokz = 2.
+  LOOP AT xa017.
+    MOVE-CORRESPONDING xa017 TO xa016.
+    APPEND xa016.
+  ENDLOOP.
+
+
+*tabla ekpo y ekko para sacar proveedor y material
+  SELECT u~ebeln u~ebelp a~lifnr u~matnr INTO CORRESPONDING FIELDS OF
+  TABLE aekpo FROM ekpo AS u INNER JOIN ekko
+  AS a ON ( u~ebeln = a~ebeln ) FOR ALL
+ENTRIES IN xa016 WHERE u~ebeln = xa016-evrtn AND
+                       u~ebelp = xa016-evrtp.
+
+  SORT aekpo.
+
+
+
+  SORT xkonh.
+  SORT xa016.
+
+*recorremos toda la tabla
+
+  LOOP AT tabla WHERE knumh IS NOT INITIAL.
+    indice = sy-tabix.
+
+*leemos precio actual
+    READ TABLE xa016 WITH KEY knumh = tabla-knumh kschl = 'PB00'
+    kappl = 'M'.
+    IF sy-subrc = 0.
+      tabla-datab = xa016-datab.
+      tabla-datbi = xa016-datbi.
+    ELSE.
+      tabla-datab = xkonh-datab.
+      tabla-datbi = xkonh-datbi.
+    ENDIF.
+
+*leemos datos adicionales
+    READ TABLE xkonh WITH KEY knumh = tabla-knumh BINARY SEARCH.
+    IF sy-subrc = 0.
+      tabla-erdat  = xkonh-erdat.
+      tabla-status = xkonh-status.
+      tabla-lccp   = xkonh-lccp.
+      tabla-linea1 = xkonh-linea1.
+      tabla-linea2 = xkonh-linea2.
+      tabla-linea3 = xkonh-linea3      .
+      READ TABLE xusr21 WITH KEY bname = xkonh-ernam.
+      tabla-nameg = xusr21-name_text.
+*      REPLACE ALL OCCURRENCES OF cl_abap_char_utilities=>cr_lf IN:
+*        tabla-linea1 WITH ' - ',
+*        tabla-linea2 WITH ' - ',
+*        tabla-linea3 WITH ' - '.
+    ENDIF.
+
+*si el precio año anterior es el mismo que el actual , ponemos los
+*mismos datos de precio
+    IF  tabla-anumh = tabla-knumh.
+      tabla-adatab = tabla-datab.
+      tabla-adatbi = tabla-datbi.
+      tabla-aerdat = tabla-erdat.
+    ELSE.
+
+*si hay una clave
+      IF tabla-anumh <> space.
+*si no son iguales leemos de la tabla sus datos
+        READ TABLE xa016 WITH KEY knumh = tabla-anumh kschl = 'PB00'
+        kappl = 'M'.
+        IF sy-subrc = 0.
+          tabla-adatab = xa016-datab.
+          tabla-adatbi = xa016-datbi.
+        ELSE.
+          tabla-adatab = xkonh-datab.
+          tabla-adatbi = xkonh-datbi.
+        ENDIF.
+
+*leeemos datos año anterior
+        READ TABLE xkonh WITH KEY knumh = tabla-anumh BINARY SEARCH.
+        IF sy-subrc = 0.
+          tabla-aerdat  = xkonh-erdat.
+        ENDIF.
+
+*buscamos datos de procedencia del precio
+*ref anterior cambiada.
+        IF xkonh-kotabnr = '016'.
+          READ TABLE aekpo WITH KEY ebeln = xa016-evrtn ebelp = xa016-evrtp
+                                                              BINARY SEARCH.
+        ELSE.
+*si no lo encuentra es que es consigna
+          aekpo-matnr = xkonh-zvakey+10(18).
+          aekpo-lifnr = xkonh-zvakey(10).
+        ENDIF.
+*si las ref leida y la encontrada es distinta es que el precio año
+*anterior proviene de otro lado
+        IF tabla-matnr <>  aekpo-matnr.
+          CONCATENATE 'REF.cambiada : ' aekpo-matnr INTO tabla-infopre SEPARATED
+                                                                        BY space.
+          tabla-linkada = aekpo-matnr.
+
+        ELSE.
+          tabla-linkada = space.
+*si es la misma
+*miramos si es el mismo rpoveedor
+          IF tabla-lifnr <>  aekpo-lifnr.
+            READ TABLE xlfa1 WITH KEY lifnr = aekpo-lifnr.
+*cambio de proveedor
+            CONCATENATE 'Cambio proveedor :' xlfa1-name1 INTO tabla-infopre
+                                                                  SEPARATED
+                                                                   BY space.
+          ENDIF.
+
+        ENDIF.
+      ELSE.
+        tabla-infopre = 'Media varios precios '.
+      ENDIF.
+
+    ENDIF.
+
+*actualizamos la tabla
+    MODIFY tabla INDEX indice.
+
+  ENDLOOP.
+
+ENDFORM.                    " regkonh
+*&---------------------------------------------------------------------*
+*&      Form  historico
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+
+
+
+
+*---------------------------------------------------------------------*
+*       FORM subtotal                                                 *
+*---------------------------------------------------------------------*
+*       ........                                                      *
+*---------------------------------------------------------------------*
+FORM subtotal.
+
+
+  REFRESH it_sort.
+
+  CLEAR ls_sort.
+  ls_sort-fieldname = 'BUKRS'.
+  ls_sort-up = 'X'.
+  ls_sort-subtot    = 'X'.
+  APPEND ls_sort TO it_sort.
+
+  CLEAR ls_sort.
+  ls_sort-fieldname = 'BUKRSN'.
+  ls_sort-up = 'X'.
+  ls_sort-subtot    = 'X'.
+  APPEND ls_sort TO it_sort.
+
+  CLEAR ls_sort.
+  ls_sort-fieldname = 'WERKS'.
+  ls_sort-up = 'X'.
+* ls_sort-subtot    = 'X'.
+  APPEND ls_sort TO it_sort.
+
+  CLEAR ls_sort.
+  ls_sort-fieldname = 'WERKSN'.
+  ls_sort-up = 'X'.
+* ls_sort-subtot    = 'X'.
+  APPEND ls_sort TO it_sort.
+
+  CLEAR ls_sort.
+  ls_sort-fieldname = 'MATKL'.
+  ls_sort-up = 'X'.
+  ls_sort-subtot    = 'X'.
+  APPEND ls_sort TO it_sort.
+  CLEAR ls_sort.
+  ls_sort-fieldname = 'MATKLN'.
+  ls_sort-up = 'X'.
+* ls_sort-subtot    = 'X'.
+  APPEND ls_sort TO it_sort.
+
+
+  CLEAR ls_sort.
+  ls_sort-fieldname = 'ANO'.
+  ls_sort-up = 'X'.
+*  ls_sort-subtot    = 'X'.
+  APPEND ls_sort TO it_sort.
+
+* INI CSDPASAPD - 888 - SAP Error
+* En el acumulado de meses no tendremos en cuenta el campo MES
+  IF acu NE 'X'.
+    CLEAR ls_sort.
+    ls_sort-fieldname = 'MES'.
+    ls_sort-up = 'X'.
+*    ls_sort-subtot    = 'X'.
+    APPEND ls_sort TO it_sort.
+  ENDIF.
+* FIN CSDPASAPD - 888 - SAP Error
+
+  CLEAR ls_sort.
+  ls_sort-fieldname = 'LIFNR'.
+  ls_sort-up = 'X'.
+  ls_sort-subtot    = 'X'.
+  APPEND ls_sort TO it_sort.
+
+  CLEAR ls_sort.
+  ls_sort-fieldname = 'LIFNRN'.
+  ls_sort-up = 'X'.
+*  ls_sort-subtot    = 'X'.
+  APPEND ls_sort TO it_sort.
+
+  CLEAR ls_sort.
+  ls_sort-fieldname = 'MATNR'.
+  ls_sort-up = 'X'.
+  ls_sort-subtot    = 'X'.
+  APPEND ls_sort TO it_sort.
+
+
+
+ENDFORM.                    " subtotalizar
+*&---------------------------------------------------------------------*
+*&      Form  compara
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+
+*&---------------------------------------------------------------------*
+*&      Form  comprador
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM comprador.
+  aut(1) = '*'.
+
+  aut1(1) = tabla-matkl(1).
+  aut1+1(1) = '*'.
+
+  aut2(2) = tabla-matkl(2).
+  aut2+2(1) = '*'.
+
+  LOOP AT xzpuaut WHERE
+*TIPO DE FAMILIA
+                  ( begru  = xt023t-begru  OR begru  = '*'  ) AND
+*LPU
+                  ( ekorg  = lpu   OR ekorg  = '*'  ) AND
+*CENTRO
+                  ( zwerks = tabla-werks  OR zwerks = '*'  ) AND
+*TIPO USUARIO
+                  ( zclase  <> 'V' ) AND
+*FAMILIA
+                  ( zmatkl = aut   OR  zmatkl = aut1  OR
+                 zmatkl = aut2  OR  zmatkl = tabla-matkl ).
+*USUARIO
+
+  ENDLOOP.
+  IF sy-subrc = 0.
+    READ TABLE xusr21 WITH KEY bname = xzpuaut-zbname.
+    IF sy-subrc = 0.
+      namec = xusr21-name_text.
+    ELSE.
+      namec = TEXT-687.
+    ENDIF.
+  ELSE.
+    namec = TEXT-687.
+  ENDIF.
+
+ENDFORM.                    " comprador
+*&---------------------------------------------------------------------*
+*&      Form  preparad
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM preparad.
+*si al final va sin motivo
+  IF loc = 'X'.
+    leer = space.
+  ENDIF.
+  READ TABLE lpup.
+  IF sy-subrc = 0.
+    SELECT * FROM t001w WHERE ekorg IN lpup.
+      SELECT SINGLE * FROM t001k WHERE bwkey = t001w-werks.
+      swerks-low = t001w-werks.
+      swerks-sign = 'I'.
+      swerks-option = 'EQ'.
+      APPEND swerks.
+
+      sbukrs-low = t001k-bukrs.
+      sbukrs-sign = 'I'.
+      sbukrs-option = 'EQ'.
+      APPEND sbukrs.
+    ENDSELECT.
+    IF sy-subrc <> 0.
+      MESSAGE e230(/isdfps/force).
+*   Error al leer la organización de compras
+
+    ENDIF.
+
+  ELSE.
+    SELECT SINGLE * FROM t001w WHERE ekorg IN lpup.
+    IF sy-subrc <> 0.
+      MESSAGE e230(/isdfps/force).
+*   Error al leer la organización de compras
+
+    ENDIF.
+
+  ENDIF.
+  IF ano-low < 2006.
+    leer = space.
+    obj = space.
+*    his = space.
+*    comp = space.
+    obj  = space.
+    info = space.
+
+
+  ENDIF.
+  IF intranet = 'X' OR fich_dat <> space.
+    obj = 'X'.
+*    his = 'X'.
+*    comp = 'X'.
+    obj  = 'X'.
+    acu = ' '.
+    info = 'X'.
+    p_cli = 'X'.
+  ENDIF.
+
+ENDFORM.                    " preparad
+*&---------------------------------------------------------------------*
+*&      Form  importes
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM importes.
+  SORT tabla.
+*  borramos secuencial y cantidad = 0.
+**********************************************************
+  tablax[] = tabla[].
+*ordenamos la tabla auxiliar descendetnte por mes para leer
+*posteriormente el último precio.
+
+  SORT tablax BY lpu bukrs werks lifnr matnr ano mes DESCENDING knumh
+DESCENDING.
+***********************************************************
+  LOOP AT tabla.
+    preult = 0.
+    evol = 0.
+
+    indice = sy-tabix.
+
+
+**********************************************************
+*calculamos  la mejora con criterio nuevo
+    tabla-mejloc = tabla-ircloc - tabla-iacloc.
+    tabla-mejped = tabla-ircped - tabla-iacped.
+    tabla-mejped_s = tabla-iacped - tabla-ircped.
+
+    IF tabla-iocpedp <> 0.
+      tabla-mejloc2e = tabla-iocloc2e - tabla-ircped.
+    ELSE.
+      tabla-mejloc2e = 0.
+    ENDIF.
+
+**********************************************************
+*dependiendo si se ha pedido importe local o eur
+    IF loc = 'X'.
+
+      tabla-difped = tabla-difloc.
+      tabla-ircped = tabla-ircloc.
+      tabla-iacped = tabla-iacloc.
+      tabla-iocped = tabla-iocloc.
+      tabla-fleped = tabla-fleloc.
+      tabla-iocloc2e = tabla-iocloc2.
+      tabla-mejped = tabla-mejloc.
+      tabla-monped = tabla-monloc.
+      tabla-mejped_s = tabla-iacloc - tabla-ircloc.
+      tabla-mejloc2e = tabla-iocloc2e - tabla-ircped.
+      tabla-traobjped = tabla-traobjloc.
+      tabla-monped = tabla-monloc.
+    ENDIF.
+
+    IF tabla-iacped = 0.
+      tabla-iacped = tabla-ircped.
+    ENDIF.
+    IF tabla-iocped = 0.
+*     tabla-iocped = tabla-ircped.
+    ENDIF.
+    IF tabla-iocped > -1 AND  tabla-iocped < 1   AND  tabla-iocped <> 0.
+      tabla-iocped = 0.
+    ENDIF.
+    IF tabla-iocped <> 0.
+      tabla-mejobj = tabla-iocped - tabla-ircped.
+    ELSE.
+      tabla-mejobj = 0.
+    ENDIF.
+*Calculo de la mejora
+    tabla-mejpre = tabla-mejped + tabla-difped.
+*calculo mejora objetivo
+*    tabla-MEJOBJ = tabla-IRCPED - tabla-iocped.
+**********************************************************
+*porcentaje de mejora
+    IF tabla-iacped <> 0.
+      tabla-porcen = ( tabla-mejped / tabla-iacped ) * 100.
+    ELSE.
+      tabla-porcen = 999.
+    ENDIF.
+*lcc
+    tabla-lccpi = ( tabla-lccp * tabla-ircped ) / 100.
+
+
+    tabla-impreper = ( tabla-reper * tabla-ircped ) / 100.
+
+    DATA: lv_ope_1 TYPE zimpacto_pp,
+          lv_ope_2 TYPE zimpacto_pp.
+    CLEAR: lv_ope_1, lv_ope_2.
+    IF tabla-cantid NE 0.
+      lv_ope_1 = ( tabla-ircped / tabla-cantid ).
+    ENDIF.
+    IF tabla-cantidp NE 0.
+      lv_ope_2 = ( tabla-iocpedp / tabla-cantidp ).
+    ENDIF.
+
+*	Impacto en precio presupuesto = (precio real – precio presupuesto) * cantidad de presupuesto.
+    tabla-volpre =  ( lv_ope_1 - lv_ope_2 ) *  tabla-cantidp.
+*precio presupuesto
+    tabla-precio_pre = lv_ope_2.
+
+*    	Impacto en cantidades presupuesto = precio real * (cantidad real – cantidad presupuesto)
+
+    tabla-ircmix =  ( lv_ope_1 ) * ( tabla-cantid - tabla-cantidp ).
+*porcentaje de mejora objetivo
+
+**********************************************************
+*interanual
+*    IF comp = 'X'.
+    PERFORM interanual.
+*    ENDIF.
+*********************************************************
+*proyección 12 meses.
+*   IF obj = 'X'.
+*     PERFORM proyeccion.
+*   ENDIF.
+*comparar con anterior captura
+*    IF his = 'X'.
+*      PERFORM comphis.
+*    ENDIF.
+*
+
+    MODIFY tabla INDEX indice.
+  ENDLOOP.
+
+
+ENDFORM.                    " importes
+*&---------------------------------------------------------------------*
+*&      Form  interanual
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM interanual.
+  DATA: d_factor_conversion TYPE f.
+*ordenamos la tabla auxiliar descendente por mes para lee y directamente
+*tomar el ultimo precio
+  preult = 0.
+  preiac = 0.
+  evol   = 0.
+*buscamos el ultimo precio aplicado
+  READ TABLE tablax WITH KEY werks = tabla-werks
+                             lifnr = tabla-lifnr
+                             matnr = tabla-matnr
+                             ano   = tabla-ano.
+
+*Mod.Javi Arce.Nov11.PS155977.Tomar el precio tb en devoluciones
+*  IF sy-subrc = 0 AND tablax-cantid > 0.
+  IF sy-subrc = 0.
+    DATA: d_cantid LIKE zcoestalis-cantid.
+*verificamos si la unidad de medida es igual
+    IF tablax-meins <> tabla-meins.
+      CALL FUNCTION 'MC_UNIT_CONVERSION'
+        EXPORTING
+          matnr                = tabla-matnr
+          nach_meins           = tabla-meins
+          von_meins            = tablax-meins
+        IMPORTING
+          umref                = d_factor_conversion
+        EXCEPTIONS
+          conversion_not_found = 1
+          material_not_found   = 2
+          nach_meins_missing   = 3
+          overflow             = 4
+          von_meins_missing    = 5
+          OTHERS               = 6.
+      IF  d_factor_conversion = 0.
+        d_factor_conversion = 1.
+      ENDIF.
+    ELSE.
+      d_factor_conversion = 1.
+    ENDIF.
+    d_cantid = tablax-cantid.
+*Mod.Javi Arce.Ene12.PS159330.Valores negativos en devoluciones
+* Cambiamos el signo después de hacer el cálculo,
+* porque el importe también viene en negativo
+* (si no, estaríamos estableciendo un precio negativo)
+*    IF d_cantid < 0.
+*      "En caso de devoluciones, para tomar el precio en positivo
+*      d_cantid = ( -1 ) * d_cantid.
+*    ENDIF.
+    IF d_cantid NE 0 AND d_factor_conversion NE 0.
+      preult = ( tablax-ircped / d_cantid )  / d_factor_conversion.
+      preiac = ( tablax-iacped / d_cantid ) / d_factor_conversion.
+    ELSE.
+      preult = 0.
+      preiac = 0.
+    ENDIF.
+    IF d_cantid < 0.
+      "En caso de devoluciones, para tomar el precio en positivo
+      d_cantid = ( -1 ) * d_cantid.
+    ENDIF.
+*End Mod.Javi Arce.Ene12.PS159330.
+  ELSE.
+    IF tabla-cantid <> 0.
+      preult = tabla-ircped / tabla-cantid.
+      preiac = tabla-iacped / tabla-cantid.
+    ENDIF.
+  ENDIF.
+*End Mod.Javi Arce.Nov11.PS155977.
+  IF tablax-iacped <> 0.
+    evol   = ( tablax-ircped - tablax-iacped ) / tablax-iacped.
+  ELSE.
+    evol = 999.
+  ENDIF.
+
+
+*calculamos el interanual
+  IF tablax-cantid <> 0.
+*cantidad actual * ultimo precio - cantidad actual * precio año ant
+    tabla-inera = (  preult * tabla-cantid ) - ( preiac * tabla-cantid ).
+  ENDIF.
+
+  IF tablax-cantid <> 0.
+    aux =  ( tablax-ircped / tablax-cantid ) *  tabla-cantid.
+  ELSE.
+    aux = 0.
+  ENDIF.
+
+*calculamos % interanual
+  IF aux <> 0.
+    tabla-porera =  ( tabla-inera / ( preult * tabla-cantid )  ) * 100.
+  ENDIF.
+*LCC interanual.
+  READ TABLE tablax WITH KEY   werks = tabla-werks
+                                lifnr = tabla-lifnr
+                                matnr = tabla-matnr
+                                ano   = tabla-ano.
+  IF tablax-lccp  <> 0.
+    tabla-lccinter =  ( tabla-ircped * tabla-lccp ) / 100.
+  ELSE.
+    tabla-lccinter = 0.
+  ENDIF.
+ENDFORM.                    " interanual
+" obj12
+*&---------------------------------------------------------------------*
+*&      Form  cargaplaf
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM cargaplaf.
+  SELECT *
+    FROM zpvol
+    INTO CORRESPONDING FIELDS OF TABLE xzpvol
+  WHERE ( bukrs IN bukrs AND bukrs IN sbukrs )
+    AND ( werks IN werks AND werks IN swerks )
+    AND  ano   IN ano
+    AND  matnr IN matnr
+    AND lifnr IN lifnr.
+
+  SORT xzpvol BY bukrs werks matnr.
+
+*materiales
+*  select bwkey matnr zplp1 peinh
+*           from mbew into corresponding fields of table xmbew
+*           for all entries in xzpvol
+*           where matnr = xzpvol-matnr and
+*                 zpld1 > fechapre and
+*                 kalsc = space.
+
+ENDFORM.                    " cargaplaf
+*&---------------------------------------------------------------------*
+*&      Form  acumula
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM acumula.
+
+  REFRESH tablac.
+  IF acu = 'X'.
+    SORT tabla BY matnr.
+    LOOP AT tabla.
+      MOVE-CORRESPONDING tabla TO tablac.
+      tablac-reper = 0.
+      tablac-lccp = 0.
+      tablac-porcen = 0.
+      tablac-porcen_cli = 0.
+      IF p_cli = ' '.
+        CLEAR  tablac-prdha_cli.
+        CLEAR  tablac-vtext_cli.
+        CLEAR  tablac-gprodh.
+        CLEAR  tablac-gvtext.
+        CLEAR  tablac-kunnr_glo.
+        CLEAR  tablac-name_glo.
+      ENDIF.
+
+      COLLECT tablac.
+    ENDLOOP.
+    REFRESH tabla.
+    CLEAR tabla.
+    LOOP AT tablac.
+      IF tablac-ircped <> 0.
+*importes muy grandes
+        auxdec =  ( tablac-lccpi / tablac-ircped ) * 100.
+
+        IF auxdec > 999 OR auxdec < -999.
+          tablac-lccp = '999.99'.
+        ELSE.
+          tablac-lccp = auxdec.
+        ENDIF.
+        auxdec = 0.
+        auxdec =  ( tablac-impreper / tablac-ircped ) * 100.
+
+        IF auxdec > 999 OR auxdec < -999.
+          tablac-reper = '999.99'.
+        ELSE.
+          tablac-reper = auxdec.
+        ENDIF.
+
+      ENDIF.
+      IF tablac-ircped <> 0.
+        auxdec  = ( tablac-mejped / tablac-ircped ) * 100.
+        IF auxdec > 999 OR auxdec < -999.
+          tablac-porcen = '999.99'.
+        ELSE.
+          tablac-porcen  = auxdec.
+        ENDIF.
+      ENDIF.
+      MOVE-CORRESPONDING tablac TO tabla.
+
+      APPEND tabla.
+    ENDLOOP.
+
+
+  ENDIF.
+ENDFORM.                    " acumula
+*---------------------------------------------------------------------*
+*       FORM TOP_OF_PAGE                                              *
+*---------------------------------------------------------------------*
+*       ........                                                      *
+*---------------------------------------------------------------------*
+FORM top_of_page.
+
+
+  DATA: listheader TYPE slis_t_listheader.
+  DATA: wa_listheader TYPE slis_listheader.
+  DATA h_datum(10).
+  DATA empty(3).
+*RESUMEN PROVEEDORES
+
+  CLEAR wa_listheader.
+  wa_listheader-typ = 'H'.
+  wa_listheader-info = sy-datum.
+  APPEND wa_listheader TO listheader.
+
+
+  CALL FUNCTION 'REUSE_ALV_COMMENTARY_WRITE'
+    EXPORTING
+      it_list_commentary = listheader.
+
+ENDFORM.                    "top_of_page
+*&---------------------------------------------------------------------*
+*&      Form  borrasec
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM borrasec.
+  LOOP AT xekpo.
+    DELETE tabla WHERE werks = xekpo-werks AND matnr = xekpo-matnr.
+  ENDLOOP.
+ENDFORM.                    " borrasec
+*&---------------------------------------------------------------------*
+*&      Form  fichero
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM fichero TABLES ct_fieldcat TYPE slis_t_fieldcat_alv.
+* cv ecc6.0 uccheck Ignacio Diez 09/03/2007
+  OPEN DATASET fich_dat FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+* fin cv ecc6.0
+
+*cargamos cabecera
+  TRANSFER tablaf TO fich_dat.
+  CLEAR tablaf.
+  LOOP AT tabla.
+    REPLACE ALL OCCURRENCES OF cl_abap_char_utilities=>cr_lf IN:
+    tabla-linea1 WITH ' - ',
+    tabla-linea2 WITH ' - ',
+    tabla-linea3 WITH ' - '.
+    LOOP AT ct_fieldcat.
+      CONCATENATE 'TABLA-' ct_fieldcat-fieldname INTO campo.
+      ASSIGN (campo) TO <pt>.
+      IF ct_fieldcat-datatype = 'CURR' OR
+       ct_fieldcat-datatype = 'QUAN'.
+        WRITE <pt> TO texto DECIMALS 0.
+      ELSE.
+        WRITE <pt> TO texto.
+      ENDIF.
+
+*si el campo es numerico y negativo cambiamos el signo
+      IF texto CS '-'.
+        IF ct_fieldcat-datatype = 'CURR' OR
+         ct_fieldcat-datatype = 'QUAN' OR
+          ct_fieldcat-datatype = 'DEC'.
+          REPLACE '-' WITH ' ' INTO texto.
+          CONCATENATE '-' texto INTO texto.
+          CONDENSE texto NO-GAPS.
+        ENDIF.
+      ENDIF.
+* cv ecc6.0 uccheck. Ignacio Diez. Está intentando meter una tabulador
+* utilizo a mitad entre campos
+      CONCATENATE tablaf cl_abap_char_utilities=>horizontal_tab
+                  texto INTO tablaf.
+*      concatenate tablaf tabu texto into tablaf.
+* fin cv ecc6.0
+      CONDENSE tablaf.
+    ENDLOOP.
+
+    TRANSFER tablaf TO fich_dat.
+    CLEAR tablaf.
+  ENDLOOP.
+
+  CLOSE DATASET fich_dat.
+
+  IF sy-batch = space.
+    .
+
+  ENDIF.
+*  TRSPASAMOS DATOS AL HISTORICO
+ENDFORM.                    " fichero
+*&---------------------------------------------------------------------*
+*&      Form  cabefic
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*&      Form  RESUMEN
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+
+*---------------------------------------------------------------------*
+
+*       FORM campos2                                                  *
+*---------------------------------------------------------------------*
+*       ........                                                      *
+*---------------------------------------------------------------------*
+*  -->  CT_FIELDCAT                                                   *
+*---------------------------------------------------------------------*
+FORM campos2 TABLES ct_fieldcat TYPE slis_t_fieldcat_alv.
+  REFRESH ct_fieldcat.
+  CALL FUNCTION 'REUSE_ALV_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_program_name     = 'ZCOESTALIS2'
+      i_internal_tabname = 'TOTAL'
+      i_structure_name   = 'ZCOESTALIS2'
+    CHANGING
+      ct_fieldcat        = ct_fieldcat[].
+
+  LOOP AT ct_fieldcat.
+
+    IF ct_fieldcat-fieldname =  'IRCPED'  OR
+       ct_fieldcat-fieldname =  'MEJPED'  OR
+       ct_fieldcat-fieldname =  'EURF'.
+      ct_fieldcat-decimals_out = 0.
+      MODIFY ct_fieldcat.
+    ENDIF.
+  ENDLOOP.
+
+ENDFORM.                    " campos
+*&---------------------------------------------------------------------*
+*&      Form  color
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------
+*&---------------------------------------------------------------------*
+*&      Form  listaxml
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM listaxml.
+
+ENDFORM.                    " listaxml
+*
+*&---------------------------------------------------------------------*
+*&      Form  linblan
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*&      Form  ficheintra
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM ficheintra.
+  DATA: tabla_p    TYPE TABLE OF zcoestalisf WITH HEADER LINE.
+  DATA: t_zt001s   TYPE TABLE OF zt001s WITH HEADER LINE.
+*borramos entradas del fichero
+*pero no borrar las no ssi.
+  SELECT *  INTO TABLE t_zt001s FROM zt001s WHERE sysname <> 'SSI'.
+
+  DELETE FROM zcoestalisf
+  WHERE bukrs IN bukrs
+    AND werks IN werks
+    AND werks NOT IN  ( SELECT werks  FROM zt001s WHERE sysname <> 'SSI' )
+    AND lifnr IN lifnr
+    AND matnr IN matnr
+    AND ano IN ano
+    AND mes IN mes.
+*trasferimos a fichero intranet.
+  REFRESH tabla_p.
+  LOOP AT tabla.
+    MOVE-CORRESPONDING tabla TO tabla_p.
+    IF p_cli IS NOT INITIAL AND tabla-prdha_cli IS NOT INITIAL.
+      CONCATENATE tabla_p-knumh tabla-prdha_cli  tabla-kunnr_cli INTO tabla_p-knumh.
+    ENDIF.
+    tabla_p-fechat = sy-datum.
+    tabla_p-horat = sy-uzeit.
+    tabla_p-lccp = 0.
+    COLLECT tabla_p.
+  ENDLOOP.
+
+  IF tabla_p[] IS NOT INITIAL.
+    MODIFY zcoestalisf FROM TABLE tabla_p.
+  ENDIF.
+  COMMIT WORK.
+ENDFORM.                    " ficheintra
+
+*---------------------------------------------------------------------*
+*       FORM F4_P_PATH                                                *
+*---------------------------------------------------------------------*
+*       ........                                                      *
+*---------------------------------------------------------------------*
+FORM f4_p_path.
+  CALL FUNCTION 'WS_FILENAME_GET'
+    EXPORTING
+*     DEF_FILENAME     = ' '
+      def_path         = 'C:\'
+      mask             = TEXT-910
+      mode             = 'O'
+      title            = TEXT-911
+    IMPORTING
+      filename         = fich_dat
+*     RC               =
+    EXCEPTIONS
+      inv_winsys       = 1
+      no_batch         = 2
+      selection_cancel = 3
+*     SELECTION_ERROR  = 4
+*     OTHERS           = 5
+    .
+ENDFORM.                                                    " F4_P_PATH
+*&---------------------------------------------------------------------*
+*&      Form  CAMBIO
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM cambio.
+  CALL FUNCTION 'CONVERT_TO_LOCAL_CURRENCY'
+    EXPORTING
+      date             = fechapre
+      foreign_amount   = volpre
+      foreign_currency = tabla-monloc
+      local_currency   = 'EUR'
+      type_of_rate     = 'PLAN'
+    IMPORTING
+*     exchange_rate    = d_tipo_cambio
+      local_amount     = volpre
+    EXCEPTIONS
+      no_rate_found    = 1
+      overflow         = 2
+      no_factors_found = 3
+      no_spread_found  = 4
+      OTHERS           = 5.
+
+ENDFORM.                    " CAMBIO
+*&---------------------------------------------------------------------*
+*&      Form  ficheroi
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*&---------------------------------------------------------------------*
+*&      Form  GRABAHISTORICO
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+
+*&      Modificacion MGB-----------------------------------------------*
+*&---------------------------------------------------------------------*
+*&      Form  LanzarVolcadoIntranet
+*&---------------------------------------------------------------------*
+*       Llama ejecutable que vuelca los datos de Intranet
+*----------------------------------------------------------------------*
+*       Se pasan dos argumentos el año y el mes
+*       El ejecutable es Reporting_Compras.exe
+*       Se encuentra en \\gansap\sapmnt\ssi\sys\exe\run\Intranet
+*       Proceso: se crea desde la sm69 la zme20 que llama al Volcado.bat
+*       que se encuentra en  \\gansap\sapmnt\ssi\sys\exe\run
+*       Se pasan los parametros desde la llamada a SXPG_CALL_SYSTEM
+*       emula la sm49 con el programa zme20 y los parametros que
+*       le indicamos.
+*
+*       Maria Gonzalez 040906
+*----------------------------------------------------------------------*
+FORM lanzarvolcadointranet.
+
+
+* variable para guardar los parametros recogidos
+  DATA: exec_protocol LIKE btcxpm OCCURS 0,
+        parametros    LIKE sxpgcolist-parameters.
+
+* recogemos los parametros
+  CONCATENATE anovol mesvol INTO parametros SEPARATED BY
+space.
+
+* Lanzamos la ejecucion
+*IF sy-batch = ' '.
+*    CALL FUNCTION 'SXPG_CALL_SYSTEM'
+*      EXPORTING
+*        commandname           = 'ZME20'
+*        additional_parameters = parametros
+*      TABLES
+*        exec_protocol         = exec_protocol.
+*  ENDIF.
+
+ENDFORM.                    "lanzarvolcadointranet
+*&---------------------------------------------------------------------*
+*&      Form  aServidorCentral
+*&---------------------------------------------------------------------*
+*       Ejecutamos la zme20 desde el servidor GANSAP
+*----------------------------------------------------------------------*
+*       Es necesario para que funcione la ZME20 que hemos definido
+*       en la sm49
+*       Lo llamamos al ppio para que lo ejecute en ese servidor
+*       Maria Gonzalez 070906
+*----------------------------------------------------------------------*
+
+FORM aservidorcentral.
+* if sy-host <> 'GANSAP'.
+*   IF sy-host <> 'ganspar01'.
+*     call function 'TH_REMOTE_TRANSACTION'
+*          EXPORTING
+*              tcode = 'ZME20'
+*               dest  = 'GANSAP_SSI_00'.
+*   endif.
+* ENDIF.
+ENDFORM.                    "aservidorcentral
+* FIN  Modificacion MGB------------------------------------------------
+*&---------------------------------------------------------------------*
+*&      Form  CAMPOSNO
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM camposno.
+  SELECT SINGLE * FROM zpuaut WHERE zbname = sy-uname AND begru = '*' AND
+(  zclase = 'V' OR zclase = 'SI' OR zclase = '00' ).
+  IF sy-subrc <> 0.
+    LOOP AT SCREEN.
+      IF screen-name = 'FICH_DAT' OR
+         screen-name = 'INTRANET' OR
+         screen-name = 'ANOVOL' OR
+         screen-name = 'MESVOL' OR
+         screen-name = '%B409032_BLOCK_1000' OR
+         screen-name = '%_FICH_DAT_%_APP_%-TEXT' OR
+         screen-name = '%_INTRANET_%_APP_%-TEXT' OR
+         screen-name = '%_ANOVOL_%_APP_%-TEXT' OR
+         screen-name = '%_MESVOL_%_APP_%-TEXT' OR
+
+         screen-name = '%B066018_BLOCK_1000' OR
+         screen-name = 'HIS' OR
+         screen-name = '%_HIS_%_APP_%-TEXT' OR
+         screen-name = 'COMP' OR
+
+         screen-name = '%_COMP_%_APP_%-TEXT' OR
+         screen-name = 'OBJ' OR
+         screen-name = '%_OBJ_%_APP_%-TEXT' OR
+         screen-name = 'INFO' OR
+         screen-name = '%_INFO_%_APP_%-TEXT' OR
+         screen-name = 'LEER' OR
+         screen-name = '%_LEER_%_APP_%-TEXT'.
+
+
+        screen-invisible = 1.
+        screen-input = 0.
+        screen-active = 0.
+
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+
+  ENDIF.
+ENDFORM.                    " CAMPOSNO
+*
+*&---------------------------------------------------------------------*
+*&      Form  INCOTERMS
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM datos_pedido.
+  DATA: xinco1 LIKE konh-inco1.
+  DATA: xinco2 LIKE konh-inco2.
+
+  SELECT * FROM t052u INTO TABLE t_t052u WHERE spras = sy-langu.
+
+*buscamos incoterms.
+  SELECT * FROM konh INTO CORRESPONDING FIELDS OF TABLE xkonh FOR ALL
+  ENTRIES IN tabla  WHERE kschl = 'PB00'  AND
+                          kappl = 'M'     AND
+                          kvewe = 'A'     AND
+                          knumh = tabla-knumh  AND
+                     ( kotabnr  = '016'    OR
+                       kotabnr  = '017' ).
+
+*tabla ekpo y ekko para sacar proveedor y material
+  SELECT u~ebeln u~ebelp a~lifnr u~matnr u~pstyp u~inco1 u~inco2 a~inco1 AS inco3 a~inco2 AS inco4 zterm xersy bstmi   INTO CORRESPONDING FIELDS OF
+  TABLE aekpo FROM ekpo AS u INNER JOIN ekko
+  AS a ON ( u~ebeln = a~ebeln ) FOR ALL
+ENTRIES IN tabla  WHERE u~ebeln = tabla-ebeln AND
+                        u~ebelp = tabla-ebelp.
+
+  SORT aekpo.
+  SORT xkonh.
+
+  LOOP AT tabla.
+
+    indice = sy-tabix.
+    READ TABLE aekpo WITH KEY ebeln = tabla-ebeln ebelp = tabla-ebelp.
+    IF sy-subrc = 0.
+      xinco1 = space.
+      xinco2 = space.
+
+      READ TABLE xkonh WITH KEY knumh = tabla-knumh BINARY SEARCH.
+      IF sy-subrc = 0 AND xkonh-inco1 <> space.
+        xinco1 = xkonh-inco1.
+        xinco2 = xkonh-inco2.
+      ELSE.
+        IF aekpo-inco1 <> space.
+          xinco1 = aekpo-inco1.
+          xinco2 = aekpo-inco2.
+        ELSE.
+          IF aekpo-inco3 <> space.
+            xinco1 = aekpo-inco3.
+            xinco2 = aekpo-inco4.
+          ELSE.
+            xinco1 = space.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+
+      tabla-inco1 = xinco1.
+      tabla-inco2 = xinco2.
+      tabla-pstyp =  aekpo-pstyp.
+      tabla-bstmi =  aekpo-bstmi.
+      tabla-xersy =  aekpo-xersy.
+      tabla-zterm = aekpo-zterm.
+      READ TABLE t_t052u WITH KEY zterm = aekpo-zterm.
+      IF sy-subrc = 0.
+        tabla-text1 = t_t052u-text1.
+      ELSE.
+        tabla-text1 = space.
+      ENDIF.
+      MODIFY tabla INDEX indice.
+    ENDIF.
+
+  ENDLOOP.
+
+
+
+
+ENDFORM.                    " INCOTERMS
+*&---------------------------------------------------------------------*
+*&      Form  COMODITIES
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM comodities .
+  matkl2[] = matkl[].
+  IF como IS NOT INITIAL.
+    SELECT * FROM t023 WHERE grupo IN como.
+      matkl2-low = t023-matkl.
+      matkl2-sign = 'I'.
+      matkl2-option = 'EQ'.
+      APPEND matkl2.
+    ENDSELECT.
+  ENDIF.
+ENDFORM.                    " COMODITIES
+FORM logistica.
+
+
+  SELECT zbw_gt~mandt
+           zbw_gt~prodh t179t~vtext
+           zbw_gt~gprodh zbw_gp~vtext
+           zbw_gp~zpnkunnr zfiku~name1 zfiku~grcliente
+     INTO TABLE i_gproy_v
+      FROM
+           t179t AS t179t
+      JOIN zbw_glob_proy_t AS zbw_gt
+        ON t179t~prodh EQ zbw_gt~prodh
+      JOIN zbw_global_proy AS zbw_gp
+        ON zbw_gt~gprodh EQ zbw_gp~gprodh
+      LEFT OUTER JOIN zfipnclientes AS zfiku
+        ON zbw_gp~zpnkunnr EQ zfiku~cliente
+     WHERE t179t~spras = 'S'.
+  SELECT * FROM kna1 INTO TABLE i_kna1 FOR ALL ENTRIES IN  tabla WHERE kunnr = tabla-kunnr_cli.
+  SELECT * FROM t179t  INTO CORRESPONDING FIELDS OF TABLE xt179t
+  WHERE spras = sy-langu.
+  SORT xt179t.
+
+  SELECT * FROM zpvol INTO TABLE  t_zpvol   WHERE bukrs IN bukrs AND werks IN werks  AND matnr = tabla-matnr AND ano IN ano.
+
+  LOOP AT tabla.
+    indice = sy-tabix.
+* ABG Inc 441103 27.08.2021
+    IF tabla-cantid IS INITIAL.
+*precio efectivo
+      tabla-precio_e = '0'.
+*precio proveedor
+      tabla-precio_p = tabla-precio_e.
+*precio fca
+      tabla-precio_f =  tabla-precio_p.
+    ELSE.
+* ABG Inc 441103 27.08.2021
+*precio efectivo
+      tabla-precio_e = tabla-ircped / tabla-cantid.
+*precio proveedor
+      tabla-precio_p = tabla-precio_e - ( tabla-fleped / tabla-cantid ).
+*precio fca
+      tabla-precio_f =  tabla-precio_p - ( tabla-fcaped / tabla-cantid ).
+    ENDIF.
+
+    tabla-diffac = tabla-rewrt_b - tabla-rewrt_ba.
+    IF tabla-diffac < 1 AND tabla-diffac > -1.
+      tabla-diffac = 0.
+      tabla-evolfac = 0.
+    ENDIF.
+    IF tabla-rewrt_ba <> 0.
+      tabla-evolfac = ( tabla-diffac / tabla-rewrt_ba ) * 100.
+    ELSE.
+      tabla-evolfac = 0.
+    ENDIF.
+
+    tabla-mejped_s = tabla-iacped - tabla-ircped.
+
+    IF tabla-iocped > -1 AND  tabla-iocped < 1  AND  tabla-iocped <> 0.
+      tabla-iocped = 0.
+    ENDIF.
+
+    IF tabla-iocped > 1 OR tabla-iocped < -1 .
+      tabla-mejobj = tabla-iocped - tabla-ircped.
+    ELSE.
+      tabla-mejobj = 0.
+    ENDIF.
+    tabla-anomes(4) = tabla-ano.
+    tabla-anomes+4(2) = tabla-mes.
+
+
+    IF tabla-prdha = space.
+      tabla-prdha = 'XXXXXXXX'.
+    ENDIF.
+
+    IF p_cli = 'X' OR leer = 'X'.
+      IF tabla-prdha_cli = space.
+        tabla-prdha_cli = tabla-prdha.
+      ENDIF.
+
+      READ TABLE xt179t WITH KEY prodh = tabla-prdha_cli.
+      IF sy-subrc = 0.
+        tabla-vtext_cli = xt179t-vtext.
+      ELSE.
+        tabla-vtext_cli = space.
+      ENDIF.
+
+      READ TABLE i_kna1 WITH KEY kunnr = tabla-kunnr_cli.
+      IF sy-subrc = 0.
+        tabla-name_cli = i_kna1-name1.
+      ELSE.
+        tabla-name_cli = space.
+      ENDIF.
+
+      READ TABLE i_gproy_v WITH KEY  prodh = tabla-prdha_cli(5).
+      IF sy-subrc = 0.
+        tabla-kunnr_glo =  i_gproy_v-zpnkunnr.
+        tabla-name_glo =  i_gproy_v-name1.
+        tabla-gprodh = i_gproy_v-gprodh.
+      ELSE.
+        tabla-kunnr_glo =  tabla-kunnr_cli.
+        tabla-name_glo =  tabla-kunnr_cli.
+        tabla-gprodh = tabla-prdha_cli(5).
+      ENDIF.
+    ELSE.
+      tabla-prdha_cli = space.
+      tabla-vtext_cli = space.
+      tabla-kunnr_glo =  space.
+      tabla-name_glo =  space.
+      tabla-gprodh = space.
+      tabla-name_cli = space.
+      tabla-kunnr_cli = space.
+    ENDIF.
+
+    MODIFY tabla INDEX indice.
+  ENDLOOP.
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*&      Form  CONSOLIDA_BOM
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*&---------------------------------------------------------------------*
+*&      Form  F_SET_HELP_ICON
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM f_set_help_icon .
+
+  r_dyntxt-text      = 'Project %'.
+  r_dyntxt-icon_id   = '@AP@'.
+  MOVE r_dyntxt TO sscrfields-functxt_01.
+  CLEAR r_dyntxt.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  BUSCAR_PORCENTAJES
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM buscar_porcentajes .
+
+  REFRESH tablax.
+  DATA: i_zvestal01_p LIKE zvestal01_p  OCCURS 0 WITH HEADER LINE.
+  DATA: i_zvestal01_p2 LIKE zvestal01_p  OCCURS 0 WITH HEADER LINE.
+  DATA: periodo LIKE zvestal01_p-periodo.
+  DATA: con LIKE sy-tabix.
+  DATA : t_porcen TYPE p DECIMALS 2.
+  SELECT * FROM t179t INTO TABLE i_t179t.
+  SELECT *
+    FROM zvestal01_p
+    INTO TABLE i_zvestal01_p
+    FOR ALL ENTRIES IN  tabla
+    WHERE bukrs = tabla-bukrs
+      AND werks = tabla-werks
+      AND hijo = tabla-matnr
+      AND ano = tabla-ano
+      AND porcen <> 0.
+  SORT i_zvestal01_p BY bukrs  werks hijo ano DESCENDING periodo DESCENDING.
+  i_zvestal01_p2[] = i_zvestal01_p[].
+
+  SELECT * FROM kna1 INTO TABLE i_kna1 FOR ALL ENTRIES IN  i_zvestal01_p WHERE kunnr = i_zvestal01_p-hkunnr.
+  LOOP AT tabla.
+    indice = sy-tabix.
+    sw = 0.
+
+    LOOP AT i_zvestal01_p
+      WHERE bukrs = tabla-bukrs
+      AND werks = tabla-werks
+      AND hijo = tabla-matnr
+      AND ano = tabla-ano
+      AND periodo = tabla-anomes.
+*VERIFICAMOS QUE SUME 100
+      t_porcen = 0.
+      LOOP AT i_zvestal01_p2
+WHERE bukrs = i_zvestal01_p-bukrs
+AND werks = i_zvestal01_p-werks
+AND hijo = i_zvestal01_p-hijo
+AND ano = i_zvestal01_p-ano
+AND periodo = i_zvestal01_p-periodo.
+        t_porcen =  i_zvestal01_p2-porcen + t_porcen.
+      ENDLOOP.
+      IF t_porcen > 98.
+
+*tenemos que desdoblar la linea y calcula el %
+        tablax = tabla.
+        tablax-kunnr_cli = i_zvestal01_p-hkunnr.
+        tablax-prdha_cli = i_zvestal01_p-prdha.
+        tablax-porcen_cli = i_zvestal01_p-porcen.
+
+        tablax-cantid = tabla-cantid * i_zvestal01_p-porcen / 100.
+        tablax-ircped = tabla-ircped * i_zvestal01_p-porcen / 100.
+        tablax-ircdoc = tabla-ircdoc * i_zvestal01_p-porcen / 100.
+        tablax-ircdocp = tabla-ircdocp * i_zvestal01_p-porcen / 100.
+        tablax-iacdoc = tabla-iacdoc * i_zvestal01_p-porcen / 100.
+        tablax-iacdocp = tabla-iacdocp * i_zvestal01_p-porcen / 100.
+        tablax-iacped = tabla-iacped * i_zvestal01_p-porcen / 100.
+        tablax-mejped = tabla-mejped * i_zvestal01_p-porcen / 100.
+
+        tablax-fcaped = tabla-fcaped * i_zvestal01_p-porcen / 100.
+        tablax-fleped = tabla-fleped * i_zvestal01_p-porcen / 100.
+
+
+        tablax-mejped_s = tabla-mejped_s * i_zvestal01_p-porcen / 100.
+        tablax-difped = tabla-difped * i_zvestal01_p-porcen / 100.
+        tablax-mejpre = tabla-mejpre * i_zvestal01_p-porcen / 100.
+        tablax-proyec = tabla-proyec * i_zvestal01_p-porcen / 100.
+        tablax-evolup = tabla-evolup * i_zvestal01_p-porcen / 100.
+        tablax-inera = tabla-inera * i_zvestal01_p-porcen / 100.
+        tablax-cantidh = tabla-cantidh * i_zvestal01_p-porcen / 100.
+        tablax-ircpedh = tabla-ircpedh * i_zvestal01_p-porcen / 100.
+
+        tablax-mejpedh = tabla-mejpedh * i_zvestal01_p-porcen / 100.
+        tablax-pmenos = tabla-pmenos * i_zvestal01_p-porcen / 100.
+        tablax-difcan = tabla-difcan * i_zvestal01_p-porcen / 100.
+        tablax-difimp = tabla-difimp * i_zvestal01_p-porcen / 100.
+        tablax-difevol = tabla-difevol * i_zvestal01_p-porcen / 100.
+
+        tablax-cantidp = tabla-cantidp * i_zvestal01_p-porcen / 100.
+        tablax-volpre = tabla-volpre * i_zvestal01_p-porcen / 100.
+        tablax-iocpedp = tabla-iocpedp * i_zvestal01_p-porcen / 100.
+        tablax-ircmix = tabla-ircmix * i_zvestal01_p-porcen / 100.
+        tablax-iacmes = tabla-iacmes * i_zvestal01_p-porcen / 100.
+        tablax-mejmes = tabla-mejmes * i_zvestal01_p-porcen / 100.
+        tablax-iocped = tabla-iocped * i_zvestal01_p-porcen / 100.
+
+        tablax-iocloc2e = tabla-iocloc2e * i_zvestal01_p-porcen / 100.
+        tablax-mejloc2e = tabla-mejloc2e * i_zvestal01_p-porcen / 100.
+
+        tablax-traobjped = tabla-traobjped * i_zvestal01_p-porcen / 100.
+        APPEND tablax.
+        sw = 1.
+      ELSE.
+        sw = 0.
+        EXIT.
+      ENDIF.
+    ENDLOOP.
+    IF sw = 0.
+*BUSCAMOS EL % ANTERIOR
+      con = 0.
+      LOOP AT i_zvestal01_p
+        WHERE bukrs = tabla-bukrs
+        AND werks = tabla-werks
+        AND hijo = tabla-matnr
+        AND ano <= tabla-ano
+        AND periodo <= tabla-anomes.
+        IF con  = 0.
+          periodo = i_zvestal01_p-periodo.
+          con = 1.
+        ENDIF.
+        IF periodo = i_zvestal01_p-periodo.
+*tenemos que desdoblar la linea y calcula el %
+
+          t_porcen = 0.
+
+          LOOP AT i_zvestal01_p2
+              WHERE bukrs = i_zvestal01_p-bukrs
+              AND werks = i_zvestal01_p-werks
+              AND hijo = i_zvestal01_p-hijo
+              AND ano = i_zvestal01_p-ano
+              AND periodo = i_zvestal01_p-periodo.
+            t_porcen =  i_zvestal01_p2-porcen + t_porcen.
+          ENDLOOP.
+          IF t_porcen > 98.
+            tablax = tabla.
+            tablax-kunnr_cli = i_zvestal01_p-hkunnr.
+            tablax-prdha_cli = i_zvestal01_p-prdha.
+            tablax-porcen_cli = i_zvestal01_p-porcen.
+
+
+            tablax-cantid = tabla-cantid * i_zvestal01_p-porcen / 100.
+            tablax-ircped = tabla-ircped * i_zvestal01_p-porcen / 100.
+            tablax-ircdoc = tabla-ircdoc * i_zvestal01_p-porcen / 100.
+            tablax-ircdocp = tabla-ircdocp * i_zvestal01_p-porcen / 100.
+            tablax-iacdocp = tabla-iacdocp * i_zvestal01_p-porcen / 100.
+            tablax-iacped = tabla-iacped * i_zvestal01_p-porcen / 100.
+            tablax-mejped = tabla-mejped * i_zvestal01_p-porcen / 100.
+            tablax-mejped_s = tabla-mejped_s * i_zvestal01_p-porcen / 100.
+            tablax-difped = tabla-difped * i_zvestal01_p-porcen / 100.
+            tablax-mejpre = tabla-mejpre * i_zvestal01_p-porcen / 100.
+            tablax-proyec = tabla-proyec * i_zvestal01_p-porcen / 100.
+            tablax-evolup = tabla-evolup * i_zvestal01_p-porcen / 100.
+            tablax-inera = tabla-inera * i_zvestal01_p-porcen / 100.
+            tablax-cantidh = tabla-cantidh * i_zvestal01_p-porcen / 100.
+            tablax-ircpedh = tabla-ircpedh * i_zvestal01_p-porcen / 100.
+
+            tablax-mejpedh = tabla-mejpedh * i_zvestal01_p-porcen / 100.
+            tablax-pmenos = tabla-pmenos * i_zvestal01_p-porcen / 100.
+            tablax-difcan = tabla-difcan * i_zvestal01_p-porcen / 100.
+            tablax-difimp = tabla-difimp * i_zvestal01_p-porcen / 100.
+            tablax-difevol = tabla-difevol * i_zvestal01_p-porcen / 100.
+
+            tablax-cantidp = tabla-cantidp * i_zvestal01_p-porcen / 100.
+            tablax-volpre = tabla-volpre * i_zvestal01_p-porcen / 100.
+            tablax-iocpedp = tabla-iocpedp * i_zvestal01_p-porcen / 100.
+            tablax-ircmix = tabla-ircmix * i_zvestal01_p-porcen / 100.
+            tablax-iacmes = tabla-iacmes * i_zvestal01_p-porcen / 100.
+            tablax-mejmes = tabla-mejmes * i_zvestal01_p-porcen / 100.
+            tablax-iocped = tabla-iocped * i_zvestal01_p-porcen / 100.
+
+            tablax-fcaped = tabla-fcaped * i_zvestal01_p-porcen / 100.
+            tablax-fleped = tabla-fleped * i_zvestal01_p-porcen / 100.
+
+            tablax-iocloc2e = tabla-iocloc2e * i_zvestal01_p-porcen / 100.
+            tablax-mejloc2e = tabla-mejloc2e * i_zvestal01_p-porcen / 100.
+
+            tablax-traobjped = tabla-traobjped * i_zvestal01_p-porcen / 100.
+
+            APPEND tablax.
+            sw = 1.
+          ELSE.
+            sw = 0.
+            EXIT.
+          ENDIF.
+        ELSE.
+          EXIT.
+        ENDIF.
+      ENDLOOP.
+      IF sw =  0.
+*TENEMOS LA OPCION DE BUSCAR HACIA DELANTE EN VEZ DE PARA ATRAS POR LAS PLANTAS QUE ARRANCAN A MITAD DE AÑO
+        LOOP AT i_zvestal01_p
+          WHERE bukrs = tabla-bukrs
+            AND werks = tabla-werks
+            AND hijo = tabla-matnr
+            AND ano <= tabla-ano
+            AND periodo > tabla-anomes.
+          IF con  = 0.
+            periodo = i_zvestal01_p-periodo.
+            con = 1.
+          ENDIF.
+          IF periodo = i_zvestal01_p-periodo.
+*tenemos que desdoblar la linea y calcula el %
+            tablax = tabla.
+
+            t_porcen = 0.
+            LOOP AT i_zvestal01_p2
+      WHERE bukrs = i_zvestal01_p-bukrs
+      AND werks = i_zvestal01_p-werks
+      AND hijo = i_zvestal01_p-hijo
+      AND ano = i_zvestal01_p-ano
+      AND periodo = i_zvestal01_p-periodo.
+              t_porcen =  i_zvestal01_p2-porcen + t_porcen.
+            ENDLOOP.
+            IF t_porcen > 98.
+              tablax-kunnr_cli = i_zvestal01_p-hkunnr.
+              tablax-prdha_cli = i_zvestal01_p-prdha.
+              tablax-porcen_cli = i_zvestal01_p-porcen.
+
+
+              tablax-cantid = tabla-cantid * i_zvestal01_p-porcen / 100.
+              tablax-ircped = tabla-ircped * i_zvestal01_p-porcen / 100.
+              tablax-ircdoc = tabla-ircdoc * i_zvestal01_p-porcen / 100.
+              tablax-ircdocp = tabla-ircdocp * i_zvestal01_p-porcen / 100.
+              tablax-iacdocp = tabla-iacdocp * i_zvestal01_p-porcen / 100.
+              tablax-iacped = tabla-iacped * i_zvestal01_p-porcen / 100.
+              tablax-mejped = tabla-mejped * i_zvestal01_p-porcen / 100.
+              tablax-mejped_s = tabla-mejped_s * i_zvestal01_p-porcen / 100.
+              tablax-difped = tabla-difped * i_zvestal01_p-porcen / 100.
+              tablax-mejpre = tabla-mejpre * i_zvestal01_p-porcen / 100.
+              tablax-proyec = tabla-proyec * i_zvestal01_p-porcen / 100.
+              tablax-evolup = tabla-evolup * i_zvestal01_p-porcen / 100.
+              tablax-inera = tabla-inera * i_zvestal01_p-porcen / 100.
+              tablax-cantidh = tabla-cantidh * i_zvestal01_p-porcen / 100.
+              tablax-ircpedh = tabla-ircpedh * i_zvestal01_p-porcen / 100.
+
+              tablax-mejpedh = tabla-mejpedh * i_zvestal01_p-porcen / 100.
+              tablax-pmenos = tabla-pmenos * i_zvestal01_p-porcen / 100.
+              tablax-difcan = tabla-difcan * i_zvestal01_p-porcen / 100.
+              tablax-difimp = tabla-difimp * i_zvestal01_p-porcen / 100.
+              tablax-difevol = tabla-difevol * i_zvestal01_p-porcen / 100.
+
+              tablax-cantidp = tabla-cantidp * i_zvestal01_p-porcen / 100.
+              tablax-volpre = tabla-volpre * i_zvestal01_p-porcen / 100.
+              tablax-iocpedp = tabla-iocpedp * i_zvestal01_p-porcen / 100.
+              tablax-ircmix = tabla-ircmix * i_zvestal01_p-porcen / 100.
+              tablax-iacmes = tabla-iacmes * i_zvestal01_p-porcen / 100.
+              tablax-mejmes = tabla-mejmes * i_zvestal01_p-porcen / 100.
+              tablax-iocped = tabla-iocped * i_zvestal01_p-porcen / 100.
+
+              tablax-fcaped = tabla-fcaped * i_zvestal01_p-porcen / 100.
+              tablax-fleped = tabla-fleped * i_zvestal01_p-porcen / 100.
+
+              tablax-iocloc2e = tabla-iocloc2e * i_zvestal01_p-porcen / 100.
+              tablax-mejloc2e = tabla-mejloc2e * i_zvestal01_p-porcen / 100.
+
+              tablax-traobjped = tabla-traobjped * i_zvestal01_p-porcen / 100.
+
+              APPEND tablax.
+              sw = 1.
+            ELSE.
+              sw = 0.
+              EXIT.
+            ENDIF.
+          ELSE.
+            EXIT.
+          ENDIF.
+        ENDLOOP.
+        IF sw = 0.
+*buscamo para ese proyecto y planta  para poder asignar un cliente
+          tablax = tabla.
+          tablax-prdha_cli = tablax-prdha.
+          tablax-porcen_cli = 100.
+          READ TABLE i_zvestal01_p
+            WITH KEY bukrs = tablax-bukrs
+                     werks = tablax-werks
+                     prdha = tablax-prdha.
+          IF sy-subrc = 0.
+            tablax-kunnr_cli = i_zvestal01_p-hkunnr.
+          ELSE.
+            tablax-kunnr_cli =  space.
+          ENDIF.
+*************************
+
+          APPEND tablax.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+  ENDLOOP.
+
+
+  LOOP AT tablax.
+    indice = sy-tabix.
+    READ TABLE i_t179t WITH KEY prodh = tablax-prdha_cli.
+    IF sy-subrc = 0.
+      tablax-vtext_cli = i_t179t-vtext.
+    ENDIF.
+    READ TABLE i_kna1 WITH KEY kunnr = tablax-kunnr_cli.
+    IF sy-subrc = 0.
+      tablax-name_cli = i_kna1-name1.
+    ENDIF.
+    READ TABLE i_gproy_v WITH KEY  prodh = tablax-prdha_cli(5).
+    IF sy-subrc = 0.
+      tablax-kunnr_glo =  i_gproy_v-zpnkunnr.
+      tablax-name_glo =  i_gproy_v-name1.
+      tablax-gprodh = i_gproy_v-gprodh.
+      READ TABLE i_t179t WITH KEY prodh = tablax-gprodh.
+      IF sy-subrc = 0.
+        tablax-gvtext = i_t179t-vtext.
+      ELSE.
+        tablax-gprodh  = tablax-prdha_cli(5).
+        READ TABLE i_t179t WITH KEY prodh = tablax-prdha_cli(5).
+        IF sy-subrc = 0.
+          tablax-gvtext = i_t179t-vtext.
+        ENDIF.
+
+      ENDIF.
+
+    ELSE.
+      tablax-gprodh  = tablax-prdha_cli(5).
+      READ TABLE i_t179t WITH KEY prodh = tablax-prdha_cli(5).
+      IF sy-subrc = 0.
+        tablax-gvtext = i_t179t-vtext.
+      ENDIF.
+    ENDIF.
+
+    MODIFY tablax INDEX indice.
+  ENDLOOP.
+  DELETE tablax WHERE prdha_cli NOT IN s_prdha.
+  DELETE tablax WHERE ircped > -1 AND ircped < 1.
+  tabla[] = tablax[].
+
+
+***************GRABACION DEL COMPARATOR************************************
+  DATA: lv_laeda    LIKE sy-datum,
+        lv_date_ini LIKE sy-datum.
+  DATA: lt_zgimest TYPE TABLE OF zgimest,
+        ls_zgimest LIKE zgimest.
+  LOOP AT tabla.
+    indice = sy-tabix.
+    CONCATENATE tabla-ano tabla-mes '01' INTO lv_date_ini.
+    CALL FUNCTION 'LAST_DAY_OF_MONTHS'
+      EXPORTING
+        day_in            = lv_date_ini
+      IMPORTING
+        last_day_of_month = lv_laeda
+      EXCEPTIONS
+        day_in_no_date    = 1
+        OTHERS            = 2.
+
+    "Aprovechamos este LOOP para realizar la comparativa Real vs. Proyecto
+    CLEAR tabla-precio_proy.
+    SELECT * INTO CORRESPONDING FIELDS OF TABLE lt_zgimest
+      FROM zgimest
+      WHERE werks = tabla-werks
+        AND matnr = tabla-matnr
+        AND proced = 'P' "Precio de proyecto
+        AND add_key = tabla-prdha_cli
+        "AND aennr = tabla-prdha_cli
+        AND laeda <= lv_laeda.
+    SORT lt_zgimest BY laeda DESCENDING.
+
+    LOOP AT lt_zgimest INTO ls_zgimest.
+      tabla-precio_proy = ls_zgimest-camod / 1000.
+      EXIT.
+    ENDLOOP.
+    tabla-imp_proy = tabla-precio_proy * tabla-cantid.
+    tabla-mej_proy = tabla-ircped - tabla-imp_proy.
+    IF tabla-imp_proy IS NOT INITIAL.
+      tabla-mej_proy_pc = 100 * tabla-mej_proy / tabla-imp_proy.
+    ELSE.
+      tabla-mej_proy_pc = 0.
+    ENDIF.
+    MODIFY tabla INDEX indice.
+  ENDLOOP.
+
+ENDFORM.
