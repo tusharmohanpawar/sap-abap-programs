@@ -1,0 +1,4246 @@
+***********************************************************************
+*&    (C)   P R I M U S  TECHSYSTEMS PVT. LTD. "12345
+*&*--------------------------------------------------------------------*
+*& CLIENT           : SHRIRAM PISTON
+*& REPORT           : ZM07MKON
+*& DESCRIPTION      : Display all Stocks.
+*& DEVLOPER NAME    : Deepak Wable
+*& FUNCTIONAL NAME  : Kalpesh Sawant
+*& DATE             : 12/06/2026
+*& TCODE            :
+*&*--------------------------------------------------------------------*
+************************************************************************
+
+REPORT zm07mkon MESSAGE-ID m7.
+
+CLASS cl_mmim_auth DEFINITION LOAD.
+
+TABLES: msku, makt, mara, t001w, kna1, mskuh, mbew, mbewh, mslb, mslbh,
+        mard, mardh, t001k, t001, eord, lfa1, marc, mver, s031, t030, mkol,
+        mkolh, ekko, t161w, march, ekpo, ekbe, zppning.
+
+
+DATA: lt_mbew TYPE TABLE OF mbew,
+      ls_mbew TYPE mbew,
+      lt_mard TYPE TABLE OF mard,
+      ls_mard TYPE mard,
+      lt_mkol TYPE TABLE OF mkol,
+      ls_mkol TYPE mkol,
+      lt_mslb TYPE TABLE OF mslb,
+      ls_mslb TYPE mslb,
+      lt_msku TYPE TABLE OF msku,
+      ls_msku TYPE msku,
+      lt_mska TYPE TABLE OF mska,
+      ls_mska TYPE mska,
+      lt_marc TYPE TABLE OF marc,
+      ls_marc TYPE marc,
+      lt_makt TYPE TABLE OF makt,
+      ls_makt TYPE makt.
+
+DATA: BEGIN OF lt_t001wk OCCURS 0,
+        bukrs TYPE bukrs,
+        bwkey TYPE bwkey,
+        werks TYPE werks_d,
+        name1 TYPE name1,
+        waers TYPE waers,
+      END OF lt_t001wk,
+      ls_t001wk LIKE lt_t001wk.
+
+SELECTION-SCREEN: BEGIN OF BLOCK dba WITH FRAME TITLE TEXT-001.
+  SELECT-OPTIONS: matnr FOR mara-matnr MEMORY ID mat,
+                  bismt FOR mara-bismt,
+                  werks FOR t001w-werks MEMORY ID wrk,
+                  lgort FOR mard-lgort,
+*BEGIN-20201222-ASB Include Material Type
+                  mtart FOR mara-mtart,
+*END-20201222-ASB Include Material Type
+                  kunnr FOR msku-kunnr,
+                  lifnr FOR mslb-lifnr MEMORY ID lif,
+                  bklas FOR mbew-bklas,
+                  dispo FOR marc-dispo,
+                  mmsta FOR marc-mmsta,
+                  matkl FOR mara-matkl,
+                  s_prdha FOR mara-prdha.
+
+  SELECT-OPTIONS: fec   FOR sy-datum NO-DISPLAY.
+* Begin of month description - Tushar
+  SELECTION-SCREEN BEGIN OF LINE.
+    SELECTION-SCREEN COMMENT 1(28) FOR FIELD p_mes.
+    SELECTION-SCREEN POSITION POS_LOW.
+    PARAMETERS p_mes LIKE zgiref-monat.
+    SELECTION-SCREEN COMMENT 38(20) gv_month.
+  SELECTION-SCREEN END OF LINE.
+* End of month description - Tushar
+  PARAMETERS p_ano LIKE zgiref-ano.
+
+  SELECTION-SCREEN: BEGIN OF BLOCK db1 WITH FRAME TITLE TEXT-003.
+    PARAMETERS: sobkz_a LIKE am07m-lgbst AS CHECKBOX DEFAULT 'X',
+                sobkz_w LIKE am07m-kukns AS CHECKBOX DEFAULT 'X',
+                sobkz_v LIKE am07m-lhgut AS CHECKBOX DEFAULT 'X',
+*           Vendor packaging
+                sobkz_m TYPE c AS CHECKBOX DEFAULT 'X',
+*           Transit
+                sobkz_t LIKE am07m-lhgut AS CHECKBOX,
+*           Vendor consignment stock
+                sobkz_p TYPE c AS CHECKBOX.
+
+  SELECTION-SCREEN: END OF BLOCK db1.
+
+  SELECTION-SCREEN: BEGIN OF BLOCK db2 WITH FRAME TITLE TEXT-004.
+    PARAMETERS: zero     LIKE am07m-xmnul AS CHECKBOX,
+*           Materials with reorder point
+                sobkz_pp TYPE c AS CHECKBOX,
+*           Materials with reorder point greater than stock
+                lminb_m  TYPE c AS CHECKBOX,
+                p_max    TYPE c AS CHECKBOX,
+                p_safe   TYPE c AS CHECKBOX,
+                p_berw1  TYPE c AS CHECKBOX.
+  SELECTION-SCREEN: END OF BLOCK db2.
+SELECTION-SCREEN: END OF BLOCK dba.
+
+
+SELECTION-SCREEN: BEGIN OF BLOCK anz WITH FRAME TITLE TEXT-005.
+*PARAMETERS: .
+  PARAMETERS:
+    rb_list   RADIOBUTTON GROUP rb1,
+    rb_alv    RADIOBUTTON GROUP rb1 DEFAULT 'X',     "added by tushar 'mark alv defAULT
+    alv_def   LIKE disvariant-variant,
+    p_refre   AS CHECKBOX DEFAULT '',
+    p_time(2) TYPE c DEFAULT '30'.
+
+SELECTION-SCREEN: END OF BLOCK anz.
+
+SELECTION-SCREEN: BEGIN OF BLOCK ans WITH FRAME.
+  PARAMETERS: conta AS CHECKBOX.
+SELECTION-SCREEN: END OF BLOCK ans.
+
+SELECTION-SCREEN SKIP.
+PARAMETERS: zsi00002 TYPE c NO-DISPLAY.
+
+INCLUDE rm07alvi.
+
+DATA: variant_detail      LIKE disvariant.
+
+DATA: diastotal LIKE zgiref-menge.
+DATA: dias LIKE zgiref-menge.
+DATA: diast(10).
+DATA: d_periv LIKE t882-periv,
+      d_bukrs LIKE t001-bukrs,
+      d_fecha LIKE sy-datum.
+DATA: BEGIN OF i_fiestas OCCURS 0.
+        INCLUDE  STRUCTURE  iscal_day.
+DATA: END OF i_fiestas.
+DATA: fiestas LIKE sy-tabix.
+DATA: mesc LIKE t009b-poper.
+DATA: fin LIKE sy-datum.
+DATA: inicio LIKE sy-datum.
+* Begin of fiscal period conversion - Tushar
+DATA: gv_cal_month TYPE monat,
+      gv_cal_year  TYPE gjahr,
+      gv_date_from TYPE sy-datum,
+      gv_date_to   TYPE sy-datum,
+      gv_periv     TYPE t001-periv.
+* End of fiscal period conversion - Tushar
+
+DATA: BEGIN OF selection.
+        INCLUDE STRUCTURE addr1_sel.
+DATA: END OF selection.
+DATA: BEGIN OF result.
+        INCLUDE STRUCTURE addr1_val.
+DATA: END OF result.
+
+
+
+DATA: anomes(6).
+DATA: anomesk(6).
+DATA: fecfin LIKE sy-datum.
+DATA: fecini LIKE sy-datum.
+
+DATA: sw(1).
+DATA: mkolx LIKE mkolh.
+DATA: BEGIN OF tab OCCURS 0.
+DATA: anomesk(6).
+***BEGIN PMA 26.03.2008: India period with variant V3. Normal K3
+DATA anomesk_india(6).
+***END PMA 26.03.2008
+DATA: END OF tab.
+DATA: BEGIN OF cuenta OCCURS 0.
+DATA:  bklas LIKE t030-bklas.
+DATA:  konts LIKE t030-konts.
+DATA: END OF cuenta.
+
+DATA: BEGIN OF itab OCCURS 0.
+        INCLUDE STRUCTURE msku.
+DATA:
+        maktx       LIKE makt-maktx,
+        name1_w     LIKE t001w-name1,
+        name1_k     LIKE kna1-name1,
+        meins       LIKE mara-meins,
+        consumo     LIKE mver-gsv01,
+        salk3       LIKE mbew-salk3,
+        waers       LIKE t001-waers,
+        zppniv      LIKE zppning-zppniv,
+        stprs       LIKE mbew-stprs,
+        stprs_5     TYPE p LENGTH 16 DECIMALS 5, "Added by Tushar
+        lifnrc      LIKE eord-lifnr,
+        namec       LIKE lfa1-name1,
+        wesmng      LIKE ekbe-menge,
+        consumod    LIKE s031-magbb,
+        consumodv   LIKE s031-wgvbr,
+        consumov    LIKE s031-wgvbr,
+        dias        TYPE p DECIMALS 2,
+        diasv       TYPE p DECIMALS 2,
+        matkl       LIKE mara-matkl,
+        bklas       LIKE t030-bklas,
+        konts       LIKE t030-konts,
+        prdha       LIKE mara-prdha,
+        bismt       LIKE mara-bismt,
+*Mod.Javi Arce.Mar12.PS171886.NÂºMaterial antiguo ZME00
+        mfrpn       LIKE mara-mfrpn,
+*End Mod Javi Arce.Mar12.PS171886.
+*BEGIN-20201222-ASB Include Material Type
+        mtart       LIKE mara-mtart,
+*END-20201222-ASB Include Material Type
+*BEGIN - FA INC0403727 14.06.2021
+        ferth       LIKE mara-ferth,
+*END - FA INC0403727 14.06.2021
+        minbe       LIKE marc-minbe,
+        mabst       LIKE marc-mabst,
+        nivelstock  LIKE mdsu-mng02,
+* Modification: Ignacio INC0287166. Add MRP Controller 29.07.2020 09:06:08
+        dispo       LIKE marc-dispo,
+* End modification.INC0287166. Add MRP Controller 29.07.2020 09:06:08
+        mmsta       LIKE marc-mmsta,
+        eisbe       LIKE marc-eisbe,
+        mng02       LIKE mdez-mng02,
+        mfrgr       LIKE marc-mfrgr,
+        maabc       LIKE marc-maabc,
+        lgpbe       LIKE mard-lgpbe,
+        abcin       LIKE marc-abcin,
+        berw1       TYPE berw1,
+* End 273488 26.02.2014
+*mod jcrf2
+*       This flag is used to avoid calculating the total value
+        f_total(1),
+        mfrnr       TYPE mara-mfrnr,  " AMR 19PM0-SLS PM module improvements in SLS
+*  name1      TYPE lfa1-name1,  " AMR 19PM0-SLS PM module improvements in SLS
+        name1p      TYPE lfa1-name1,  " ABG vendor name
+        d_tipo      TYPE i , "Stock type indicator
+        spart       TYPE mara-spart, " ABG Inc 536009
+        beskz       TYPE beskz, "DGANEDV01 -> 17/07/2023 CSDPASAPD-577 - new column
+        kulab_stprs TYPE mbew-stprs,  "Change B23024 add new field 31.01.2024
+        kuins_stprs TYPE mbew-stprs,  "Change B23024 add new field 31.01.2024
+        speme_stprs TYPE mbew-stprs,  "Change B23024 add new field 31.01.2024
+        peinh       TYPE mbew-peinh.   "Change B23024 new field is added 07.02.2024
+DATA: END OF itab.
+
+DATA: BEGIN OF list OCCURS 0.
+        INCLUDE STRUCTURE itab.
+DATA: END OF list.
+
+DATA: BEGIN OF header OCCURS 0,
+        kunnr   LIKE kna1-kunnr,
+        lifnr   LIKE lfa1-lifnr,
+        lgort   LIKE mard-lgort,
+        name1_k LIKE kna1-name1,
+      END OF header.
+
+DATA: fc              TYPE slis_fieldcat_alv OCCURS 0 WITH HEADER LINE,
+      is_layout       TYPE slis_layout_alv,
+      i_grid_settings TYPE lvc_s_glay.
+DATA: detail.
+
+DATA: salksum LIKE mbew-salk3.
+DATA: cantidad TYPE i.
+
+
+DATA ob_timer   TYPE REF TO cl_gui_timer    .
+*----------------------------------------------------------------------*
+*       CLASS lcl_receiver DEFBEGINTION
+*----------------------------------------------------------------------*
+CLASS lcl_timer DEFINITION.
+  PUBLIC SECTION.
+    METHODS:
+      handle_finished FOR EVENT finished OF cl_gui_timer.
+ENDCLASS.                    "lcl_receiver DEFBEGINTION
+
+*----------------------------------------------------------------------*
+*       CLASS lcl_receiver IMPLEMENTATION
+*----------------------------------------------------------------------*
+CLASS lcl_timer IMPLEMENTATION.
+  METHOD handle_finished.
+    PERFORM refresh_data .
+    MESSAGE s017(zh) WITH 'Report refreshed at' sy-uzeit.
+    CALL METHOD ob_timer->run.
+  ENDMETHOD.                    "handle_endished
+ENDCLASS.                    "lcl_receiver IMPLEMENTATION
+
+DATA : ob_grid  TYPE REF TO cl_gui_alv_grid,
+       ob_recev TYPE REF TO lcl_timer.
+
+
+* Interface structure for function module
+DATA: BEGIN OF xtab6 OCCURS 0,
+        werks LIKE ekpo-werks,
+        matnr LIKE ekpo-matnr,
+        menge LIKE ekbe-menge,
+        meins LIKE ekpo-meins,
+        dmbtr LIKE ekbe-dmbtr,
+        waers LIKE ekbe-waers,
+        netwr LIKE ekpo-netwr,
+        bwaer LIKE ekko-waers,
+        ebeln LIKE ekbe-ebeln,
+        ebelp LIKE ekbe-ebelp,
+        sobkz LIKE mdbs-sobkz,
+        pstyp LIKE mdbs-pstyp,
+        bstmg LIKE ekbe-menge,
+        bstme LIKE ekpo-meins,
+        reswk LIKE ekko-reswk,
+      END OF xtab6.
+
+*Mod.Javi Arce.Feb11.PS124731-Historical data reading ZME00
+DATA: BEGIN OF i_werks OCCURS 0,
+        bukrs LIKE t001-bukrs,
+        werks LIKE t001w-werks,
+        lfgja LIKE mard-lfgja,  "Open year
+        lfmon LIKE mard-lfmon,  "Open month
+      END OF i_werks.
+
+DATA: BEGIN OF i_marc OCCURS 0.
+        INCLUDE STRUCTURE marc.
+DATA: END OF i_marc.
+DATA: BEGIN OF i_mardh OCCURS 0.
+        INCLUDE STRUCTURE mardh.
+DATA: END OF i_mardh.
+DATA: BEGIN OF i_mkolh OCCURS 0.
+        INCLUDE STRUCTURE mkolh.
+DATA: END OF i_mkolh.
+DATA: BEGIN OF i_mslbh OCCURS 0.
+        INCLUDE STRUCTURE mslbh.
+DATA: END OF i_mslbh.
+DATA: BEGIN OF i_mskuh OCCURS 0.
+        INCLUDE STRUCTURE mskuh.
+DATA: END OF i_mskuh.
+DATA: BEGIN OF i_march OCCURS 0.
+        INCLUDE STRUCTURE march.
+DATA: END OF i_march.
+
+DATA: d_mm_bdate LIKE sy-datum,
+      d_mm_edate LIKE sy-datum.
+*End Mod.Javi Arce.Feb11.PS124731
+
+DATA: lv_new_version VALUE 'X'.
+
+RANGES: r_matnr FOR mara-matnr,
+*BEGIN-20201222-ASB Include Material Type
+        r_mtart FOR mara-mtart,
+*END-20201222-ASB Include Material Type
+        r_werks FOR t001w-werks,
+        r_reswk FOR t001w-werks,
+        r_sobkz FOR ekpo-sobkz.
+RANGES: r_mabst FOR marc-mabst,
+        r_eisbe FOR marc-eisbe.
+
+INITIALIZATION.
+  zsi00002 = 'A'.
+* Begin of fiscal period default - Tushar
+  DATA: lv_default_period TYPE t009b-poper,
+        lv_default_year   TYPE gjahr.
+
+  CALL FUNCTION 'DATE_TO_PERIOD_CONVERT'
+    EXPORTING
+      i_date         = sy-datum
+      i_periv        = 'V3'
+    IMPORTING
+      e_buper        = lv_default_period
+      e_gjahr        = lv_default_year
+    EXCEPTIONS
+      input_false    = 1
+      t009_notfound  = 2
+      t009b_notfound = 3
+      OTHERS         = 4.
+
+  IF sy-subrc = 0.
+    p_mes = lv_default_period+1(2).
+    p_ano = lv_default_year.
+  ELSE.
+    CLEAR: p_mes, p_ano.
+  ENDIF.
+
+  PERFORM alv_init.
+* Begin of month description - Tushar
+AT SELECTION-SCREEN OUTPUT.
+
+  CLEAR gv_month.
+
+  PERFORM f_convert_fiscal_period.
+
+  IF gv_cal_month IS NOT INITIAL.
+
+    SELECT SINGLE ltx
+      INTO gv_month
+      FROM t247
+      WHERE spras = sy-langu
+        AND mnr   = gv_cal_month.
+
+  ENDIF.
+* End of month description - Tushar
+
+AT SELECTION-SCREEN ON VALUE-REQUEST FOR alv_def.
+  PERFORM alv_f4.
+
+AT SELECTION-SCREEN ON werks.
+  "* Begin of authorization enhancement - Tushar
+*  PERFORM f_auth_restrict_plants.
+* End of authorization enhancement - Tushar
+  PERFORM f_validate_werks.
+
+AT SELECTION-SCREEN.
+
+  CALL FUNCTION 'MMIM_ENTRYCHECK_MAIN'
+    TABLES
+      it_matnr = matnr
+      it_werks = werks
+      it_kunnr = kunnr.
+  IF sobkz_w = space AND sobkz_v = space AND
+     sobkz_a = space AND sobkz_m = space AND
+     sobkz_p = space AND sobkz_t = space .
+    MESSAGE e159(at) WITH TEXT-002.
+  ENDIF.
+
+  IF ( lminb_m = 'X' OR sobkz_pp = 'X' ) AND sobkz_a IS INITIAL.
+    sobkz_a = 'X'.
+    MESSAGE w999(zp) WITH TEXT-008.
+  ENDIF.
+  PERFORM alv_check.
+*---------------------------------------------------------------
+START-OF-SELECTION.
+*---------------------------------------------------------------
+  IF alv_def(8) = '/DEFAULT' AND rb_alv = 'X'.
+    alv_variant-variant = '/DEFAULT_ALV'.
+  ELSEIF alv_def(8) = '/DEFAULT' AND rb_list = 'X'.
+    alv_variant-variant = '/DEFAULT'.
+  ENDIF.
+
+*  IF p_mes IS INITIAL. "commneted by tushar
+*    p_mes = sy-datum+4(2).
+*  ENDIF.
+*  IF p_ano IS INITIAL.
+*    p_ano = sy-datum(4).
+*  ENDIF.               "commneted by tushar
+
+* Begin of fiscal period fallback - Tushar
+  IF p_mes IS INITIAL OR p_ano IS INITIAL.
+
+    CALL FUNCTION 'DATE_TO_PERIOD_CONVERT'
+      EXPORTING
+        i_date         = sy-datum
+        i_periv        = 'V3'
+      IMPORTING
+        e_buper        = lv_default_period
+        e_gjahr        = lv_default_year
+      EXCEPTIONS
+        input_false    = 1
+        t009_notfound  = 2
+        t009b_notfound = 3
+        OTHERS         = 4.
+
+    IF sy-subrc <> 0.
+      MESSAGE 'Unable to determine fiscal period' TYPE 'E'.
+    ENDIF.
+
+    IF p_mes IS INITIAL.
+      p_mes = lv_default_period+1(2).
+    ENDIF.
+
+    IF p_ano IS INITIAL.
+      p_ano = lv_default_year.
+    ENDIF.
+
+  ENDIF.
+* End of fiscal period fallback - Tushar
+  PERFORM f_convert_fiscal_period.             " * Begin of CODE - Tushar
+  IF gv_date_from IS INITIAL OR
+     gv_date_to IS INITIAL.
+    MESSAGE 'Invalid fiscal period or year' TYPE 'E'.
+  ENDIF.                                         " * End of CODE description - Tushar
+
+  PERFORM f_expand_matnr_wildcards.   "Material wildcard search "added b tushar
+  PERFORM data_selection.
+
+*---------------------------------------------------------------
+END-OF-SELECTION.
+*---------------------------------------------------------------
+* ABG Inc 139587 Automatic refresh
+  IF p_refre = 'X'.
+* Step 1 : Initialise Time control
+    CREATE OBJECT ob_timer.
+
+* Step 2 : Initialise object to receive event
+    CREATE OBJECT ob_recev.
+
+* Step 3 : Couple event to method
+    SET HANDLER ob_recev->handle_finished FOR ob_timer. "
+
+* Step 4 : Set Interval in seconds
+    ob_timer->interval = p_time."c_refr.
+
+* Step 5 : Start Timer
+    CALL METHOD ob_timer->run.
+  ENDIF.
+* If transit stock has been selected for another period
+* we must calculate it and also delete the stock that has not been
+* ordered
+  PERFORM calculate_and_colorize.
+  PERFORM fieldcatalog.
+
+  PERFORM list_display.
+
+  .
+
+
+
+************************************************************************
+FORM data_selection.
+  DATA: BEGIN OF makt_key OCCURS 0,
+          matnr LIKE makt-matnr,
+        END OF makt_key.
+  DATA: BEGIN OF imakt OCCURS 0.
+  "matnr LIKE makt-matnr,
+  "maktx LIKE makt-maktx,
+      INCLUDE STRUCTURE makt.
+  DATA: END OF imakt.
+  DATA: BEGIN OF mara_key OCCURS 0,
+          matnr LIKE mara-matnr,
+        END OF mara_key.
+  DATA: lt_mara TYPE TABLE OF mara,
+        ls_mara TYPE mara.
+  DATA: BEGIN OF kna1_key OCCURS 0,
+          kunnr LIKE kna1-kunnr,
+        END OF kna1_key.
+  DATA: BEGIN OF ikna1 OCCURS 0,
+          kunnr LIKE kna1-kunnr,
+          name1 LIKE kna1-name1,
+        END OF ikna1.
+  DATA: BEGIN OF lfa1_key OCCURS 0,
+          lifnr LIKE lfa1-lifnr,
+        END OF lfa1_key.
+  DATA: BEGIN OF ilfa1 OCCURS 0,
+          lifnr LIKE lfa1-lifnr,
+          name1 LIKE lfa1-name1,
+        END OF ilfa1.
+  DATA: BEGIN OF mard_key OCCURS 0,
+          lgort LIKE mard-lgort,
+        END OF mard_key.
+  DATA: BEGIN OF imard OCCURS 0,
+          werks LIKE mard-werks,
+          lgort LIKE mard-lgort,
+          lgobe LIKE t001l-lgobe,
+        END OF imard.
+
+
+  RANGES sobkz FOR msku-sobkz.
+* Main data
+  REFRESH sobkz.
+  sobkz-sign = 'I'. sobkz-option = 'EQ'.
+  IF sobkz_w = 'X'. sobkz-low = 'W'. APPEND sobkz. ENDIF.
+  IF sobkz_v = 'X'. sobkz-low = 'V'. APPEND sobkz. ENDIF.
+*************************************************************
+*IF AN OLD REFERENCE IS ENTERED, ITS EQUIVALENT IS SEARCHED
+  IF bismt <> space.
+    REFRESH matnr.
+    SELECT * FROM mara WHERE ( bismt IN bismt ) OR ( mfrpn IN bismt ).
+
+      IF sobkz_pp = 'X'.
+        SELECT SINGLE * FROM mard WHERE matnr = mara-matnr
+                                    AND werks IN werks
+        AND lgort IN lgort
+        AND lminb NE 0.
+        IF sy-subrc = 0.
+          matnr-sign = 'E'.
+          matnr-option = 'EQ'.
+          matnr-low = mara-matnr.
+          APPEND matnr.
+        ENDIF.
+      ELSE.
+        matnr-sign = 'I'.
+        matnr-option = 'EQ'.
+        matnr-low = mara-matnr.
+        APPEND matnr.
+      ENDIF.
+    ENDSELECT.
+  ENDIF.
+*************************************************************
+  REFRESH cuenta.
+  SELECT SINGLE * FROM t001k WHERE  bwkey IN werks.
+  SELECT * FROM t030 WHERE ktosl = 'BSX' AND bwmod = t001k-bukrs.
+    cuenta-bklas = t030-bklas .
+    cuenta-konts = t030-konts.
+    APPEND cuenta.
+  ENDSELECT.
+*************************************************************
+*SELECTION BY VENDOR
+  IF lifnr-low  <> space AND matnr-low = space.
+    REFRESH matnr.
+    SELECT * FROM eord WHERE werks IN werks AND lifnr IN lifnr
+                    AND   vdatu <= sy-datum
+                    AND   bdatu >= sy-datum
+                    AND   notkz = space.
+
+      IF sobkz_pp = 'X'.
+        SELECT SINGLE * FROM mard WHERE matnr = eord-matnr
+                                    AND werks IN werks
+        AND lgort IN lgort
+        AND lminb NE 0.
+        IF sy-subrc = 0.
+
+          matnr-sign = 'E'.
+          matnr-option = 'EQ'.
+          matnr-low = eord-matnr.
+          APPEND matnr.
+        ENDIF.
+      ELSE.
+        matnr-sign = 'I'.
+        matnr-option = 'EQ'.
+        matnr-low = eord-matnr.
+        APPEND matnr.
+      ENDIF.
+    ENDSELECT.
+
+  ENDIF.
+*************************************************************
+  CLEAR lv_new_version.
+  SELECT SINGLE valor INTO lv_new_version
+    FROM zhu0003
+    WHERE repid = 'ZM07MKON'
+  AND tdato = 'OPT'
+  AND nivel = 1.
+*      AND nivor = space.  "commented by tushar
+
+  REFRESH: i_marc,
+           i_mardh,
+           i_mkolh,
+           i_mslbh,
+           i_march.
+  "* Begin of COMMENT - BY Tushar
+  "First day of the month
+*  CONCATENATE p_ano p_mes '01' INTO d_mm_bdate.
+*  "We calculate the last day of the month
+*  PERFORM f_get_last_day_of_months
+*      USING    d_mm_bdate
+*      CHANGING d_mm_edate.
+  "* END of COMMENT - BY Tushar
+
+  "* Begin of fiscal period correction - Tushar
+  d_mm_bdate = gv_date_from.
+  d_mm_edate = gv_date_to.
+* End of fiscal period correction - Tushar
+
+  IF lv_new_version IS INITIAL.
+    PERFORM f_get_data_marc.
+    PERFORM f_get_historical_data.
+*stock selection
+    IF sobkz_a = 'X'.
+      PERFORM buscara.
+    ENDIF.
+    IF sobkz_w = 'X'.
+      PERFORM buscarw.
+    ENDIF.
+    IF sobkz_v = 'X'.
+      PERFORM buscaro.
+    ENDIF.
+    IF sobkz_m = 'X'.
+      PERFORM buscarm.
+    ENDIF.
+    IF sobkz_p = 'X'.
+      PERFORM buscarp.
+    ENDIF.
+*We add the transit stock if the current period has been requested
+    IF sobkz_t = 'X'.
+      PERFORM buscartr.
+    ENDIF.
+
+    PERFORM valora.
+
+  ELSE.
+    PERFORM f_get_stock_data.
+    IF sobkz_a = 'X'.
+      PERFORM f_get_storage_stock.
+    ENDIF.
+    IF sobkz_w = 'X'.
+      PERFORM f_get_customer_stock.
+    ENDIF.
+    IF sobkz_v = 'X'.
+      PERFORM f_get_subcontractor_stock.
+    ENDIF.
+    IF sobkz_m = 'X'.
+      PERFORM f_get_returnable_pack.
+    ENDIF.
+    IF sobkz_p = 'X'.
+      PERFORM f_get_vendor_cons_stock.
+    ENDIF.
+*We add the transit stock if the current period has been requested
+    IF sobkz_t = 'X'.
+      PERFORM f_get_transit_stock.
+    ENDIF.
+
+    DELETE itab
+    WHERE dispo NOT IN dispo
+       OR mmsta NOT IN mmsta.
+
+    PERFORM f_get_value.
+  ENDIF.
+
+
+  IF conta = ' '.
+    PERFORM consumo.
+  ENDIF.
+***************************************
+* Additional info: material text, plant name, debitor name
+  LOOP AT itab.
+    makt_key-matnr = itab-matnr. COLLECT makt_key.
+    mara_key-matnr = itab-matnr. COLLECT mara_key.
+    IF itab-sobkz = 'W' OR itab-sobkz = 'V'.
+      kna1_key-kunnr  = itab-kunnr. COLLECT kna1_key.
+    ENDIF.
+    IF itab-sobkz = 'O' OR itab-sobkz = 'M' OR itab-sobkz = 'K'.
+      lfa1_key-lifnr  = itab-kunnr. COLLECT lfa1_key.
+    ENDIF.
+    IF itab-sobkz = ' '.
+      mard_key-lgort  = itab-kunnr. COLLECT mard_key.
+    ENDIF.
+  ENDLOOP.
+
+  IF lv_new_version IS INITIAL.
+    READ TABLE makt_key INDEX 1.
+    IF sy-subrc = 0.
+      SELECT * INTO CORRESPONDING FIELDS OF TABLE imakt
+        FROM makt FOR ALL ENTRIES IN makt_key
+      WHERE matnr = makt_key-matnr
+      AND spras = sy-langu.
+    ENDIF.
+  ELSE.
+    imakt[] = lt_makt[].
+  ENDIF.
+  SORT imakt BY matnr.
+  READ TABLE mara_key INDEX 1.
+  IF sy-subrc = 0.
+    SELECT matnr meins matkl mtart ferth bismt mfrpn mfrnr prdha spart
+      INTO CORRESPONDING FIELDS OF TABLE lt_mara
+    FROM mara FOR ALL ENTRIES IN mara_key
+    WHERE matnr = mara_key-matnr.
+    SORT lt_mara BY matnr.
+  ENDIF.
+  READ TABLE kna1_key INDEX 1.
+  IF sy-subrc = 0.
+    SELECT kunnr name1 INTO CORRESPONDING FIELDS OF TABLE ikna1
+    FROM kna1 FOR ALL ENTRIES IN kna1_key
+    WHERE kunnr = kna1_key-kunnr.
+    SORT ikna1 BY kunnr.
+  ENDIF.
+  READ TABLE lfa1_key INDEX 1.
+  IF sy-subrc = 0.
+    SELECT lifnr name1 INTO CORRESPONDING FIELDS OF TABLE ilfa1
+    FROM lfa1 FOR ALL ENTRIES IN lfa1_key
+    WHERE lifnr = lfa1_key-lifnr.
+    SORT ilfa1 BY lifnr.
+  ENDIF.
+
+  READ TABLE mard_key INDEX 1.
+  IF sy-subrc = 0.
+    SELECT werks lgort lgobe INTO CORRESPONDING FIELDS OF TABLE imard
+    FROM t001l FOR ALL ENTRIES IN mard_key
+    WHERE lgort = mard_key-lgort AND werks IN werks.
+    SORT imard BY lgort.
+  ENDIF.
+
+  DATA: lv_index LIKE sy-tabix.
+  LOOP AT itab.
+    lv_index = sy-tabix.
+    READ TABLE imakt WITH KEY matnr = itab-matnr BINARY SEARCH.
+    IF sy-subrc = 0. itab-maktx = imakt-maktx. ENDIF.
+    READ TABLE lt_mara INTO ls_mara WITH KEY matnr = itab-matnr.
+    IF sy-subrc = 0.
+      itab-meins = ls_mara-meins.
+      itab-matkl = ls_mara-matkl.
+      itab-mtart = ls_mara-mtart.
+      itab-ferth = ls_mara-ferth.
+      itab-bismt = ls_mara-bismt.
+      itab-mfrpn = ls_mara-mfrpn.
+      itab-mfrnr = ls_mara-mfrnr.
+      itab-prdha = ls_mara-prdha.
+      itab-spart = ls_mara-spart.
+    ENDIF.
+    READ TABLE lt_t001wk INTO ls_t001wk
+      WITH KEY werks = itab-werks.
+    IF sy-subrc = 0.
+      itab-name1_w = ls_t001wk-name1.
+    ENDIF.
+    IF itab-sobkz  = 'W' OR itab-sobkz  ='V'.
+      READ TABLE ikna1
+        WITH KEY kunnr = itab-kunnr  BINARY SEARCH.
+      IF sy-subrc = 0.
+        itab-name1_k = ikna1-name1.
+      ENDIF.
+    ENDIF.
+    IF itab-sobkz  = 'O' OR itab-sobkz  = 'M' OR itab-sobkz = 'K'.
+      READ TABLE ilfa1
+        WITH KEY lifnr = itab-kunnr  BINARY SEARCH.
+      IF sy-subrc = 0.
+        itab-name1_k = ilfa1-name1.
+      ENDIF.
+    ENDIF.
+    IF itab-sobkz  = ' '.
+      READ TABLE imard
+        WITH KEY werks = itab-werks lgort = itab-kunnr(3).
+* BINARY SEARCH.
+      IF sy-subrc = 0.
+        itab-name1_k = imard-lgobe.
+      ENDIF.
+    ENDIF.
+    IF itab-kunnr = 'TRA'.
+      itab-name1_k = TEXT-trt.
+    ENDIF.
+    itab-mng02  = itab-kulab - itab-eisbe.
+
+    IF itab-mfrnr IS NOT INITIAL.
+      SELECT SINGLE * FROM lfa1 WHERE lifnr = itab-mfrnr." INTO CORRESPONDING FIELDS OF itab-name1.
+      IF sy-subrc = 0.
+        itab-namec = lfa1-name1.
+      ELSE.
+        CLEAR itab-namec.
+      ENDIF.
+    ELSE.
+      "If there is no manufacturer, we clear the description (because that field already exists "Vendor Name")
+      CLEAR itab-namec.
+    ENDIF.
+
+    SELECT * FROM zppning UP TO 1 ROWS
+        WHERE matnr = itab-matnr
+        AND centro = itab-werks
+        ORDER BY centro matnr zppvig DESCENDING.
+      IF sy-subrc = 0.
+        itab-zppniv = zppning-zppniv.
+      ENDIF.
+    ENDSELECT.
+    IF itab-kulab  < itab-minbe.
+      itab-nivelstock =  itab-kulab - itab-minbe.
+    ELSEIF itab-kulab >= itab-minbe AND itab-kulab <= itab-mabst.
+      itab-nivelstock = 0.
+    ELSE.
+      itab-nivelstock = itab-kulab - itab-mabst.
+    ENDIF.
+
+    MODIFY itab INDEX lv_index. " sy-tabix.
+  ENDLOOP.
+
+  DELETE itab
+    WHERE mtart NOT IN mtart
+       OR matkl NOT IN matkl
+       OR prdha NOT IN s_prdha.
+
+  SORT itab BY kunnr matnr.
+
+ENDFORM.                    "DATA_SELECTION
+
+************************************************************************
+FORM fieldcatalog.
+*  DATA: table TYPE REF TO data.
+*  CREATE DATA table LIKE list.
+*  ASSIGN table->* TO FIELD-SYMBOL(<table>).
+*  TRY.
+*      cl_salv_table=>factory( IMPORTING
+*                                r_salv_table   = DATA(salv_table)
+*                              CHANGING
+*                                t_table        = <table>  ).
+*      fc[] = cl_salv_controller_metadata=>get_slis_fieldcatalog(
+*          r_columns      = salv_table->get_columns( ) " ALV Filter
+*          r_aggregations = salv_table->get_aggregations( ) " ALV Aggregations
+*  ).
+*    CATCH cx_root.
+*  ENDTRY.
+*  RETURN.
+  REFRESH fc. CLEAR fc.
+
+  fc-tabname = 'HEADER'.
+  fc-fieldname = 'KUNNR'.
+  fc-ref_tabname = 'MSKU'.
+  fc-seltext_l = TEXT-006.
+  fc-seltext_m = TEXT-006.
+  fc-seltext_s = TEXT-006.
+  fc-reptext_ddic = TEXT-006.
+
+
+  APPEND fc. CLEAR fc.
+  fc-tabname = 'HEADER'.
+  fc-fieldname = 'NAME1_K'.
+  fc-ref_tabname = 'KNA1'.
+  fc-ref_fieldname = 'NAME1'.
+  fc-seltext_l = TEXT-007.
+  fc-seltext_m = TEXT-007.
+  fc-seltext_s = TEXT-007.
+  fc-reptext_ddic = TEXT-007.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'PRDHA'.
+  fc-ref_tabname = 'MARA'.
+  fc-ref_fieldname = 'PRDHA'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MATNR'.
+  fc-ref_tabname = 'MSKU'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'BISMT'.
+  fc-ref_tabname = 'MARA'.
+  fc-ref_fieldname = 'BISMT'.
+  APPEND fc. CLEAR fc.
+
+*BEGIN-20201222-ASB Include Material Type
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MTART'.
+  fc-ref_tabname = 'MARA'.
+  fc-ref_fieldname = 'MTART'.
+  APPEND fc. CLEAR fc.
+*END-20201222-ASB Include Material Type
+
+*BEGIN - FA INC0403727 14.06.2021
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'FERTH'.
+  fc-ref_tabname = 'MARA'.
+  fc-ref_fieldname = 'FERTH'.
+  APPEND fc. CLEAR fc.
+*BEGIN - FA INC0403727 14.06.2021
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MAKTX'.
+  fc-ref_tabname = 'MAKT'.
+  fc-no_out = 'X'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'CHARG'.
+  fc-ref_tabname = 'MSKU'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'WERKS'.
+  fc-ref_tabname = 'MSKU'.
+  fc-no_out = 'X'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'NAME1_W'.
+  fc-ref_tabname = 'T001W'.
+  fc-ref_fieldname = 'NAME1'.
+  fc-no_out = 'X'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'SOBKZ'.
+  fc-ref_tabname = 'MSKU'.
+  fc-no_out = 'X'.
+  APPEND fc. CLEAR fc.
+
+  "Unrestricted stock msku-kulab
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'KULAB'.
+  fc-qfieldname = 'MEINS'.
+  fc-ref_tabname = 'MSKU'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'KULAB_STPRS'.
+  fc-ref_tabname = 'MBEW'.
+  fc-ref_fieldname = 'SALK3'.
+  fc-cfieldname = 'WAERS'.
+  fc-seltext_l = TEXT-021.
+  fc-seltext_m = TEXT-021.
+  fc-seltext_s = TEXT-021.
+  fc-reptext_ddic = TEXT-021.
+  APPEND fc. CLEAR fc.
+
+  "Unrestricted stock in quality
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'KUINS'.
+  fc-qfieldname = 'MEINS'.
+  fc-ref_tabname = 'MSKU'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'KUINS_STPRS'.
+  fc-ref_tabname = 'MBEW'.
+  fc-ref_fieldname = 'SALK3'.
+  fc-cfieldname = 'WAERS'.
+  fc-seltext_l = TEXT-022.
+  fc-seltext_m = TEXT-022.
+  fc-seltext_s = TEXT-022.
+  fc-reptext_ddic = TEXT-022.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MINBE'.
+  fc-ref_tabname = 'MARC'.
+  fc-ref_fieldname = 'MINBE'.
+  APPEND fc. CLEAR fc.
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'ZPPNIV'.
+  fc-ref_tabname = 'ZPPNING'.
+  fc-ref_fieldname = 'ZPPNIV'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MABST'.
+  fc-ref_tabname = 'MARC'.
+  fc-ref_fieldname = 'MABST'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'WESMNG'.
+  fc-ref_tabname = 'WMDF_INFOSTR2'.
+  fc-ref_fieldname = 'WESMNG'.
+  APPEND fc. CLEAR fc.
+
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'NIVELSTOCK'.
+  fc-ref_tabname = 'MDSU'.
+  fc-ref_fieldname = 'MNG02'.
+* fc-seltext_l = text-018.
+* fc-seltext_m = text-018.
+* fc-seltext_s = text-018.
+* fc-reptext_ddic = text-018.
+  APPEND fc. CLEAR fc.
+
+
+  "blocked stock mard-speme
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'KUEIN'.
+  fc-ref_tabname = 'MARD'.
+  fc-qfieldname = 'MEINS'.
+  fc-ref_fieldname = 'SPEME'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'SPEME_STPRS'.
+  fc-ref_tabname = 'MBEW'.
+  fc-ref_fieldname = 'SALK3'.
+  fc-cfieldname = 'WAERS'.
+  fc-seltext_l = TEXT-023.
+  fc-seltext_m = TEXT-023.
+  fc-seltext_s = TEXT-023.
+  fc-reptext_ddic = TEXT-023.
+  APPEND fc. CLEAR fc.
+
+
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MEINS'.
+  fc-ref_tabname = 'MARA'.
+
+  APPEND fc. CLEAR fc.
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'SALK3'.
+  fc-ref_tabname = 'MBEW'.
+  APPEND fc. CLEAR fc.
+*
+*  "Standard price Mbew-stprs
+*  fc-tabname = 'LIST'.
+*  fc-fieldname = 'STPRS'.
+*  fc-ref_tabname = 'MBEW'.
+*  APPEND fc. CLEAR fc.
+
+  "Added by Tushar - Five decimal price display
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'STPRS_5'.
+  fc-seltext_l = 'Std price'.
+  fc-seltext_m = 'Std price'.
+  fc-seltext_s = 'Std price'.
+  fc-datatype = 'DEC'.
+  fc-inttype = 'P'.
+  fc-decimals_out = '5'.
+  fc-outputlen = 20.
+  fc-no_sum = 'X'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'BKLAS'.
+  fc-ref_tabname = 'MBEW'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'KONTS'.
+  fc-ref_tabname = 'T030'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'WAERS'.
+  fc-ref_tabname = 'T001'.
+  APPEND fc. CLEAR fc.
+* END CSDPASAPD-1374
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'LIFNRC'.
+  fc-ref_tabname = 'LFA1'.
+  fc-ref_fieldname = 'LIFNR'.
+  fc-seltext_l = TEXT-010.
+  fc-seltext_m = TEXT-010.
+  fc-seltext_s = TEXT-010.
+  fc-reptext_ddic = TEXT-010.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'NAME1P'.
+  fc-ref_tabname = 'LFA1'.
+  fc-ref_fieldname = 'NAME1'.
+  fc-seltext_l = TEXT-011.
+  fc-seltext_m = TEXT-011.
+  fc-seltext_s = TEXT-011.
+  fc-reptext_ddic = TEXT-011.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'NAMEC'.
+  fc-ref_tabname = 'LFA1'.
+  fc-ref_fieldname = 'NAME1'.
+  fc-seltext_l = TEXT-012.
+  fc-seltext_m = TEXT-012.
+  fc-seltext_s = TEXT-012.
+  fc-reptext_ddic = TEXT-012.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'CONSUMO'.
+  fc-ref_tabname = 'MVER'.
+  fc-ref_fieldname = 'GSV01'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'CONSUMOV'.
+  fc-ref_tabname = 'S031'.
+  fc-ref_fieldname = 'WGVBR'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'CONSUMOD'.
+  fc-ref_tabname = 'MVER'.
+  fc-ref_fieldname = 'GSV01'.
+  MOVE dias TO diast.
+  REPLACE '.000' WITH ' ' INTO diast.
+  CONCATENATE TEXT-013 '/' diast INTO fc-seltext_l.
+  CONCATENATE TEXT-013 '/' diast INTO fc-seltext_m.
+  CONCATENATE TEXT-013 '/' diast INTO fc-seltext_s.
+  CONCATENATE TEXT-013 '/' diast INTO fc-reptext_ddic.
+
+  APPEND fc. CLEAR fc.
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'CONSUMODV'.
+  fc-ref_tabname = 'S031'.
+  fc-ref_fieldname = 'WGVBR'.
+  MOVE dias TO diast.
+  REPLACE '.000' WITH ' ' INTO diast.
+  CONCATENATE TEXT-016 '/' diast INTO fc-seltext_l.
+  CONCATENATE TEXT-016 '/' diast INTO fc-seltext_m.
+  CONCATENATE TEXT-016 '/' diast INTO fc-seltext_s.
+  CONCATENATE TEXT-016 '/' diast INTO fc-reptext_ddic.
+
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'DIAS'.
+  fc-ref_tabname = 'ZGIREF'.
+  fc-ref_fieldname = 'MENGE'.
+
+  fc-seltext_l = TEXT-014.
+  fc-seltext_m = TEXT-014.
+  fc-seltext_s = TEXT-014.
+  fc-reptext_ddic = TEXT-014.
+
+  APPEND fc. CLEAR fc.
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'DIASV'.
+  fc-ref_tabname = 'ZGIREF'.
+  fc-ref_fieldname = 'MENGE'.
+
+  fc-seltext_l = TEXT-017.
+  fc-seltext_m = TEXT-017.
+  fc-seltext_s = TEXT-017.
+  fc-reptext_ddic = TEXT-017.
+
+  APPEND fc. CLEAR fc.
+
+*MOD JCRF
+*  WE ADD THE FAMILY FIELD TO THE OUTPUT
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MATKL'.
+  fc-ref_fieldname = 'MATKL'.
+  fc-ref_tabname = 'MARA'.
+  fc-fieldname = 'MATKL'.
+  fc-seltext_l = TEXT-019.
+  fc-seltext_m = TEXT-019.
+  fc-seltext_s = TEXT-019.
+  fc-reptext_ddic = TEXT-019.
+  APPEND fc.
+  CLEAR fc.
+*END JCRF
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'EISBE'.
+  fc-ref_fieldname = 'EISBE'.
+  fc-ref_tabname = 'MARC'.
+  fc-fieldname = 'EISBE'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MNG02'.
+  fc-ref_fieldname = 'MNG02'.
+  fc-ref_tabname = 'MDEZ'.
+  APPEND fc. CLEAR fc.
+
+* Modification: Ignacio. INC0287166 Add MRP Controller 29.07.2020 09:19:28
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'DISPO'.
+  fc-ref_fieldname = 'DISPO'.
+  fc-ref_tabname = 'MARC'.
+  fc-fieldname = 'DISPO'.
+  APPEND fc. CLEAR fc.
+* End modification.INC0287166 Add MRP Controller 29.07.2020 09:19:28
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MMSTA'.
+  fc-ref_fieldname = 'MMSTA'.
+  fc-ref_tabname = 'MARC'.
+  fc-fieldname = 'MMSTA'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MFRGR'.
+  fc-ref_fieldname = 'MFRGR'.
+  fc-ref_tabname = 'MARC'.
+  fc-fieldname = 'MFRGR'.
+  APPEND fc. CLEAR fc.
+
+*Mod.Javi Arce.Mar12.PS171886.NÂºMaterial antiguo ZME00
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MFRPN'.
+  fc-ref_fieldname = 'MFRPN'.
+  fc-ref_tabname = 'MARA'.
+  APPEND fc. CLEAR fc.
+*End Mod Javi Arce.Mar12.PS171886.
+* Inc 273488 26.02.2014
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'LGPBE'.
+  fc-ref_fieldname = 'LGPBE'.
+  fc-ref_tabname = 'MARD'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'ABCIN'.
+  fc-ref_fieldname = 'ABCIN'.
+  fc-ref_tabname = 'MARC'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MAABC'.
+  fc-ref_fieldname = 'MAABC'.
+  fc-ref_tabname = 'MARC'.
+  APPEND fc. CLEAR fc.
+
+  IF p_berw1 IS NOT INITIAL.
+    fc-tabname = 'LIST'.
+    fc-fieldname = 'BERW1'.
+    fc-ref_fieldname = 'BERW1'.
+    fc-ref_tabname = 'MDKP'.
+    APPEND fc. CLEAR fc.
+  ENDIF.
+* Inc 273488 26.02.2014
+ENDFORM.                    "FIELDCATALOG
+
+************************************************************************
+FORM list_display.
+  REFRESH header.
+  LOOP AT list.
+    ON CHANGE OF list-kunnr.
+      MOVE-CORRESPONDING list TO header.
+      APPEND header.
+    ENDON.
+  ENDLOOP.
+
+  alv_keyinfo-header01 = 'KUNNR'.
+  alv_keyinfo-item01   = 'KUNNR'.
+  alv_keyinfo-item02   = 'MATNR'.
+
+  CLEAR detail.
+
+
+* JPM change -> Delete records that do not belong to that vendor
+  DELETE list WHERE NOT lifnrc IN lifnr.
+*  DELETE HEADER WHERE NOT LIFNR IN LIFNR and not lifnr is initial.
+*
+  IF conta = ' '.
+    IF NOT rb_list IS INITIAL.
+
+      CALL FUNCTION 'REUSE_ALV_HIERSEQ_LIST_DISPLAY'
+        EXPORTING
+          i_interface_check        = ' '
+          i_callback_program       = alv_repid
+          i_callback_pf_status_set = 'SET_STATUS'
+          i_callback_user_command  = 'USER_COMMAND'
+          is_layout                = alv_layout
+          it_fieldcat              = fc[]
+          i_default                = 'X'
+          i_save                   = 'A'
+          is_variant               = alv_variant
+          i_tabname_header         = 'HEADER'
+          i_tabname_item           = 'LIST'
+          is_keyinfo               = alv_keyinfo
+          is_print                 = alv_print
+        TABLES
+          t_outtab_header          = header
+          t_outtab_item            = list.
+    ELSE.
+      PERFORM alv_display.
+    ENDIF.
+
+  ELSE.
+    PERFORM detail_list.
+  ENDIF.
+
+ENDFORM.                    "LIST_DISPLAY
+
+*---------------------------------------------------------------------*
+*       FORM ALV_DISPLAY                                              *
+*---------------------------------------------------------------------*
+*       ........                                                      *
+*---------------------------------------------------------------------*
+FORM alv_display.
+  PERFORM c_catalogo.
+  PERFORM c_layout.
+  PERFORM c_gridsettings.
+  CALL FUNCTION 'REUSE_ALV_GRID_DISPLAY'
+    EXPORTING
+*     I_INTERFACE_CHECK       = ' '
+*     I_BYPASSING_BUFFER      =
+*     I_BUFFER_ACTIVE         = ' '
+      i_callback_program      = alv_repid
+*     i_callback_pf_status_set = 'SET_STATUS'
+      i_callback_user_command = 'USER_COMMAND'
+      is_layout               = is_layout
+*     I_CALLBACK_TOP_OF_PAGE  = ' '
+*     I_CALLBACK_HTML_TOP_OF_PAGE       = ' '
+*     I_CALLBACK_HTML_END_OF_LIST       = ' '
+*     I_STRUCTURE_NAME        =
+*     I_BACKGROUND_ID         = ' '
+*     I_GRID_TITLE            =
+*     I_GRID_SETTINGS         =
+*     IS_LAYOUT               =
+      it_fieldcat             = fc[]
+*     IT_EXCLUDING            =
+*     IT_SPECIAL_GROUPS       =
+*     IT_SORT                 =
+*     IT_FILTER               =
+*     IS_SEL_HIDE             =
+*     I_DEFAULT               = 'X'
+      i_save                  = 'A'
+      is_variant              = alv_variant
+*     IT_EVENTS               =
+*     IT_EVENT_EXIT           =
+*     IS_PRINT                =
+*     IS_REPREP_ID            =
+*     I_SCREEN_START_COLUMN   = 0
+*     I_SCREEN_START_LINE     = 0
+*     I_SCREEN_END_COLUMN     = 0
+*     I_SCREEN_END_LINE       = 0
+*     IT_ALV_GRAPHICS         =
+*     IT_ADD_FIELDCAT         =
+*     IT_HYPERLINK            =
+*     I_HTML_HEIGHT_TOP       =
+*     I_HTML_HEIGHT_END       =
+*     IT_EXCEPT_QINFO         =
+*   IMPORTING
+*     E_EXIT_CAUSED_BY_CALLER =
+*     ES_EXIT_CAUSED_BY_USER  =
+    TABLES
+      t_outtab                = list[]
+*   EXCEPTIONS
+*     PROGRAM_ERROR           = 1
+*     OTHERS                  = 2
+    .
+  IF sy-subrc <> 0.
+* MESSAGE ID SY-MSGID TYPE SY-MSGTY NUMBER SY-MSGNO
+*         WITH SY-MSGV1 SY-MSGV2 SY-MSGV3 SY-MSGV4.
+  ENDIF.
+
+ENDFORM.                    "ALV_DISPLAY
+*&---------------------------------------------------------------------*
+*&      Form  c_catalogo
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM c_catalogo.
+
+  REFRESH fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'KUNNR'.
+  fc-ref_tabname = 'MSKU'.
+  fc-seltext_l = TEXT-006.
+  fc-seltext_m = TEXT-006.
+  fc-seltext_s = TEXT-006.
+  fc-reptext_ddic = TEXT-006.
+  APPEND fc. CLEAR fc.
+
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'NAME1_K'.
+  fc-ref_tabname = 'KNA1'.
+  fc-ref_fieldname = 'NAME1'.
+  fc-seltext_l = TEXT-007.
+  fc-seltext_m = TEXT-007.
+  fc-seltext_s = TEXT-007.
+  fc-reptext_ddic = TEXT-007.
+  APPEND fc.CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'PRDHA'.
+  fc-ref_tabname = 'MARA'.
+  fc-ref_fieldname = 'PRDHA'.
+  APPEND fc. CLEAR fc.
+
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MATNR'.
+  fc-ref_tabname = 'MSKU'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'BISMT'.
+  fc-ref_tabname = 'MARA'.
+  fc-ref_fieldname = 'BISMT'.
+  APPEND fc. CLEAR fc.
+
+*BEGIN-20201222-ASB Include Material Type
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MTART'.
+  fc-ref_tabname = 'MARA'.
+  fc-ref_fieldname = 'MTART'.
+  APPEND fc. CLEAR fc.
+*END-20201222-ASB Include Material Type
+
+*BEGIN - FA INC0403727 14.06.2021
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'FERTH'.
+  fc-ref_tabname = 'MARA'.
+  fc-ref_fieldname = 'FERTH'.
+  APPEND fc. CLEAR fc.
+*BEGIN - FA INC0403727 14.06.2021
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MAKTX'.
+  fc-ref_tabname = 'MAKT'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'CHARG'.
+  fc-ref_tabname = 'MSKU'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'WERKS'.
+  fc-ref_tabname = 'MSKU'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'NAME1_W'.
+  fc-ref_tabname = 'T001W'.
+  fc-ref_fieldname = 'NAME1'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'SOBKZ'.
+  fc-ref_tabname = 'MSKU'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'KULAB'.
+  fc-qfieldname = 'MEINS'.
+  fc-ref_tabname = 'MSKU'.
+  APPEND fc. CLEAR fc.
+
+* BEGIN CSDPASAPD-1374
+  "Change B23024  31.01.2024 Add field
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'KULAB_STPRS'.
+  fc-seltext_l = TEXT-021.
+  fc-seltext_m = TEXT-021.
+  fc-seltext_s = TEXT-021.
+  fc-reptext_ddic = TEXT-021.
+  fc-ref_fieldname = 'SALK3'.
+  fc-cfieldname = 'WAERS'.
+  APPEND fc. CLEAR fc.
+  "End Change B23024  31.01.2024 Add field
+* END CSDPASAPD-1374
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'KUINS'.
+  fc-qfieldname = 'MEINS'.
+  fc-ref_tabname = 'MSKU'.
+  APPEND fc. CLEAR fc.
+
+  "Change B23024  31.01.2024 Add field
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'KUINS_STPRS'.
+  fc-seltext_l = TEXT-022.
+  fc-seltext_m = TEXT-022.
+  fc-seltext_s = TEXT-022.
+  fc-reptext_ddic = TEXT-022.
+  APPEND fc. CLEAR fc.
+
+  "End Change B23024  31.01.2024 Add field
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MINBE'.
+  fc-ref_tabname = 'MARC'.
+  fc-ref_fieldname = 'MINBE'.
+  APPEND fc. CLEAR fc.
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'ZPPNIV'.
+  fc-ref_tabname = 'ZPPNING'.
+  fc-ref_fieldname = 'ZPPNIV'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MABST'.
+  fc-ref_tabname = 'MARC'.
+  fc-ref_fieldname = 'MABST'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'WESMNG'.
+  fc-ref_tabname = 'WMDF_INFOSTR2'.
+  fc-ref_fieldname = 'WESMNG'.
+  APPEND fc. CLEAR fc.
+
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'NIVELSTOCK'.
+  fc-ref_tabname = 'MDSU'.
+  fc-ref_fieldname = 'MNG02'.
+* fc-seltext_l = text-018.
+* fc-seltext_m = text-018.
+* fc-seltext_s = text-018.
+* fc-reptext_ddic = text-018.
+  APPEND fc. CLEAR fc.
+
+
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'KUEIN'.
+  fc-ref_tabname = 'MARD'.
+  fc-qfieldname = 'MEINS'.
+  fc-ref_fieldname = 'SPEME'.
+  APPEND fc. CLEAR fc.
+
+
+  "Change B23024  31.01.2024 Add field
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'SPEME_STPRS'.
+  fc-seltext_l = TEXT-023.
+  fc-seltext_m = TEXT-023.
+  fc-seltext_s = TEXT-023.
+  fc-reptext_ddic = TEXT-023.
+  APPEND fc. CLEAR fc.
+
+  "End Change B23024  31.01.2024 Add field
+*
+*  fc-tabname = 'LIST'.
+*  fc-fieldname = 'MEINS'.
+*  fc-ref_tabname = 'MARA'.
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MEINS'.
+  fc-ref_tabname = 'MARA'.
+  APPEND fc. CLEAR fc.
+
+  "Added by Tushar - Five decimal price display
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'STPRS_5'.
+  fc-seltext_l = 'Std price'.
+  fc-seltext_m = 'Std price'.
+  fc-seltext_s = 'Std price'.
+  fc-datatype = 'DEC'.
+  fc-inttype = 'P'.
+  fc-decimals_out = '5'.
+  fc-outputlen = 20.
+  fc-no_sum = 'X'.
+  APPEND fc. CLEAR fc.
+
+* BEGIN CSDPASAPD-1374
+*  APPEND fc. CLEAR fc.
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'SALK3'.
+  fc-ref_tabname = 'MBEW'.
+  fc-ref_fieldname = 'SALK3'.
+  fc-cfieldname = 'WAERS'.
+  APPEND fc. CLEAR fc.
+* END CSDPASAPD-1374
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'STPRS'.
+  fc-ref_tabname = 'MBEW'.
+  fc-no_out = 'X'. "Added by Tushar
+  APPEND fc. CLEAR fc.
+
+
+
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'BKLAS'.
+  fc-ref_tabname = 'MBEW'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'KONTS'.
+  fc-ref_tabname = 'T030'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'WAERS'.
+  fc-ref_tabname = 'T001'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'LIFNRC'.
+  fc-ref_tabname = 'LFA1'.
+  fc-ref_fieldname = 'LIFNR'.
+  fc-seltext_l = TEXT-010.
+  fc-seltext_m = TEXT-010.
+  fc-seltext_s = TEXT-010.
+  fc-reptext_ddic = TEXT-010.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'NAME1P'.
+  fc-ref_tabname = 'LFA1'.
+  fc-ref_fieldname = 'NAME1'.
+  fc-seltext_l = TEXT-011.
+  fc-seltext_m = TEXT-011.
+  fc-seltext_s = TEXT-011.
+  fc-reptext_ddic = TEXT-011.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'NAMEC'.
+  fc-ref_tabname = 'LFA1'.
+  fc-ref_fieldname = 'NAME1'.
+  fc-seltext_l = TEXT-012.
+  fc-seltext_m = TEXT-012.
+  fc-seltext_s = TEXT-012.
+  fc-reptext_ddic = TEXT-012.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'CONSUMO'.
+  fc-ref_tabname = 'MVER'.
+  fc-ref_fieldname = 'GSV01'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'CONSUMOV'.
+  fc-ref_tabname = 'S031'.
+  fc-ref_fieldname = 'WGVBR'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'CONSUMOD'.
+  fc-ref_tabname = 'MVER'.
+  fc-ref_fieldname = 'GSV01'.
+  MOVE dias TO diast.
+  REPLACE '.000' WITH ' ' INTO diast.
+  CONCATENATE TEXT-013 '/' diast INTO fc-seltext_l.
+  CONCATENATE TEXT-013 '/' diast INTO fc-seltext_m.
+  CONCATENATE TEXT-013 '/' diast INTO fc-seltext_s.
+  CONCATENATE TEXT-013 '/' diast INTO fc-reptext_ddic.
+
+  APPEND fc. CLEAR fc.
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'CONSUMODV'.
+  fc-ref_tabname = 'S031'.
+  fc-ref_fieldname = 'WGVBR'.
+  MOVE dias TO diast.
+  REPLACE '.000' WITH ' ' INTO diast.
+  CONCATENATE TEXT-016 '/' diast INTO fc-seltext_l.
+  CONCATENATE TEXT-016 '/' diast INTO fc-seltext_m.
+  CONCATENATE TEXT-016 '/' diast INTO fc-seltext_s.
+  CONCATENATE TEXT-016 '/' diast INTO fc-reptext_ddic.
+
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'DIAS'.
+  fc-ref_tabname = 'ZGIREF'.
+  fc-ref_fieldname = 'MENGE'.
+
+  fc-seltext_l = TEXT-014.
+  fc-seltext_m = TEXT-014.
+  fc-seltext_s = TEXT-014.
+  fc-reptext_ddic = TEXT-014.
+
+  APPEND fc. CLEAR fc.
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'DIASV'.
+  fc-ref_tabname = 'ZGIREF'.
+  fc-ref_fieldname = 'MENGE'.
+
+  fc-seltext_l = TEXT-017.
+  fc-seltext_m = TEXT-017.
+  fc-seltext_s = TEXT-017.
+  fc-reptext_ddic = TEXT-017.
+
+  APPEND fc. CLEAR fc.
+
+*MOD JCRF
+*  WE ADD THE FAMILY FIELD TO THE OUTPUT
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MATKL'.
+  fc-ref_fieldname = 'MATKL'.
+  fc-ref_tabname = 'MARA'.
+  fc-fieldname = 'MATKL'.
+  fc-seltext_l = TEXT-019.
+  fc-seltext_m = TEXT-019.
+  fc-seltext_s = TEXT-019.
+  fc-reptext_ddic = TEXT-019.
+  APPEND fc.
+  CLEAR fc.
+*END JCRF
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'EISBE'.
+  fc-ref_fieldname = 'EISBE'.
+  fc-ref_tabname = 'MARC'.
+  fc-fieldname = 'EISBE'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MNG02'.
+  fc-ref_fieldname = 'MNG02'.
+  fc-ref_tabname = 'MDEZ'.
+  fc-fieldname = 'MNG02'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'DISPO'.
+  fc-ref_fieldname = 'DISPO'.
+  fc-ref_tabname = 'MARC'.
+  fc-fieldname = 'DISPO'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MMSTA'.
+  fc-ref_fieldname = 'MMSTA'.
+  fc-ref_tabname = 'MARC'.
+  fc-fieldname = 'MMSTA'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MFRGR'.
+  fc-ref_fieldname = 'MFRGR'.
+  fc-ref_tabname = 'MARC'.
+  fc-fieldname = 'MFRGR'.
+  APPEND fc. CLEAR fc.
+
+*Mod.Javi Arce.Mar12.PS171886.NÂºMaterial antiguo ZME00
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MFRPN'.
+  fc-ref_fieldname = 'MFRPN'.
+  fc-ref_tabname = 'MARA'.
+  APPEND fc. CLEAR fc.
+*End Mod Javi Arce.Mar12.PS171886.
+
+* Inc 273488 26.02.2014
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'LGPBE'.
+  fc-ref_fieldname = 'LGPBE'.
+  fc-ref_tabname = 'MARD'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'ABCIN'.
+  fc-ref_fieldname = 'ABCIN'.
+  fc-ref_tabname = 'MARC'.
+  APPEND fc. CLEAR fc.
+
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MAABC'.
+  fc-ref_fieldname = 'MAABC'.
+  fc-ref_tabname = 'MARC'.
+  APPEND fc. CLEAR fc.
+* AMR 19PM0-SLS PM module improvements in SLS
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'MFRNR'.
+  fc-ref_fieldname = 'MFRNR'.
+  fc-ref_tabname = 'MARA'.
+  APPEND fc. CLEAR fc.
+
+*  fc-tabname = 'LIST'.
+*  fc-fieldname = 'NAME1'.
+*  fc-ref_fieldname = 'NAME1'.
+*  fc-ref_tabname = 'LFA1'.
+*  APPEND fc. CLEAR fc.
+* END AMR 19PM0-SLS PM module improvements in SLS
+  IF p_berw1 IS NOT INITIAL.
+    fc-tabname = 'LIST'.
+    fc-fieldname = 'BERW1'.
+    fc-ref_fieldname = 'BERW1'.
+    fc-ref_tabname = 'MDKP'.
+    APPEND fc. CLEAR fc.
+  ENDIF.
+* ABG Inc 536009 28.04.2022
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'SPART'.
+  fc-ref_fieldname = 'SPART'.
+  fc-ref_tabname = 'MARA'.
+  APPEND fc. CLEAR fc.
+* ABG Inc 536009 28.04.2022
+
+*17/07/2023 DGANEDV01 CSDPASAPD-577 - New column begin
+  fc-tabname = 'LIST'.
+  fc-fieldname = 'BESKZ'.
+  fc-ref_fieldname = 'BSKZ'.
+  fc-ref_tabname = 'MARC'.
+  fc-seltext_l = TEXT-020.
+  fc-seltext_m = TEXT-020.
+  fc-seltext_s = TEXT-020.
+  APPEND fc. CLEAR fc.
+*17/07/2023 DGANEDV01 CSDPASAPD-577 - New column end
+ENDFORM.                    " c_catalogo
+*&---------------------------------------------------------------------*
+*&      Form  c_layout
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM c_layout.
+  MOVE 'X' TO is_layout-colwidth_optimize.  "optimize columns." added by tushar
+  MOVE 'X' TO is_layout-zebra.
+
+ENDFORM.                    " c_layout
+*&---------------------------------------------------------------------*
+*&      Form  c_gridsettings
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM c_gridsettings.
+
+ENDFORM.                    " c_gridsettings
+
+************************************************************************
+
+************************************************************************
+FORM calculate_and_colorize.
+  DATA: sum LIKE msku-kulab.
+  REFRESH list.
+  LOOP AT itab.
+    CHECK cl_mmim_auth=>check( i_object = 'M_MATE_WRK'
+                               i_value1 = itab-werks ) IS INITIAL.
+*    IF zero = ' '.
+*      sum = itab-kulab + itab-kuein + itab-kuins.
+*      CHECK sum <> 0.
+*    ENDIF.
+* ABG Inc 396767 05.02.2016
+    IF zero = ' ' AND lminb_m = ' '.
+      sum = itab-kulab + itab-kuein + itab-kuins.
+      CHECK sum <> 0.
+    ENDIF.
+
+    IF zero NE ' ' AND lminb_m = ''.
+* No action is needed because everything must be displayed
+    ENDIF.
+
+    IF zero = ' ' AND lminb_m NE ''.
+      IF itab-kulab >= itab-minbe.
+        CONTINUE.
+      ENDIF.
+    ENDIF.
+
+    IF zero NE ' ' AND lminb_m NE ''.
+      IF itab-kulab >= itab-minbe.
+        CONTINUE.
+      ENDIF.
+    ENDIF.
+* End ABG
+    MOVE-CORRESPONDING itab TO list.
+    APPEND list.
+    CLEAR list.
+  ENDLOOP.
+ENDFORM.                    "CALCULATE_AND_COLORIZE
+
+************************************************************************
+FORM set_status USING rt_extab TYPE slis_t_extab.
+  DATA: wa TYPE slis_extab.
+  IF cl_mmim_auth=>level( ) IS INITIAL.
+    APPEND 'AUTH' TO rt_extab.
+  ENDIF.
+  IF cl_mmim_auth=>level( ) = cl_mmim_auth=>c_error.
+    MESSAGE s124(m7).
+  ENDIF.
+* Deactivate detail list if in detail list
+  IF detail = 'X'.
+    wa-fcode = 'DETAIL'.
+    APPEND wa TO rt_extab.
+  ENDIF.
+  IF NOT rb_list IS INITIAL.
+    SET PF-STATUS 'STANDARD' EXCLUDING rt_extab.
+  ELSE.
+    SET PF-STATUS 'STANDARD_ALV' EXCLUDING rt_extab.
+****    SET PF-STATUS 'STANDARD_FULLSCREEN' EXCLUDING rt_extab.
+  ENDIF.
+ENDFORM.                    "SET_STATUS
+
+************************************************************************
+FORM user_command USING rf_ucomm LIKE sy-ucomm
+                          rs TYPE slis_selfield.
+*  CLEAR fec. "comment start by tushar
+*  REFRESH fec.
+*  fec-low = inicio.
+*  fec-high = fin.
+*  APPEND fec.  "commnet end bu tushar
+
+  "* Begin of fiscal date correction - Tushar
+  CLEAR fec.
+  REFRESH fec.
+
+  fec-sign   = 'I'.
+  fec-option = 'BT'.
+  fec-low    = gv_date_from.
+  fec-high   = gv_date_to.
+
+  IF gv_cal_month = sy-datum+4(2)
+     AND gv_cal_year = sy-datum(4).
+    fec-high = sy-datum.
+  ENDIF.
+
+  APPEND fec.
+* End of fiscal date correction - Tushar
+* Call from detail list: Change tablename
+  IF rs-tabname = '1'.
+    rs-tabname = 'LIST'.
+  ENDIF.
+* Read the correct table
+  CLEAR: list, header.
+  CASE rs-tabname.
+    WHEN 'HEADER'.
+      READ TABLE header INDEX rs-tabindex.
+      MOVE-CORRESPONDING header TO list.
+    WHEN 'LIST'.
+      READ TABLE list INDEX rs-tabindex.
+  ENDCASE.
+  CHECK sy-subrc = 0.
+* Double click targets
+  IF rf_ucomm = '&IC1'.
+    CASE rs-tabname.
+      WHEN 'HEADER'.
+        rf_ucomm = 'ADDR'.
+      WHEN 'LIST'.
+        CASE rs-fieldname.
+          WHEN 'MATNR'.
+            rf_ucomm = 'MMBE'.
+          WHEN OTHERS.
+            rf_ucomm = 'DOCU'.
+        ENDCASE.
+    ENDCASE.
+  ENDIF.
+* Commands
+  CASE rf_ucomm.
+    WHEN 'MMBE'.
+      CHECK rs-tabname = 'LIST'.     "only for items
+      SET PARAMETER ID 'MAT' FIELD list-matnr.
+      SET PARAMETER ID 'WRK' FIELD list-werks.
+      CALL TRANSACTION 'MMBE' AND SKIP FIRST SCREEN.
+    WHEN 'DOCU'.
+      CHECK rs-tabname = 'LIST'.
+      IF list-sobkz = 'W'.
+        SUBMIT rm07docs WITH matnr = list-matnr
+                      WITH werks = list-werks
+                      WITH charg = list-charg
+                      WITH sobkz = list-sobkz
+                      WITH kunnr = list-kunnr
+                      WITH budat IN fec
+*                      WITH mjahr = gv_cal_year          "p_ano replace by tushar.
+                      AND RETURN.
+      ELSE.
+        IF list-sobkz = 'O'.
+
+          SUBMIT rm07docs WITH matnr = list-matnr
+                                WITH werks = list-werks
+                                WITH charg = list-charg
+                                WITH sobkz = list-sobkz
+                                WITH lifnr = list-kunnr
+                                WITH budat IN fec
+*                                WITH mjahr = p_ano  "commneted by tushar
+                                AND RETURN.
+        ELSE.
+          SUBMIT rm07docs WITH matnr = list-matnr
+                                WITH werks = list-werks
+                                WITH charg = list-charg
+                                WITH sobkz = space
+                                WITH budat IN fec
+*                                WITH mjahr = p_ano " commnetd by tushar
+                                AND RETURN.
+
+        ENDIF.
+      ENDIF.
+    WHEN 'ADDR'.
+      IF list-sobkz = 'V' OR list-sobkz = 'W'.
+        SET PARAMETER ID 'KUN' FIELD list-kunnr.
+        CALL TRANSACTION 'VD03' AND SKIP FIRST SCREEN.
+      ENDIF.
+      IF list-sobkz = 'O' OR rs-fieldname = 'LIFNRC'.
+        IF rs-fieldname = 'KUNNR'.
+          SET PARAMETER ID 'LIF' FIELD list-kunnr.
+        ELSE.
+          IF rs-fieldname = 'LIFNRC'.
+            SET PARAMETER ID 'LIF' FIELD list-lifnrc.
+
+          ENDIF.
+        ENDIF.
+        CALL TRANSACTION 'MKVZ' AND SKIP FIRST SCREEN.
+      ENDIF.
+
+    WHEN 'AUTH'.
+      CALL METHOD cl_mmim_auth=>display.
+    WHEN 'DETAIL'.
+      PERFORM detail_list.
+  ENDCASE.
+  CLEAR rf_ucomm.
+ENDFORM.                    "USER_COMMAND
+
+************************************************************************
+FORM detail_list.
+  DATA: fc_detail TYPE slis_fieldcat_alv OCCURS 0 WITH HEADER LINE.
+  DATA: lt_base_list LIKE list[].                           "401421
+* The detail ALV may modify the list (sorting). If returned to the
+* base list, the original list needs to be restored.
+  lt_base_list[] = list[].                                  "401421
+  REFRESH fc_detail.
+  LOOP AT fc.
+    MOVE-CORRESPONDING fc TO fc_detail.
+    CLEAR fc_detail-tabname.
+    APPEND fc_detail.
+  ENDLOOP.
+  CLEAR variant_detail.
+  variant_detail-report = alv_repid.
+  variant_detail-handle = 'DETA'.
+  IF conta = 'X'.
+    variant_detail-variant = '/SALDO'.
+  ENDIF.
+  detail = 'X'. "needed for GUI status differentiation
+
+  IF zsi00002 = 'X'.
+    CLEAR salksum.
+    CLEAR cantidad.
+    LOOP AT list.
+      ADD 1 TO cantidad.
+      salksum = salksum + list-salk3.
+    ENDLOOP.
+    EXPORT salksum  TO MEMORY ID 'KEYVALUE1'.
+    EXPORT cantidad TO MEMORY ID 'KEYVALUE2'.
+  ELSE.
+    IF rb_alv IS INITIAL.
+      CALL FUNCTION alv_detail_func
+        EXPORTING
+          i_callback_program       = alv_repid
+          i_callback_pf_status_set = 'SET_STATUS'
+          i_callback_user_command  = 'USER_COMMAND'
+          it_fieldcat              = fc_detail[]
+          i_default                = 'X'
+          is_variant               = variant_detail
+          i_save                   = 'A'
+          is_layout                = alv_layout
+          is_print                 = alv_print
+        TABLES
+          t_outtab                 = list[].
+    ELSE.
+      PERFORM alv_display.
+    ENDIF.
+    CLEAR detail.
+    list[] = lt_base_list[].                                "401421
+  ENDIF.
+ENDFORM.                    "DETAIL_LIST
+
+
+*&---------------------------------------------------------------------*
+*&      Form  buscarw
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM buscarw.
+
+  anomes(4) = p_ano.
+  anomes+4(2) = p_mes.
+*
+  SELECT *
+      FROM msku AS mk
+      FOR ALL ENTRIES IN i_marc
+        WHERE mk~werks = i_marc-werks
+        AND   mk~matnr = i_marc-matnr
+        AND   mk~kunnr IN kunnr.
+
+    READ TABLE i_marc
+        WITH KEY werks = msku-werks
+                 matnr = msku-matnr.
+
+    anomesk(4) = msku-lfgja.
+    anomesk+4(2) = msku-lfmon.
+* Modification: Ignacio INC0287166. Add MRP Controller 29.07.2020 09:14:00
+    itab-dispo = i_marc-dispo.
+* End modification.INC0287166. Add MRP Controller 29.07.2020 09:14:00
+    itab-mmsta = i_marc-mmsta. " SK INC0079607
+*if the record is lower than or equal, this data is taken
+    IF anomesk <= anomes.
+      MOVE-CORRESPONDING msku TO itab.
+      itab-d_tipo = 2.
+      APPEND itab.
+    ELSE.
+*IF THERE IS NO RECORD IN THE CURRENT PERIOD, SEARCH IN HISTORY
+      READ TABLE i_mskuh
+      WITH KEY werks = msku-werks
+           matnr = msku-matnr
+           kunnr = msku-kunnr
+           charg = msku-charg.
+      IF sy-subrc = 0.
+
+        msku-kulab = i_mskuh-kulab.
+        msku-kuins = i_mskuh-kuins.
+        msku-kuein = i_mskuh-kuein.
+        MOVE-CORRESPONDING msku TO itab.
+        itab-d_tipo = 2.
+        APPEND itab.
+      ENDIF.
+    ENDIF.
+  ENDSELECT.
+
+ENDFORM.                    "SEARCH_W
+*************************************************************
+*vendor stock
+FORM buscaro.
+  anomes(4) = p_ano.
+  anomes+4(2) = p_mes.
+
+  SELECT *
+      FROM mslb AS mb
+      FOR ALL ENTRIES IN i_marc
+        WHERE mb~werks = i_marc-werks
+        AND   mb~matnr = i_marc-matnr
+        AND   mb~lifnr IN lifnr.
+
+    READ TABLE i_marc
+        WITH KEY werks = mslb-werks
+                 matnr = mslb-matnr.
+
+* Modification: Ignacio INC0287166 29.07.2020 09:11:51
+    itab-dispo = i_marc-dispo.
+* End modification.INC0287166 29.07.2020 09:11:51
+    itab-mmsta = i_marc-mmsta.
+
+    anomesk(4) = mslb-lfgja.
+    anomesk+4(2) = mslb-lfmon.
+
+*if the record is lower than or equal, this data is taken
+    IF anomesk <= anomes.
+      MOVE-CORRESPONDING mslb TO itab.
+      itab-kunnr = mslb-lifnr.
+      itab-kulab = mslb-lblab.
+      itab-kuins = mslb-lbins.
+      itab-kuein = mslb-lbein.
+      itab-sobkz = 'O'.
+      itab-d_tipo = 3.
+      APPEND itab.
+    ELSE.
+*IF THERE IS NO RECORD IN THE CURRENT PERIOD, SEARCH IN HISTORY
+
+      READ TABLE i_mslbh
+      WITH KEY werks = mslb-werks
+           matnr = mslb-matnr
+           lifnr = mslb-lifnr
+           charg = mslb-charg.
+      IF sy-subrc = 0.
+
+        MOVE-CORRESPONDING mslb TO itab.
+        itab-kunnr = i_mslbh-lifnr.
+        itab-kulab = i_mslbh-lblab.
+        itab-kuins = i_mslbh-lbins.
+        itab-kuein = i_mslbh-lbein.
+        itab-sobkz = 'O'.
+        itab-d_tipo = 3.
+        APPEND itab.
+      ENDIF.
+    ENDIF.
+  ENDSELECT.
+ENDFORM.                    " search
+*ALMACE
+******************************************************  *
+*search in storage location
+******************************************************  *
+
+FORM buscara.
+
+  anomes(4) = p_ano.
+  anomes+4(2) = p_mes.
+*
+
+
+  SELECT *
+    FROM mard AS md
+    FOR ALL ENTRIES IN i_marc
+      WHERE md~werks = i_marc-werks
+      AND   md~matnr = i_marc-matnr
+      AND   md~lgort IN lgort.
+    READ TABLE i_marc
+        WITH KEY werks = mard-werks
+                 matnr = mard-matnr.
+    MOVE-CORRESPONDING i_marc TO itab.
+    IF p_berw1 IS NOT INITIAL.
+      PERFORM f_get_berw1 USING itab-werks itab-matnr CHANGING itab-berw1.
+    ENDIF.
+    IF mard-lminb = 0.
+      IF sy-subrc = 0.
+        mard-lminb = i_marc-minbe.
+      ENDIF.
+    ENDIF.
+
+    anomesk(4) = mard-lfgja.
+    anomesk+4(2) = mard-lfmon.
+
+*if the record is lower than or equal, this data is taken
+    IF anomesk <= anomes.
+      MOVE-CORRESPONDING mard TO itab.
+      itab-kunnr  = mard-lgort.
+      itab-kulab = mard-labst + mard-umlme.
+      itab-kuins = mard-insme.
+      itab-kuein = mard-speme.
+      itab-eisbe = i_marc-eisbe.
+* Modification: Ignacio INC0287166. Add MRP Controller 29.07.2020 09:11:06
+      itab-dispo = i_marc-dispo.
+* End modification.INC0287166. Add MRP Controller 29.07.2020 09:11:06
+      itab-mmsta = i_marc-mmsta.
+      itab-mfrgr = i_marc-mfrgr.
+      itab-sobkz = space.
+      itab-d_tipo = 1.
+* Inc 273488 26.02.2014
+      itab-lgpbe = mard-lgpbe.
+* Inc 273488 26.02.2014
+*           If we only want materials with reorder point
+      IF mard-lminb IS INITIAL AND sobkz_pp = 'X'.
+        CONTINUE.
+      ENDIF.
+*           We only want to display materials with stock lower than the
+*           reorder point
+      "AM 19 XXMGA-Stock control outside min/max
+      DATA: lv_append_record.
+      lv_append_record = 'x'.
+      IF lminb_m IS NOT INITIAL.
+        IF mard-lminb < mard-labst."if unrestricted-use stock is higher than the reorder point, we do not add it
+          CLEAR lv_append_record.
+        ENDIF.
+      ENDIF.
+      IF p_max IS NOT INITIAL.
+        IF i_marc-mabst > mard-labst OR i_marc-mabst IS INITIAL.
+          "if unrestricted-use stock is lower than maximum stock
+          "(or maximum stock has not been indicated)  we do not add it
+          CLEAR lv_append_record.
+        ENDIF.
+      ENDIF.
+      IF p_safe IS NOT INITIAL.
+        IF i_marc-eisbe < mard-labst OR i_marc-eisbe IS INITIAL.
+          "If unrestricted-use stock is higher than safety stock
+          "(or safety stock has not been indicated) we do not add it
+          CLEAR lv_append_record.
+        ENDIF.
+      ENDIF.
+      IF lv_append_record IS NOT INITIAL.
+        APPEND itab.
+      ENDIF.
+*      IF lminb_m = 'X'.
+*        IF mard-lminb >= mard-labst.
+*          APPEND itab.
+*        ENDIF.
+*      ELSE.
+*        APPEND itab.
+*      ENDIF.
+      "END AM 19 XXMGA-Stock control outside min/max
+
+    ELSE.
+*IF THERE IS NO RECORD IN THE CURRENT PERIOD, SEARCH IN HISTORY
+      READ TABLE i_mardh
+      WITH KEY werks = mard-werks
+               matnr = mard-matnr
+               lgort = mard-lgort.
+      IF sy-subrc = 0.
+        MOVE-CORRESPONDING i_mardh TO itab.
+        itab-kunnr = i_mardh-lgort.
+        itab-kulab = i_mardh-labst +  i_mardh-umlme.
+        itab-kuins = i_mardh-insme.
+        itab-kuein = i_mardh-speme.
+        itab-sobkz = space.
+        itab-d_tipo = 1.
+*               If we only want materials with reorder point
+        IF mard-lminb IS INITIAL AND sobkz_pp = 'X'.
+          CONTINUE.
+        ENDIF.
+*               We only want to display materials with stock lower
+*               al reorder point
+        "AM 19 XXMGA-Stock control outside min/max
+        lv_append_record = 'x'.
+        IF lminb_m IS NOT INITIAL.
+          IF mard-lminb < mard-labst."if unrestricted-use stock is higher than the reorder point, we do not add it
+            CLEAR lv_append_record.
+          ENDIF.
+        ENDIF.
+        IF p_max IS NOT INITIAL.
+          IF i_marc-mabst > mard-labst OR i_marc-mabst IS INITIAL.
+            "if unrestricted-use stock is lower than maximum stock
+            "(or maximum stock has not been indicated)  we do not add it
+            CLEAR lv_append_record.
+          ENDIF.
+        ENDIF.
+        IF p_safe IS NOT INITIAL.
+          IF i_marc-eisbe < mard-labst OR i_marc-eisbe IS INITIAL.
+            "If unrestricted-use stock is higher than safety stock
+            "(or safety stock has not been indicated) we do not add it
+            CLEAR lv_append_record.
+          ENDIF.
+        ENDIF.
+        IF lv_append_record IS NOT INITIAL.
+          APPEND itab.
+        ENDIF.
+*        IF lminb_m = 'X'.
+*          IF mard-lminb >= i_mardh-labst.
+*            APPEND itab.
+*          ENDIF.
+*        ELSE.
+*          APPEND itab.
+*        ENDIF.
+        "END AM 19 XXMGA-Stock control outside min/max
+      ENDIF.
+    ENDIF.
+
+    CLEAR itab.
+  ENDSELECT.
+*    endif.
+ENDFORM.                    " search
+*&---------------------------------------------------------------------*
+*&      Form  VALORA
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM valora.
+*valuation
+  LOOP AT itab WHERE f_total <> 'X'.
+    CLEAR itab-stprs_5. "Added by Tushar
+*    IF sy-tabix = 1. " ABG Inc 360706 It must search all lines so it does not always return the same currency
+    SELECT SINGLE * FROM t001k WHERE bwkey = itab-werks.
+    SELECT SINGLE * FROM t001 WHERE bukrs = t001k-bukrs.
+*        ENDIF. " ABG End Inc 360706
+    itab-waers  = t001-waers.
+
+    anomes(4) = p_ano.
+    anomes+4(2) = p_mes.
+*
+    SELECT  * FROM mbew WHERE bwkey = itab-werks AND matnr = itab-matnr.
+      anomesk(4) = mbew-lfgja.
+      anomesk+4(2) = mbew-lfmon.
+*valuation at MAP
+      IF mbew-vprsv =  'V'.
+        mbew-stprs  = mbew-verpr.
+      ENDIF.
+
+*if the record is lower than or equal, this data is taken
+      IF anomesk <= anomes.
+*Mod.Javi Arce.Dic11.PS158510.ZME00 Divide by Zero Error
+        IF mbew-peinh <> 0.
+          itab-salk3 = ( itab-kulab + itab-kuins + itab-kuein ) *
+                       ( mbew-stprs / mbew-peinh ).
+          itab-stprs = ( mbew-stprs / mbew-peinh ).
+        ELSE.
+          itab-salk3 = 0.
+          itab-stprs = 0.
+        ENDIF.
+*End Mod.Javi Arce.Dic11.PS158510.
+        itab-bklas  = mbew-bklas.
+        READ TABLE cuenta WITH KEY bklas = mbew-bklas.
+        IF sy-subrc = 0.
+          itab-konts  = cuenta-konts.
+        ENDIF.
+        MODIFY itab.
+      ELSE.
+*IF THERE IS NO RECORD IN THE CURRENT PERIOD, SEARCH IN HISTORY
+        sw = 0.
+        REFRESH tab.
+***BEGIN PMA 26.03.2008: India period with variant V3. Normal K3
+        CLEAR: d_periv,
+               d_bukrs.
+        SELECT SINGLE bukrs
+          INTO d_bukrs
+          FROM t001k JOIN t001w
+        ON t001k~bwkey = t001w~bwkey
+        WHERE werks = itab-werks.
+        SELECT SINGLE periv
+          INTO d_periv
+          FROM t882
+        WHERE bukrs = d_bukrs
+        AND rldnr = '00'.
+***END PMA 26.03.2008
+
+        SELECT  * FROM mbewh WHERE bwkey = itab-werks AND matnr = itab-matnr.
+          anomesk(4) = mbewh-lfgja.
+          anomesk+4(2) = mbewh-lfmon.
+          tab-anomesk = anomesk.
+          IF mbewh-vprsv =  'V'.
+            mbewh-stprs  = mbewh-verpr.
+          ENDIF.
+
+***BEGIN PMA 26.03.2008: India period with variant V3. Normal K3
+          IF d_periv <> 'K3'.
+*           We pass the original MBEWH date to the auxiliary field, and make
+*           the whole process run with the corrected date
+            tab-anomesk_india = tab-anomesk.
+            CONCATENATE mbewh-lfgja mbewh-lfmon '01' INTO d_fecha.
+            CALL FUNCTION 'BAPI_COMPANYCODE_GET_PERIOD'
+              EXPORTING
+                companycodeid = d_bukrs
+                posting_date  = d_fecha
+              IMPORTING
+                fiscal_year   = mbewh-lfgja
+                fiscal_period = mbewh-lfmon.
+            CONCATENATE mbewh-lfgja mbewh-lfmon INTO tab-anomesk.
+          ELSE.
+            CLEAR tab-anomesk_india.
+          ENDIF.
+***END PMA 26.03.2008
+          APPEND tab.
+        ENDSELECT.
+        SORT tab BY anomesk.
+        LOOP AT tab.
+*if the record is lower than or equal, this data is taken
+          IF tab-anomesk >= anomes.
+            sw = 1.
+            EXIT.
+          ENDIF.
+        ENDLOOP.
+*if it is taken from history
+        IF sw = 1.
+***BEGIN PMA 26.03.2008: India period with variant V3. Normal K3
+*         If an India record has been found, we must go back to
+*         perform the SELECT with the original values, not the processed ones
+          IF tab-anomesk_india IS NOT INITIAL.
+            tab-anomesk = tab-anomesk_india.
+          ENDIF.
+***END PMA 26.03.2008
+          SELECT SINGLE  * FROM mbewh WHERE bwkey = itab-werks AND matnr =
+          itab-matnr AND lfgja = tab-anomesk(4) AND lfmon = tab-anomesk+4(2)
+          .
+          IF sy-subrc = 0.
+*Mod.Javi Arce.Dic11.PS158510.ZME00 Divide by Zero Error
+            IF mbewh-lbkum <> 0.
+              itab-salk3 = ( itab-kulab + itab-kuins + itab-kuein ) *
+                           ( mbewh-salk3 / mbewh-lbkum ).
+              itab-stprs = ( mbewh-salk3 / mbewh-lbkum ).
+            ELSE.
+              itab-salk3 = 0.
+              itab-stprs = 0.
+            ENDIF.
+*End Mod.Javi Arce.Dic11.PS158510.
+            itab-bklas  = mbewh-bklas.
+            READ TABLE cuenta WITH KEY bklas = mbewh-bklas.
+            IF sy-subrc = 0.
+              itab-konts  = cuenta-konts.
+            ENDIF.
+
+            MODIFY itab.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+
+    ENDSELECT.
+*PURCHASE VENDOR
+    SELECT SINGLE *
+      FROM marc
+      WHERE matnr = itab-matnr
+        AND werks = itab-werks
+    AND dispo IN dispo
+    AND mmsta IN mmsta.
+*    if not ( marc-minbe = 0 and sobkz_pp = 'X' ).
+    IF sy-subrc = 0.
+*      IF marc-beskz = 'F'.                            "COMMENTED By TUSHAR
+      IF marc-beskz IS NOT INITIAL.       " ADDED BY TUSHAR "Previously supplier/vendor determination was executed only for 'F' externally procured materials.(procurement type F,E,X ,Blank)
+        SELECT  SINGLE * FROM eord
+                WHERE matnr = itab-matnr
+                AND   vdatu <= sy-datum
+                AND   bdatu >= sy-datum
+                AND   notkz = space
+        AND   werks = itab-werks
+        AND  autet = '2'.
+
+        IF sy-subrc <> 0.
+          SELECT  SINGLE * FROM eord
+                      WHERE matnr = itab-matnr
+                      AND   vdatu <= sy-datum
+                      AND   bdatu >= sy-datum
+                      AND   notkz = space
+          AND   werks = itab-werks
+          AND ebeln > 0.
+
+          IF sy-subrc <> 0.
+            SELECT  SINGLE * FROM eord
+                  WHERE matnr = itab-matnr
+                  AND   vdatu <= sy-datum
+                  AND   bdatu >= sy-datum
+            AND   notkz = space
+            AND   werks = itab-werks.
+          ENDIF.
+        ENDIF.
+
+        IF sy-subrc = 0.
+          itab-lifnrc = eord-lifnr.
+          SELECT SINGLE name1 FROM lfa1 INTO itab-name1p WHERE lifnr = eord-lifnr.
+          CLEAR ekko.                                       "PS: 17733
+          SELECT SINGLE * FROM ekko WHERE ebeln = eord-ebeln.
+*VENDOR
+          IF ekko-adrnr = space OR sy-subrc <> 0.           "PS: 17733
+            CLEAR lfa1.                                     "PS: 17733
+            SELECT SINGLE * FROM lfa1 WHERE lifnr = eord-lifnr.
+            ekko-adrnr = lfa1-adrnr.
+          ENDIF.
+          selection-addrnumber = ekko-adrnr.
+          CLEAR result.
+
+          CALL FUNCTION 'ADDR_GET'
+            EXPORTING
+              address_selection = selection
+            IMPORTING
+              address_value     = result
+            EXCEPTIONS
+              parameter_error   = 1.
+
+
+          itab-namec = result-name1.
+          MODIFY itab.
+        ENDIF.
+      ENDIF.
+    ELSE.
+      DELETE itab.
+    ENDIF.
+*    endif.
+  ENDLOOP.
+
+
+ENDFORM.                    " VALORA
+*&---------------------------------------------------------------------*
+*&      Form  CONSUMO
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM consumo.
+  PERFORM diasmes.
+  LOOP AT itab WHERE sobkz = space.
+*CONSUMPTIONS
+    SELECT SINGLE * FROM mver WHERE matnr = itab-matnr AND werks =
+    itab-werks AND gjahr = gv_cal_year AND perkz = 'M'.                 "gjahr = p_ano. REPLACE WITH gjahr = gv_cal_year & AND perkz = 'M'.. BY TUSHAR...
+    IF sy-subrc = 0.
+      CASE gv_cal_month.                                  " REPLACE p_mes. WITH CASE gv_cal_month.BY TUSHAR...
+        WHEN 1.
+          itab-consumo = mver-gsv01.
+        WHEN 2.
+          itab-consumo = mver-gsv02.
+        WHEN 3.
+          itab-consumo = mver-gsv03.
+        WHEN 4.
+          itab-consumo = mver-gsv04.
+        WHEN 5.
+          itab-consumo = mver-gsv05.
+        WHEN 6.
+          itab-consumo = mver-gsv06.
+        WHEN 7.
+          itab-consumo = mver-gsv07.
+        WHEN 8.
+          itab-consumo = mver-gsv08.
+        WHEN 9.
+          itab-consumo = mver-gsv09.
+        WHEN 10.
+          itab-consumo = mver-gsv10.
+        WHEN 11.
+          itab-consumo = mver-gsv11.
+        WHEN 12.
+          itab-consumo = mver-gsv12.
+      ENDCASE.
+*Mod.Javi Arce.Dic11.PS158510.ZME00 Divide by Zero Error
+      IF dias <> 0.
+        itab-consumod = itab-consumo / dias.
+      ELSE.
+        itab-consumod = 0.
+      ENDIF.
+*End Mod.Javi Arce.Dic11.PS158510.
+
+      IF itab-consumod <> 0.
+        itab-dias    = ( itab-kulab + itab-kuins + itab-kuein ) / itab-consumod.
+      ELSE.
+        itab-dias =  999.
+      ENDIF.
+*value
+*value
+      itab-consumov = itab-consumo * itab-stprs.
+* DAYS IN VALUE
+*Mod.Javi Arce.Dic11.PS158510.ZME00 Divide by Zero Error
+      IF dias <> 0.
+        itab-consumodv = itab-consumov / dias.
+      ELSE.
+        itab-consumodv = 0.
+      ENDIF.
+*End Mod.Javi Arce.Dic11.PS158510.
+      IF itab-consumodv <> 0.
+        itab-diasv    =  itab-salk3 / itab-consumodv.
+      ELSE.
+        itab-diasv =  999.
+      ENDIF.
+
+
+      IF itab-consumodv <> 0.
+        itab-diasv    =  itab-salk3 / itab-consumodv.
+      ELSE.
+        itab-diasv =  999.
+      ENDIF.
+
+      MODIFY itab.
+    ENDIF.
+*recepciones
+    SELECT * FROM ekpo WHERE matnr = itab-matnr AND werks = itab-werks.
+      SELECT * FROM ekbe WHERE ebeln = ekpo-ebeln AND ebelp = ekpo-ebelp AND
+                              vgabe = 1 AND budat >= inicio AND budat =< fin.
+        IF ekbe-shkzg = 'S'.
+          itab-wesmng = itab-wesmng + ekbe-menge.
+        ELSE.
+          itab-wesmng = itab-wesmng - ekbe-menge.
+        ENDIF.
+      ENDSELECT.
+    ENDSELECT.
+    MODIFY itab.
+  ENDLOOP.
+
+ENDFORM.                    " CONSUMO
+*working days calculation
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+
+FORM diasmes.
+  "* Begin of COMMENT - BY Tushar
+*  mesc(1) = 0.
+*  mesc+1(2) = p_mes.
+*  IF p_mes = sy-datum+4(2) AND p_ano = sy-datum(4).
+*    fin = sy-datum.
+*  ELSE.
+*    CALL FUNCTION 'LAST_DAY_IN_PERIOD_GET'
+*      EXPORTING
+*        i_gjahr        = p_ano
+**       I_MONMIT       = 00
+*        i_periv        = 'K3'
+*        i_poper        = mesc
+*      IMPORTING
+*        e_date         = fin
+*      EXCEPTIONS
+*        input_false    = 1
+*        t009_notfound  = 2
+*        t009b_notfound = 3
+*        OTHERS         = 4.
+*  ENDIF.
+  "* END of COMMENT - BY Tushar
+***********
+  " * Begin of fiscal period correction - Tushar
+  inicio = gv_date_from.
+  fin    = gv_date_to.
+
+  IF gv_cal_month = sy-datum+4(2)
+     AND gv_cal_year = sy-datum(4).
+    fin = sy-datum.
+  ENDIF.
+* End of fiscal period correction - Tushar
+  SELECT SINGLE * FROM t001w WHERE werks = werks-low.
+*  inicio+6(2) = '01'. "  "COMMENT - BY Tushar
+*  inicio(4) = p_ano.        "COMMENT - BY Tushar
+*  inicio+4(2) = p_mes.     "COMMENT - BY Tushar
+  CALL FUNCTION 'HOLIDAY_GET'
+    EXPORTING
+      holiday_calendar           = t001w-fabkl
+      factory_calendar           = t001w-fabkl
+      date_from                  = inicio
+      date_to                    = fin
+*    importing
+*     year_of_valid_from         =
+*     year_of_valid_to           =
+*     returncode                 =
+    TABLES
+      holidays                   = i_fiestas
+    EXCEPTIONS
+      factory_calendar_not_found = 1
+      holiday_calendar_not_found = 2
+      date_has_invalid_format    = 3
+      date_inconsistency         = 4
+      OTHERS                     = 5.
+  DESCRIBE TABLE i_fiestas LINES fiestas.
+*IF IT IS THE CURRENT MONTH, SUBTRACT THE DAYS REMABEGINNG UNTIL MONTH END
+*    IF P_MES = SY-DATUM+4(2) AND P_ANO = SY-DATUM(4).
+*    FECEND(4)  = SY-DATUM(4).
+*    FECEND+4(2) =  SY-DATUM+4(2) + 1.
+*    FECEND+6(2) = '01'.*
+
+*    FECEND = FECEND - 1.
+*    DIASR = FECEND - SY-DATUM.
+
+
+
+
+
+  diastotal = fin - inicio + 1.
+  dias = ( diastotal - fiestas ).
+  IF dias = 0.
+    dias = 31.
+  ENDIF.
+ENDFORM.                    " CONSUMO
+
+
+*&---------------------------------------------------------------------*
+*&      Form  SEARCH_M
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM buscarm.
+  anomes(4) = p_ano.
+  anomes+4(2) = p_mes.
+
+*
+  SELECT * FROM mkol
+    FOR ALL ENTRIES IN i_marc
+           WHERE werks = i_marc-werks
+             AND matnr = i_marc-matnr
+             AND lgort IN lgort
+             AND lifnr IN lifnr
+             AND charg = space
+             AND sobkz = 'M'.
+
+    CLEAR mkolx.
+    anomesk(4) = mkol-lfgja.
+    anomesk+4(2) = mkol-lfmon.
+
+    READ TABLE i_marc
+        WITH KEY werks = mkol-werks
+                 matnr = mkol-matnr.
+
+* Modification: Ignacio INC0287166. Add MRP Controller 29.07.2020 09:14:50
+    itab-dispo = i_marc-dispo.
+* End modification.INC0287166. Add MRP Controller 29.07.2020 09:14:50
+    itab-mmsta = i_marc-mmsta.
+
+*if the record is lower than or equal, this data is taken
+    IF anomesk <= anomes.
+      MOVE-CORRESPONDING mkol TO itab.
+      itab-kulab = mkol-slabs.
+      itab-kuins = mkol-sinsm.
+      itab-kuein = mkol-seinm.
+      itab-kunnr = mkol-lifnr.
+*          ITAB-NAME1_K = MKOL-LGORT.
+*          ITAB-LIFNRC = MKOL-LIFNR.
+      itab-d_tipo = 4.
+      APPEND itab.
+      CLEAR itab.
+    ELSE.
+*IF THERE IS NO RECORD IN THE CURRENT PERIOD, SEARCH IN HISTORY
+      READ TABLE i_mkolh
+        WITH KEY werks = mkol-werks
+                 matnr = mkol-matnr
+                 lgort = mkol-lgort
+                 lifnr = mkol-lifnr
+                 charg = mkol-charg "space
+                 sobkz = 'M'.
+      IF sy-subrc = 0.
+        mkol-slabs = i_mkolh-slabs.
+        mkol-sinsm = i_mkolh-sinsm.
+        mkol-seinm = i_mkolh-seinm.
+*              MOVE-CORRESPONDING MKOL TO ITAB.
+*Mod.Javi Arce.Dic11.PS158188.Subcontractor stock ZME00
+*        itab-kulab = mkol-slabs.
+*        itab-kuins = mkol-sinsm.
+*        itab-kuein = mkol-seinm.
+*        itab-kunnr = mkol-lifnr.
+        itab-kulab = i_mkolh-slabs.
+        itab-kuins = i_mkolh-sinsm.
+        itab-kuein = i_mkolh-seinm.
+        itab-kunnr = i_mkolh-lifnr.
+*End Mod.Javi Arce.Dic11.PS158188.
+*              ITAB-NAME1_K = MKOL-LGORT.
+*              ITAB-LIFNRC = MKOL-LIFNR.
+        itab-d_tipo = 4.
+        APPEND itab.
+        CLEAR itab.
+      ENDIF.
+    ENDIF.
+*    endif.
+  ENDSELECT.
+ENDFORM.                    " SEARCH_M
+
+
+
+************************************************************************
+
+
+*&---------------------------------------------------------------------*
+*&      Form  SEARCH_P
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM buscarp.
+  anomes(4) = p_ano.
+  anomes+4(2) = p_mes.
+*
+  SELECT  *
+    FROM mkol
+    FOR ALL ENTRIES IN i_marc
+      WHERE werks = i_marc-werks
+      AND   matnr = i_marc-matnr
+      AND   lgort IN lgort
+      AND   lifnr IN lifnr
+      AND   sobkz = 'K'.
+
+    anomesk(4)   = mkol-lfgja.
+    anomesk+4(2) = mkol-lfmon.
+
+    READ TABLE i_marc
+        WITH KEY werks = mkol-werks
+                 matnr = mkol-matnr.
+
+* Modification: Ignacio INC0287166. Add MRP Controller 29.07.2020 09:15:31
+    itab-dispo = i_marc-dispo.
+* End modification.INC0287166. Add MRP Controller 29.07.2020 09:15:31
+    itab-mmsta = i_marc-mmsta.
+
+*if the record is lower than or equal, this data is taken
+    IF anomesk <= anomes.
+      MOVE-CORRESPONDING mkol TO itab.
+*          ITAB-KUNNR = mkol-LGORT.
+      itab-kunnr = mkol-lifnr.
+*          ITAB-KULAB = mkol-LABST.
+*          ITAB-KUINS = mkol-INSME.
+*          ITAB-KUEIN = mkol-SPEME.
+      itab-kulab = mkol-slabs.
+      itab-kuins = mkol-sinsm.
+      itab-kuein = mkol-seinm.
+      itab-sobkz = 'K'.
+      itab-f_total = 'X'.
+      itab-d_tipo = 5.
+      APPEND itab.
+    ELSE.
+*IF THERE IS NO RECORD IN THE CURRENT PERIOD, SEARCH IN HISTORY
+      READ TABLE i_mkolh
+        WITH KEY werks = mkol-werks
+                 matnr = mkol-matnr
+                 lgort = mkol-lgort
+                 lifnr = mkol-lifnr
+                 charg = mkol-charg
+                 sobkz = 'K'.
+      IF sy-subrc = 0.
+        MOVE-CORRESPONDING i_mkolh TO itab.
+*Mod.Javi Arce.Dic11.PS158188.Subcontractor stock ZME00
+*        itab-kunnr = mkol-lifnr.
+*        itab-kulab = mkol-slabs.
+*        itab-kuins = mkol-sinsm.
+*        itab-kuein = mkol-seinm.
+        itab-kunnr = i_mkolh-lifnr.
+        itab-kulab = i_mkolh-slabs.
+        itab-kuins = i_mkolh-sinsm.
+        itab-kuein = i_mkolh-seinm.
+*End Mod.Javi Arce.Dic11.PS158188.
+
+        itab-sobkz = 'K'.
+        itab-f_total = 'X'.
+        itab-d_tipo = 5.
+        APPEND itab.
+      ENDIF.
+    ENDIF.
+  ENDSELECT.
+ENDFORM.                    " SEARCH_P
+
+*END JCRF2
+
+*&---------------------------------------------------------------------*
+*&      Form  CALCULATE_TRANSIT
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*&      Form  SEARCH_TRANSIT
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM buscartr.
+  anomes(4) = p_ano.
+  anomes+4(2) = p_mes.
+*
+  LOOP AT i_marc.
+
+    anomesk(4) = i_marc-lfgja.
+    anomesk+4(2) = i_marc-lfmon.
+
+*if the record is lower than or equal, this data is taken
+    IF anomesk <= anomes.
+      MOVE-CORRESPONDING i_marc TO itab.
+      itab-kunnr  = 'TRA'.
+      itab-kulab = i_marc-trame + i_marc-bwesb.
+      itab-kuins = 0.
+      itab-kuein = 0.
+      itab-sobkz = space.
+      itab-d_tipo = 1.
+      APPEND itab.
+    ELSE.
+*IF THERE IS NO RECORD IN THE CURRENT PERIOD, SEARCH IN HISTORY
+      READ TABLE i_march
+      WITH KEY werks = i_marc-werks
+               matnr = i_marc-matnr.
+      IF sy-subrc = 0.
+        MOVE-CORRESPONDING i_march TO itab.
+        itab-kunnr  = 'TRA'.
+        itab-kulab = i_march-trame + i_march-bwesb.
+        itab-kuins = 0.
+        itab-kuein = 0.
+        itab-sobkz = space.
+        itab-d_tipo = 1.
+        APPEND itab.
+      ENDIF.
+    ENDIF.
+
+  ENDLOOP.
+
+ENDFORM.                    " SEARCH_TRANSIT
+" NIVEL
+
+*Mod.Javi Arce.Feb11.PS124731-Historical data reading ZME00
+*&---------------------------------------------------------------------*
+*&      Form  f_get_data_marc
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_get_data_marc.
+  "We filter the materials that meet the selection parameters
+  SELECT *
+    FROM marc AS mc
+  WHERE mc~matnr IN matnr
+    AND mc~werks IN werks
+    AND mc~mmsta IN mmsta
+    AND mc~dispo IN dispo
+    "AM 19 XXMGA-Stock control outside min/max
+    AND mc~mabst IN r_mabst
+    AND mc~eisbe IN r_eisbe.
+    "END AM 19 XXMGA-Stock control outside min/max
+    MOVE-CORRESPONDING marc TO i_marc.
+    IF bklas[] IS INITIAL.
+      APPEND i_marc.
+    ELSE.
+      "Comprobamos si el material se corresponde
+      "to the specified valuation category
+      DATA lc_matnr LIKE mara-matnr.
+      SELECT SINGLE mw~matnr INTO lc_matnr
+        FROM mbew AS mw
+        INNER JOIN t001w AS tw
+        ON tw~bwkey = mw~bwkey
+        WHERE mw~matnr = i_marc-matnr
+      AND tw~werks = i_marc-werks
+      AND mw~bklas IN bklas.
+      IF sy-subrc = 0.
+        APPEND i_marc.
+      ENDIF.
+    ENDIF.
+  ENDSELECT.
+
+
+  IF i_marc IS INITIAL
+    AND (
+    matnr IS NOT INITIAL OR
+    werks IS NOT INITIAL OR
+    mmsta IS NOT INITIAL OR
+    dispo IS NOT INITIAL OR
+    bklas IS NOT INITIAL
+    ).
+    "If no record was found in MARC, we add a material
+    " que no existe, para que no se quede colgado en el FOR ALL ENTRIES
+    i_marc-werks = 'XXX'.
+    i_marc-matnr = 'XXXXXX'.
+    APPEND i_marc.
+  ENDIF.
+ENDFORM.                    "f_get_data_marc
+
+*&---------------------------------------------------------------------*
+*&      Form  f_get_historical_data
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_get_historical_data.
+  REFRESH i_werks.
+  anomes(4) = p_ano.
+  anomes+4(2) = p_mes.
+  DATA: anomes_w(6) TYPE c.
+  SELECT t0~bukrs tw~werks mv~lfgja mv~lfmon
+    FROM t001k AS t0
+    INNER JOIN
+    marv AS mv
+    ON mv~bukrs = t0~bukrs
+    INNER JOIN
+    t001w AS tw
+    ON tw~werks = t0~bwkey
+   INTO (i_werks-bukrs, i_werks-werks, i_werks-lfgja, i_werks-lfmon)
+   WHERE tw~werks IN werks.
+    anomes_w(4) = i_werks-lfgja.
+    anomes_w+4(2) = i_werks-lfmon.
+    "If the selected period is lower than the active period
+    " => We calculate historical data.
+    IF anomes < anomes_w.
+      "Storage location stock
+      IF sobkz_a = 'X'.
+        PERFORM f_get_historical_data_mardh.
+      ENDIF.
+      "Customer consignment stock
+      IF sobkz_w = 'X'.
+        PERFORM f_get_historical_data_mskuh.
+      ENDIF.
+      "Subcontractor stock
+      IF sobkz_v = 'X'.
+        PERFORM f_get_historical_data_mslbh.
+      ENDIF.
+      "Returnable packaging stock or vendor consignment stock
+      IF sobkz_m = 'X' OR sobkz_p = 'X'.
+        PERFORM f_get_historical_data_mkolh.
+      ENDIF.
+      "Stock en Transit
+      IF sobkz_t = 'X'.
+        PERFORM f_get_historical_data_march.
+      ENDIF.
+    ENDIF.
+
+    APPEND i_werks.
+  ENDSELECT.
+
+ENDFORM.                    "f_get_historical_data
+
+*&---------------------------------------------------------------------*
+*&      Form  f_get_historical_data_mardh
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_get_historical_data_mardh.
+  DATA: anomes_aux(6) TYPE c.
+
+  "Go to MARD to check whether it has the selected month information
+  SELECT *
+    FROM mard
+    WHERE werks = i_werks-werks
+    AND matnr IN matnr
+    AND lgort IN lgort.
+    anomes_aux(4)   = mard-lfgja.
+    anomes_aux+4(2) = mard-lfmon.
+    "If the MARD period is greater than the consulted period, search in MARDH
+    IF anomes_aux > anomes.
+      SELECT *
+        FROM mardh
+        WHERE werks = mard-werks
+          AND matnr = mard-matnr
+          AND lgort = mard-lgort
+          AND lfgja <= p_ano
+      ORDER BY lfgja DESCENDING lfmon DESCENDING.
+        anomes_aux(4)   = mardh-lfgja.
+        anomes_aux+4(2) = mardh-lfmon.
+        "Keep the data from months before the selected period
+        IF anomes_aux <= anomes.
+          READ TABLE i_mardh
+          WITH KEY matnr = mardh-matnr
+                   werks = mardh-werks
+                   lgort = mardh-lgort.
+          "Only insert the most recent record
+          " (because it is sorted by year-month in descending order )
+          IF sy-subrc <> 0.
+            MOVE-CORRESPONDING mardh TO i_mardh.
+            "If the found month is lower than the selected month,
+            " => search for movements performed between both periods
+            IF anomes_aux < anomes.
+              DATA: d_bdate LIKE sy-datum,
+                    d_edate LIKE sy-datum.
+              CONCATENATE anomes_aux '01' INTO d_bdate.
+              PERFORM f_get_last_day_of_months
+                USING    d_bdate
+                CHANGING d_edate.
+
+              PERFORM f_get_movements_mseg
+                USING mardh-matnr
+                      mardh-werks
+                      mardh-lgort
+                      ''
+                      d_edate
+                      d_mm_edate
+*                   BEGIN - FA INC0371925 11.08.2021
+                      space
+*                   END - FA INC0371925 11.08.2021
+                 CHANGING i_mardh-labst.
+            ENDIF.
+            APPEND i_mardh.
+          ENDIF.
+          EXIT.
+        ENDIF.
+      ENDSELECT.
+    ENDIF.
+  ENDSELECT.
+
+ENDFORM.                    "f_get_historical_data_mardh
+
+*&---------------------------------------------------------------------*
+*&      Form  f_get_historical_data_mkolh
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_get_historical_data_mkolh.
+  DATA: anomes_aux(6) TYPE c.
+  SELECT *
+  FROM mkol
+  WHERE werks = i_werks-werks
+    AND matnr IN matnr
+    AND lgort IN lgort
+    AND lifnr IN lifnr.
+*     BEGIN - FA INC0371925 11.08.2021
+*    AND charg = space
+*     END - FA INC0371925 11.08.2021
+    anomes_aux(4)   = mkol-lfgja.
+    anomes_aux+4(2) = mkol-lfmon.
+    "If the MKOL period is greater than the consulted period, search in MKOLH
+    IF anomes_aux > anomes.
+      SELECT *
+        FROM mkolh
+        WHERE werks = mkol-werks
+          AND matnr = mkol-matnr
+          AND lgort = mkol-lgort
+          AND lifnr = mkol-lifnr
+*     BEGIN - FA INC0371925 11.08.2021
+          AND charg = mkol-charg "space
+*     END - FA INC0371925 11.08.2021
+          AND lfgja <= p_ano
+          ORDER BY lfgja DESCENDING lfmon DESCENDING .
+        anomes_aux(4)   = mkolh-lfgja.
+        anomes_aux+4(2) = mkolh-lfmon.
+        "Keep the data from months before the selected period
+        IF anomes_aux <= anomes.
+          READ TABLE i_mkolh
+          WITH KEY matnr = mkolh-matnr
+                   werks = mkolh-werks
+                   lgort = mkolh-lgort
+                   charg = mkolh-charg "space
+                   sobkz = mkolh-sobkz
+                   lifnr = mkolh-lifnr.
+          "Only insert the most recent record
+          " (because it is sorted by year-month in descending order )
+          IF sy-subrc <> 0.
+            MOVE-CORRESPONDING mkolh TO i_mkolh.
+            "If the found month is lower than the selected month,
+            " => search for movements performed between both periods
+            IF anomes_aux < anomes.
+              DATA: d_bdate LIKE sy-datum,
+                    d_edate LIKE sy-datum.
+              CONCATENATE anomes_aux '01' INTO d_bdate.
+              PERFORM f_get_last_day_of_months
+                USING    d_bdate
+                CHANGING d_edate.
+              IF mkolh-charg IS INITIAL.
+                PERFORM f_get_movements_mseg
+                USING mkolh-matnr
+                      mkolh-werks
+                      mkolh-lgort
+                      mkolh-sobkz
+                      d_edate
+                      d_mm_edate
+*                   BEGIN - FA INC0371925 11.08.2021
+                      mkolh-charg
+*                   END - FA INC0371925 11.08.2021
+                      CHANGING i_mkolh-slabs.
+              ELSE.
+*              BEGIN - FA INC0371925 11.08.2021
+                PERFORM f_get_movements_mseg
+                  USING mkolh-matnr
+                        mkolh-werks
+                        mkolh-lgort
+                        mkolh-sobkz
+                        d_mm_bdate " Changed to selection month start date
+                        d_mm_edate
+                        mkolh-charg
+                   CHANGING i_mkolh-slabs.
+*                END - FA INC0371925 11.08.2021
+              ENDIF.
+            ENDIF.
+            APPEND i_mkolh.
+          ENDIF.
+          EXIT.
+        ENDIF.
+      ENDSELECT.
+    ENDIF.
+  ENDSELECT.
+ENDFORM.                    "f_get_historical_data_mkolh
+
+*&---------------------------------------------------------------------*
+*&      Form  f_get_historical_data_mslbh
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_get_historical_data_mslbh.
+  DATA: anomes_aux(6) TYPE c.
+
+  SELECT *
+  FROM mslbh
+  WHERE werks = i_werks-werks
+    AND matnr IN matnr
+    AND lifnr IN lifnr
+    AND lfgja <= p_ano
+    ORDER BY lfgja DESCENDING lfmon DESCENDING .
+    anomes_aux(4)   = mslbh-lfgja.
+    anomes_aux+4(2) = mslbh-lfmon.
+    "Keep the data from months before the selected period
+    IF anomes_aux <= anomes.
+      READ TABLE i_mslbh
+      WITH KEY matnr = mslbh-matnr
+               werks = mslbh-werks
+               lifnr = mslbh-lifnr
+               charg = mslbh-charg.
+      "Only insert the most recent record
+      " (because it is sorted by year-month in descending order )
+      IF sy-subrc <> 0.
+        MOVE-CORRESPONDING mslbh TO i_mslbh.
+        APPEND i_mslbh.
+      ENDIF.
+    ENDIF.
+  ENDSELECT.
+ENDFORM.                    "f_get_historical_data_mslbh
+
+*&---------------------------------------------------------------------*
+*&      Form  f_get_historical_data_mskuh
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_get_historical_data_mskuh.
+  DATA: anomes_aux(6) TYPE c.
+
+  SELECT *
+    FROM msku
+    WHERE werks = i_werks-werks
+      AND matnr IN matnr
+      AND kunnr IN kunnr.
+    anomes_aux(4)   = msku-lfgja.
+    anomes_aux+4(2) = msku-lfmon.
+    "If the MSKU period is greater than the consulted period, search in MSKUH
+    IF anomes_aux > anomes.
+
+      SELECT *
+      FROM mskuh
+      WHERE werks = msku-werks
+        AND matnr = msku-matnr
+        AND charg = msku-charg
+        AND kunnr = msku-kunnr
+        AND lfgja <= p_ano
+        ORDER BY lfgja DESCENDING lfmon DESCENDING .
+        anomes_aux(4)   = mskuh-lfgja.
+        anomes_aux+4(2) = mskuh-lfmon.
+        "Keep the data from months before the selected period
+        IF anomes_aux <= anomes.
+          READ TABLE i_mskuh
+          WITH KEY matnr = mskuh-matnr
+                   werks = mskuh-werks
+                   kunnr = mskuh-kunnr
+                   charg = mskuh-charg
+                   .
+          "Only insert the most recent record
+          " (because it is sorted by year-month in descending order )
+          IF sy-subrc <> 0.
+            MOVE-CORRESPONDING mskuh TO i_mskuh.
+            "If the found month is lower than the selected month,
+            " => search for movements performed between both periods
+            IF anomes_aux < anomes.
+              DATA: d_bdate LIKE sy-datum,
+                    d_edate LIKE sy-datum.
+              CONCATENATE anomes_aux '01' INTO d_bdate.
+              PERFORM f_get_last_day_of_months
+                USING    d_bdate
+                CHANGING d_edate.
+
+              PERFORM f_get_movements_mseg_v2
+              USING mskuh-matnr
+                    mskuh-werks
+                    ''
+                    'W'
+                    d_edate
+                    d_mm_edate
+*                   BEGIN - FA INC0371925 11.08.2021
+                    mskuh-charg
+                    mskuh-kunnr
+*                   END - FA INC0371925 11.08.2021
+               CHANGING i_mskuh-kulab.
+            ENDIF.
+            APPEND i_mskuh.
+          ENDIF.
+        ENDIF.
+      ENDSELECT.
+    ENDIF.
+  ENDSELECT.
+ENDFORM.                    "f_get_historical_data_mskuh
+
+*&---------------------------------------------------------------------*
+*&      Form  f_get_historical_data_march
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_get_historical_data_march.
+  DATA: anomes_aux(6) TYPE c.
+  SELECT *
+  FROM march
+  WHERE werks = i_werks-werks
+    AND matnr IN matnr
+    AND lfgja <= p_ano
+    ORDER BY lfgja DESCENDING lfmon DESCENDING .
+    anomes_aux(4)   = march-lfgja.
+    anomes_aux+4(2) = march-lfmon.
+    "Keep the data from months before the selected period
+    IF anomes_aux <= anomes.
+      READ TABLE i_march
+      WITH KEY matnr = march-matnr
+               werks = march-werks.
+      "Only insert the most recent record
+      " (because it is sorted by year-month in descending order )
+      IF sy-subrc <> 0.
+        MOVE-CORRESPONDING march TO i_march.
+        APPEND i_march.
+      ENDIF.
+    ENDIF.
+  ENDSELECT.
+ENDFORM.                    "f_get_historical_data_march
+
+*&---------------------------------------------------------------------*
+*&      Form  f_get_last_day_of_months
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_MM_BDATE text
+*      -->P_MM_EDATE text
+*----------------------------------------------------------------------*
+FORM f_get_last_day_of_months
+    USING    p_mm_bdate LIKE sy-datum
+    CHANGING p_mm_edate LIKE sy-datum.
+
+  CLEAR p_mm_edate.   "added by tushar
+
+  CALL FUNCTION 'LAST_DAY_OF_MONTHS'
+    EXPORTING
+      day_in            = p_mm_bdate
+    IMPORTING
+      last_day_of_month = p_mm_edate
+    EXCEPTIONS                               "* Begin of exception handling - Tushar
+      day_in_no_date    = 1
+      OTHERS            = 2.
+
+  IF sy-subrc <> 0.
+    CLEAR p_mm_edate.
+    MESSAGE 'Unable to determine last day of month'
+      TYPE 'E'.
+  ENDIF.                                   "* End of exception handling - Tushar
+
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  f_get_movements_mseg
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_MATNR    text
+*      -->P_WERKS    text
+*      -->P_LGORT    text
+*      -->P_SOBKZ    text
+*      -->P_BDATE    text
+*      -->P_EDATE    text
+*      -->P_MENGE    text
+*----------------------------------------------------------------------*
+FORM f_get_movements_mseg
+  USING p_matnr LIKE mseg-matnr
+        p_werks LIKE mseg-werks
+        p_lgort LIKE mseg-lgort
+        p_sobkz LIKE mseg-sobkz
+        p_bdate LIKE sy-datum
+        p_edate LIKE sy-datum
+*  BEGIN - FA INC0371925 11.08.2021
+        p_charg LIKE mseg-charg
+*  END - FA INC0371925 11.08.2021
+  CHANGING p_menge LIKE mseg-menge.
+  DATA: d_menge LIKE mseg-menge,
+        d_shkzg LIKE mseg-shkzg.
+
+*  If batch is empty, same as before
+  IF p_charg IS INITIAL.
+
+    SELECT ms~shkzg ms~menge
+    INTO (d_shkzg, d_menge )
+    FROM mseg AS ms
+     INNER JOIN mkpf AS mk
+    ON mk~mblnr = ms~mblnr
+    AND mk~mjahr = ms~mjahr
+  WHERE ms~matnr = p_matnr
+    AND ms~werks = p_werks
+    AND ms~lgort = p_lgort
+    AND ms~sobkz = p_sobkz
+    AND mk~budat > p_bdate " Greater, because we take the last day of the previous month
+    AND mk~budat <= p_edate.
+      IF d_shkzg = 'H'.
+        p_menge = p_menge - d_menge.
+      ELSE.
+        p_menge = p_menge + d_menge.
+      ENDIF.
+    ENDSELECT.
+
+*  If it is not added in the MSEG search
+  ELSE.
+
+    SELECT ms~shkzg ms~menge
+      INTO (d_shkzg, d_menge )
+      FROM mseg AS ms
+       INNER JOIN mkpf AS mk
+      ON mk~mblnr = ms~mblnr
+      AND mk~mjahr = ms~mjahr
+    WHERE ms~matnr = p_matnr
+      AND ms~werks = p_werks
+      AND ms~lgort = p_lgort
+      AND ms~charg = p_charg
+      AND ms~sobkz = p_sobkz
+      AND mk~budat > p_bdate " Greater, because we take the last day of the previous month
+      AND mk~budat <= p_edate.
+      IF d_shkzg = 'H'.
+        p_menge = p_menge - d_menge.
+      ELSE.
+        p_menge = p_menge + d_menge.
+      ENDIF.
+    ENDSELECT.
+  ENDIF.
+
+ENDFORM.                    "f_get_movements_mseg
+
+*&---------------------------------------------------------------------*
+*&      Form  f_get_movements_mseg
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_MATNR    text
+*      -->P_WERKS    text
+*      -->P_LGORT    text
+*      -->P_SOBKZ    text
+*      -->P_BDATE    text
+*      -->P_EDATE    text
+*      -->P_MENGE    text
+*----------------------------------------------------------------------*
+FORM f_get_movements_mseg_v2
+  USING p_matnr LIKE mseg-matnr
+        p_werks LIKE mseg-werks
+        p_lgort LIKE mseg-lgort
+        p_sobkz LIKE mseg-sobkz
+        p_bdate LIKE sy-datum
+        p_edate LIKE sy-datum
+*  BEGIN - FA INC0371925 11.08.2021
+        p_charg LIKE mseg-charg
+        p_kunnr LIKE mseg-kunnr
+*  END - FA INC0371925 11.08.2021
+  CHANGING p_menge LIKE mseg-menge.
+  DATA: d_menge LIKE mseg-menge,
+        d_shkzg LIKE mseg-shkzg.
+
+*  If batch is empty, same as before
+  IF p_charg IS INITIAL.
+
+    SELECT ms~shkzg ms~menge
+    INTO (d_shkzg, d_menge )
+    FROM mseg AS ms
+     INNER JOIN mkpf AS mk
+    ON mk~mblnr = ms~mblnr
+    AND mk~mjahr = ms~mjahr
+  WHERE ms~matnr = p_matnr
+    AND ms~werks = p_werks
+    AND ms~lgort = p_lgort
+    AND ms~sobkz = p_sobkz
+    AND mk~budat > p_bdate " Greater, because we take the last day of the previous month
+    AND mk~budat <= p_edate.
+      IF d_shkzg = 'H'.
+        p_menge = p_menge - d_menge.
+      ELSE.
+        p_menge = p_menge + d_menge.
+      ENDIF.
+    ENDSELECT.
+
+*  If it is not added in the MSEG search
+  ELSE.
+
+    DATA lt_mseg TYPE TABLE OF mseg WITH HEADER LINE.
+    CLEAR lt_mseg.
+    REFRESH lt_mseg.
+
+    SELECT *
+      INTO CORRESPONDING FIELDS OF TABLE lt_mseg
+      FROM mseg AS ms
+       INNER JOIN mkpf AS mk
+      ON mk~mblnr = ms~mblnr
+      AND mk~mjahr = ms~mjahr
+    WHERE ms~matnr = p_matnr
+      AND ms~werks = p_werks
+      AND ms~lgort = p_lgort
+      AND ms~charg = p_charg
+      AND ms~sobkz = p_sobkz
+      AND ms~kunnr = p_kunnr
+    AND mk~budat > p_bdate " Greater, because we take the last day of the previous month
+    AND mk~budat <= p_edate.
+    LOOP AT lt_mseg.
+      IF lt_mseg-shkzg = 'H'.
+        p_menge = p_menge - lt_mseg-menge.
+      ELSE.
+        p_menge = p_menge + lt_mseg-menge.
+      ENDIF.
+    ENDLOOP.
+
+  ENDIF.
+
+ENDFORM.                    "f_get_movements_mseg_v2
+
+*End Mod.Javi Arce.Feb11.PS124731
+*&---------------------------------------------------------------------*
+*&      Form  F_VALIDATE_WERKS
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM f_validate_werks .
+  REFRESH: lt_t001wk.
+  SELECT tk~bukrs tk~bwkey tw~werks tw~name1 t1~waers
+    INTO CORRESPONDING FIELDS OF TABLE lt_t001wk
+    FROM t001 AS t1
+    INNER JOIN t001k AS tk
+      ON t1~bukrs = tk~bukrs
+    INNER JOIN t001w AS tw
+  ON tk~bwkey = tw~bwkey
+  WHERE tw~werks IN werks.
+  REFRESH: werks.
+  CLEAR: werks.
+  werks-sign = 'I'.
+  werks-option = 'EQ'.
+  LOOP AT lt_t001wk INTO ls_t001wk.
+
+    AUTHORITY-CHECK OBJECT 'M_MATE_WRK'
+    ID 'ACTVT' FIELD '03'
+    ID 'WERKS' FIELD ls_t001wk-werks.
+    IF sy-subrc = 0.
+      werks-low = ls_t001wk-werks.
+      APPEND werks.
+    ENDIF.
+  ENDLOOP.
+  IF werks[] IS INITIAL.
+    MESSAGE e848(m3).
+  ENDIF.
+ENDFORM.                    " F_VALIDATE_WERKS
+*&---------------------------------------------------------------------*
+*&      Form  REFRESH_DATA
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM refresh_data .
+* Get grid reference
+  IF ob_grid IS INITIAL .
+    CALL FUNCTION 'GET_GLOBALS_FROM_SLVC_FULLSCR'
+      IMPORTING
+        e_grid = ob_grid.
+  ENDIF.
+
+  IF ob_grid IS NOT INITIAL. "Sanity Test
+*  PERFORM select_data .
+    REFRESH: itab, list.
+    PERFORM data_selection.
+    PERFORM calculate_and_colorize.
+    CALL METHOD ob_grid->refresh_table_display.
+*  PERFORM catalogo.
+*  PERFORM display_data .
+  ENDIF.
+  IF rb_list = 'X'.
+* Call the program again
+    SUBMIT zm07mkon WITH matnr IN matnr
+                   WITH bismt IN bismt
+                   WITH werks IN werks
+                   WITH lgort IN lgort
+*BEGIN-20201222-ASB Include Material Type
+                   WITH mtart IN mtart
+*END-20201222-ASB Include Material Type
+                   WITH kunnr IN kunnr
+                   WITH lifnr IN lifnr
+                   WITH bklas IN bklas
+                   WITH dispo IN dispo
+                   WITH mmsta IN mmsta
+                   WITH matkl IN matkl
+                   WITH s_prdha IN s_prdha
+                   WITH fec IN fec
+                   WITH p_mes = p_mes
+                   WITH p_ano = p_ano
+                   WITH sobkz_a = sobkz_a
+                   WITH sobkz_w = sobkz_w
+                   WITH sobkz_v = sobkz_v
+                   WITH sobkz_m = sobkz_m
+                   WITH sobkz_t = sobkz_t
+                   WITH sobkz_p = sobkz_p
+                   WITH zero = zero
+                   WITH sobkz_pp = sobkz_pp
+                   WITH lminb_m = lminb_m
+                   WITH rb_list = rb_list
+                   WITH rb_alv = rb_alv
+                   WITH alv_def = alv_def
+                   WITH p_refre = p_refre
+                   WITH p_time = p_time.
+
+
+
+*    PERFORM catalogo.
+*    PERFORM display_data .
+  ENDIF.
+ENDFORM.                    " REFRESH_DATA
+
+FORM f_get_berw1 USING p_werks p_matnr CHANGING p_berw1.
+
+*  AUTHORITY-CHECK OBJECT 'M_MTDI_ORG'
+*       ID 'MDAKT' FIELD 'A' "DUMMY "FIELD space
+*       ID 'WERKS' FIELD p_werks
+*       ID 'DISPO' DUMMY.
+*  IF sy-subrc EQ 0.
+  DATA:
+    l_cm61w LIKE cm61w,
+    l_mt61d LIKE mt61d,
+    l_cm61x LIKE cm61x,
+    l_t399d LIKE t399d,
+    l_cm61b TYPE m61x_cm61b,
+    l_mdkp  LIKE  mdkp,
+    mdpsx   LIKE TABLE OF mdps.
+  READ TABLE i_werks WITH KEY werks = itab-werks.
+  CLEAR itab-berw1.
+  IF sy-subrc = 0.
+    IF p_ano > i_werks-lfgja OR
+      ( p_ano = i_werks-lfgja AND p_mes >= i_werks-lfmon ).
+      "If we are consulting the active month, search for coverage
+
+      CLEAR:
+        l_cm61w,
+        l_mt61d,
+        l_cm61x,
+        l_t399d,
+        l_cm61b,
+        l_mdkp,
+        mdpsx.
+      REFRESH mdpsx.
+      MOVE 'B4'    TO l_cm61x-plauf.
+      MOVE 'B'   TO l_cm61x-plobj.
+      MOVE sy-datlo TO l_cm61x-dispd.
+      CALL FUNCTION 'MD_READ_PLANT'
+        EXPORTING
+          ewerks = p_werks
+          ecm61x = l_cm61x
+        IMPORTING
+          icm61w = l_cm61w
+          it399d = l_t399d
+        EXCEPTIONS
+          error  = 1.
+      IF sy-subrc = 0.
+        CALL FUNCTION 'MD_READ_MATERIAL_SIMPLE'
+          EXPORTING
+            ewerks                      = p_werks
+            ematnr                      = p_matnr
+            eberid                      = space
+          CHANGING
+            cmt61d                      = l_mt61d
+            ccm61b                      = l_cm61b
+          EXCEPTIONS
+            material_mrp_area_not_found = 1
+            missing_parameter           = 2
+            material_plant_not_found    = 3
+            material_mrp_area_deleted   = 4.
+        IF sy-subrc = 0.
+
+*--> stock requirements list
+          CALL FUNCTION 'AUFBAUEN_MDPSX_ANZEIGEN'
+            EXPORTING
+              emt61d        = l_mt61d
+              ecm61x        = l_cm61x
+              ecm61w        = l_cm61w
+              et399d        = l_t399d
+              ecm61b        = l_cm61b
+              "esfilt        = l_sfilt
+            IMPORTING
+              imdkp         = l_mdkp
+              "imt61d        = l_mt61d
+              "icm61m        = l_cm61m
+              "imdsta        = l_mdsta
+            TABLES
+              mdpsx         = mdpsx
+            EXCEPTIONS
+              error_message = 01
+              OTHERS        = 02.
+          IF sy-subrc = 0.
+            DATA: lv_berid TYPE berid.
+            WRITE p_werks TO lv_berid.
+            CALL FUNCTION 'MD_STOCK_REQUIREMENTS_LIST_API'
+              EXPORTING
+                matnr  = p_matnr
+                werks  = p_werks
+                berid  = lv_berid
+              IMPORTING
+                e_mdkp = l_mdkp.
+            IF sy-subrc = 0.
+              p_berw1 = l_mdkp-berw1.
+            ENDIF.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+*  ENDIF.
+ENDFORM.
+
+FORM f_get_stock_data.
+  REFRESH: lt_mbew,
+         lt_mard,
+         lt_mkol,
+         lt_mslb,
+         lt_msku,
+         lt_mska,
+         lt_marc,
+         lt_makt.
+  DATA: lv_get_mkol.
+  CLEAR: lv_get_mkol.
+  IF sobkz_m IS NOT INITIAL OR sobkz_p IS NOT INITIAL.
+    "Returnable packaging or vendor consignment
+    lv_get_mkol = abap_true.
+  ENDIF.
+  CALL FUNCTION 'ZGASSI_ZGET_MBEW' "'/GASSI/ZGET_MBEW'
+    EXPORTING
+      p_year          = p_ano
+      p_month         = p_mes
+      p_get_mard      = sobkz_a
+      p_get_mkol      = lv_get_mkol
+      p_get_mslb      = sobkz_v
+      p_get_msku      = sobkz_w
+      "p_get_mska      = '' "'X'
+      p_get_marc      = abap_true
+      "p_get_s032 = '' "'X'
+      p_get_makt      = abap_true
+      p_get_all_bklas = abap_true
+      p_get_not_val   = abap_true
+      p_get_zero      = zero
+    TABLES
+      rg_werks        = werks
+      rg_matnr        = matnr
+      rg_bklas        = bklas
+      i_mbew          = lt_mbew
+      i_mard          = lt_mard
+      i_mkol          = lt_mkol
+      i_mslb          = lt_mslb
+      i_msku          = lt_msku
+      "i_mska          = lt_mska
+      i_marc          = lt_marc
+      "i_s032     = lt_s032
+      i_makt          = lt_makt
+    EXCEPTIONS
+      no_data         = 1
+      OTHERS          = 2.
+*  PERFORM f_correct_material_status. " added by tushar
+
+*REMOVE MATERIALS THAT DO NOT CORRESPOND TO THE SELECTED TYPE
+  DELETE: lt_mbew WHERE bklas NOT IN bklas.
+
+ENDFORM.
+
+FORM f_get_storage_stock.
+
+  DATA: ls_mard2 TYPE mard,
+        lv_labst TYPE labst.
+  LOOP AT lt_mard INTO ls_mard
+    WHERE lgort IN lgort.
+
+    CLEAR itab.
+    READ TABLE lt_t001wk INTO ls_t001wk
+      WITH KEY werks = ls_mard-werks.
+    READ TABLE lt_marc INTO ls_marc
+      WITH KEY werks = ls_mard-werks
+               matnr = ls_mard-matnr.
+    MOVE-CORRESPONDING ls_marc TO itab.
+
+    IF p_berw1 IS NOT INITIAL.
+      PERFORM f_get_berw1 USING itab-werks itab-matnr CHANGING itab-berw1.
+    ENDIF.
+
+    MOVE-CORRESPONDING ls_mard TO itab.
+    itab-kunnr  = ls_mard-lgort.
+    itab-kulab = ls_mard-labst + ls_mard-umlme.
+    itab-kuins = ls_mard-insme.
+    itab-kuein = ls_mard-speme.
+    itab-sobkz = space.
+    itab-d_tipo = 1.
+    IF ls_mard-lminb = 0.
+      ls_mard-lminb = ls_marc-minbe.
+    ENDIF.
+    "If we only want materials with reorder point
+    IF ls_mard-lminb IS INITIAL AND sobkz_pp = 'X'.
+      CONTINUE.
+    ENDIF.
+    DATA: lv_append_record.
+    lv_append_record = abap_true.
+    CLEAR lv_labst.
+    "Search total stock in all storage locations
+    LOOP AT lt_mard INTO ls_mard2
+      WHERE werks = itab-werks
+        AND matnr = itab-matnr.
+      lv_labst = lv_labst + ls_mard2-labst.
+    ENDLOOP.
+    "AM 19 XXMGA-Stock control outside min/max
+    IF lminb_m IS NOT INITIAL.
+      IF ls_mard-lminb < lv_labst .
+        "if total stock is higher than the reorder point, we do not add it
+        CLEAR lv_append_record.
+      ENDIF.
+    ENDIF.
+    IF p_max IS NOT INITIAL.
+      IF itab-mabst > lv_labst OR itab-mabst IS INITIAL.
+        "if unrestricted-use stock is lower than maximum stock
+        "(or maximum stock has not been indicated)  we do not add it
+        CLEAR lv_append_record.
+      ENDIF.
+    ENDIF.
+    IF p_safe IS NOT INITIAL.
+      IF itab-eisbe < lv_labst OR itab-eisbe IS INITIAL.
+        "If unrestricted-use stock is higher than safety stock
+        "(or safety stock has not been indicated) we do not add it
+        CLEAR lv_append_record.
+      ENDIF.
+    ENDIF.
+    IF lv_append_record IS NOT INITIAL.
+      APPEND itab.
+    ENDIF.
+  ENDLOOP.
+ENDFORM.
+
+FORM f_get_customer_stock.
+  LOOP AT lt_msku INTO ls_msku
+    WHERE kunnr IN kunnr.
+    READ TABLE lt_marc INTO ls_marc
+            WITH KEY werks = ls_msku-werks
+                     matnr = ls_msku-matnr.
+    MOVE-CORRESPONDING ls_marc TO itab.
+    MOVE-CORRESPONDING ls_msku TO itab.
+    itab-d_tipo = 2.
+    APPEND itab.
+  ENDLOOP.
+
+ENDFORM.
+FORM f_get_subcontractor_stock.
+  LOOP AT lt_mslb INTO ls_mslb
+    WHERE lifnr IN lifnr.
+    READ TABLE lt_marc INTO ls_marc
+                WITH KEY werks = ls_mslb-werks
+                         matnr = ls_mslb-matnr.
+    MOVE-CORRESPONDING ls_marc TO itab.
+    MOVE-CORRESPONDING ls_mslb TO itab.
+    itab-kunnr = ls_mslb-lifnr.
+    itab-kulab = ls_mslb-lblab.
+    itab-kuins = ls_mslb-lbins.
+    itab-kuein = ls_mslb-lbein.
+    itab-sobkz = 'O'.
+    itab-d_tipo = 3.
+    APPEND itab.
+  ENDLOOP.
+ENDFORM.
+FORM f_get_returnable_pack.
+  LOOP AT lt_mkol INTO ls_mkol
+    WHERE lgort IN lgort
+      AND lifnr IN lifnr
+      AND charg = space
+      AND sobkz = 'M'.
+    READ TABLE lt_marc INTO ls_marc
+                WITH KEY werks = ls_mkol-werks
+                         matnr = ls_mkol-matnr.
+    MOVE-CORRESPONDING ls_marc TO itab.
+    MOVE-CORRESPONDING ls_mkol TO itab.
+    itab-kulab = ls_mkol-slabs.
+    itab-kuins = ls_mkol-sinsm.
+    itab-kuein = ls_mkol-seinm.
+    itab-kunnr = ls_mkol-lifnr.
+    itab-d_tipo = 4.
+    APPEND itab.
+  ENDLOOP.
+ENDFORM.
+
+FORM f_get_vendor_cons_stock.
+
+  LOOP AT lt_mkol INTO ls_mkol
+    WHERE lgort IN lgort
+      AND lifnr IN lifnr
+      AND sobkz = 'K'.
+    READ TABLE lt_marc INTO ls_marc
+                WITH KEY werks = ls_mkol-werks
+                         matnr = ls_mkol-matnr.
+    MOVE-CORRESPONDING ls_marc TO itab.
+    MOVE-CORRESPONDING ls_mkol TO itab.
+    itab-kulab = ls_mkol-slabs.
+    itab-kuins = ls_mkol-sinsm.
+    itab-kuein = ls_mkol-seinm.
+    itab-kunnr = ls_mkol-lifnr.
+    itab-sobkz = 'K'.
+    itab-f_total = 'X'.
+    itab-d_tipo = 5.
+    APPEND itab.
+  ENDLOOP.
+
+ENDFORM.
+FORM f_get_transit_stock.
+* Clear the work area to avoid carrying unwanted values
+  CLEAR itab. "CSDPASAPD-1144
+
+  LOOP AT lt_marc INTO ls_marc.
+    MOVE-CORRESPONDING ls_marc TO itab.
+    itab-kunnr  = 'TRA'.
+    itab-kulab = ls_marc-trame + ls_marc-bwesb.
+    itab-kuins = 0.
+    itab-kuein = 0.
+    itab-sobkz = space.
+    itab-d_tipo = 1.
+    APPEND itab.
+  ENDLOOP.
+ENDFORM.
+
+FORM f_get_value.
+
+  DATA: ld_factor TYPE f.
+
+  LOOP AT itab WHERE f_total <> 'X'.
+    ld_factor = 0.
+
+    READ TABLE lt_t001wk INTO ls_t001wk
+      WITH KEY werks = itab-werks.
+    itab-waers  = ls_t001wk-waers.
+
+    CLEAR: itab-salk3,
+           itab-stprs,
+           itab-stprs_5, "Added by tushar
+           itab-bklas,
+           itab-konts.
+    READ TABLE lt_mbew INTO ls_mbew
+      WITH KEY bwkey = ls_t001wk-bwkey
+               matnr = itab-matnr.
+
+    IF sy-subrc = 0.
+*valuation at MAP
+      IF ls_mbew-vprsv =  'V'.
+        ls_mbew-stprs = ls_mbew-verpr.
+      ENDIF.
+
+      IF ls_mbew-peinh <> 0.
+        itab-salk3 = ( itab-kulab + itab-kuins + itab-kuein ) *
+                     ( ls_mbew-stprs / ls_mbew-peinh ).
+        itab-stprs = ( ls_mbew-stprs / ls_mbew-peinh ).
+        "Added by Tushar - Five decimal price display
+        itab-stprs_5 = ( ls_mbew-stprs / ls_mbew-peinh ).
+
+        ld_factor = ( ls_mbew-stprs / ls_mbew-peinh ).
+        "Change B23024 31.01.2024 add three fields - we place it here so it calculates the decimals correctly, same as shown in transaction MB52
+        itab-kulab_stprs = itab-kulab * ld_factor.
+        itab-kuins_stprs = itab-kuins * ld_factor.
+        itab-speme_stprs = itab-kuein * ld_factor.
+        "End Change B23024 31.01.2024 add three fields
+
+      ELSE.
+        itab-salk3 = 0.
+        itab-stprs = 0.
+        itab-stprs_5 = 0. "Added by Tushar
+        "Change B23024 31.01.2024 add three fields
+        itab-kulab_stprs = 0.
+        itab-kuins_stprs = 0.
+        itab-speme_stprs = 0.
+        "End Change B23024 31.01.2024 add three fields
+      ENDIF.
+*End Mod.Javi Arce.Dic11.PS158510.
+      itab-bklas  = ls_mbew-bklas.
+      READ TABLE cuenta WITH KEY bklas = ls_mbew-bklas.
+      IF sy-subrc = 0.
+        itab-konts  = cuenta-konts.
+      ENDIF.
+      MODIFY itab.
+    ENDIF.
+
+*PURCHASE VENDOR
+    READ TABLE lt_marc INTO ls_marc
+    WITH KEY matnr = itab-matnr
+             werks = itab-werks.
+    IF sy-subrc = 0.
+      IF ls_marc-beskz = 'F'.
+        SELECT  SINGLE * FROM eord
+                WHERE matnr = itab-matnr
+                AND   vdatu <= sy-datum
+                AND   bdatu >= sy-datum
+                AND   notkz = space
+        AND   werks = itab-werks
+        AND  autet = '2'.
+
+        IF sy-subrc <> 0.
+          SELECT  SINGLE * FROM eord
+                      WHERE matnr = itab-matnr
+                      AND   vdatu <= sy-datum
+                      AND   bdatu >= sy-datum
+                      AND   notkz = space
+          AND   werks = itab-werks
+          AND ebeln > 0.
+
+          IF sy-subrc <> 0.
+            SELECT  SINGLE * FROM eord
+                  WHERE matnr = itab-matnr
+                  AND   vdatu <= sy-datum
+                  AND   bdatu >= sy-datum
+            AND   notkz = space
+            AND   werks = itab-werks.
+          ENDIF.
+        ENDIF.
+        IF sy-subrc = 0.
+          itab-lifnrc = eord-lifnr.
+          DATA: lv_adrnr TYPE adrnr.
+          SELECT SINGLE name1 adrnr
+          FROM lfa1 INTO ( itab-name1p, lv_adrnr )
+          WHERE lifnr = eord-lifnr.
+          CLEAR ekko.                                       "PS: 17733
+          SELECT SINGLE *
+          FROM ekko
+          WHERE ebeln = eord-ebeln.
+          IF ekko-adrnr = space OR sy-subrc <> 0.           "PS: 17733
+            ekko-adrnr = lv_adrnr.
+          ENDIF.
+          selection-addrnumber = ekko-adrnr.
+          CLEAR result.
+
+          CALL FUNCTION 'ADDR_GET'
+            EXPORTING
+              address_selection = selection
+            IMPORTING
+              address_value     = result
+            EXCEPTIONS
+              parameter_error   = 1.
+
+          itab-namec = result-name1.
+          MODIFY itab.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+  ENDLOOP.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& FORM F_PAD_MATNR_WILDCARD
+***&---------------------------------------------------------------------*
+*FORM f_pad_matnr_wildcard CHANGING p_value LIKE mara-matnr.
+*
+*  DATA: lv_value  TYPE string,
+*        lv_prefix TYPE c LENGTH 10,
+*        lv_alpha  TYPE c LENGTH 10,
+*        lv_offset TYPE i.
+*
+*  lv_value = p_value.
+*
+*  SHIFT lv_value RIGHT DELETING TRAILING space.
+*
+*  FIND FIRST OCCURRENCE OF '*' IN lv_value
+*       MATCH OFFSET lv_offset.
+*
+*  IF sy-subrc = 0 AND lv_offset > 0
+*                   AND lv_offset <= 10.
+*
+*    IF lv_value(lv_offset) CO '0123456789'.
+*
+*      CLEAR: lv_prefix, lv_alpha.
+*
+*      lv_prefix = lv_value(lv_offset).
+*
+*      CALL FUNCTION 'CONVERSION_EXIT_ALPHA_INPUT'
+*        EXPORTING
+*          input  = lv_prefix
+*        IMPORTING
+*          output = lv_alpha.
+*
+*      CONCATENATE lv_alpha '*' INTO p_value.
+*
+*    ENDIF.
+*
+*  ENDIF.
+*
+*ENDFORM.
+*&---------------------------------------------------------------------*
+*& FORM F_EXPAND_MATNR_WILDCARDS
+*&  1*  ->  1*, 01*, 001*, ... (all leading-zero variants)
+*&  Covers numeric materials (stored with leading zeros) and
+*&  materials with '-' or letters (stored without padding).
+*&---------------------------------------------------------------------*
+FORM f_expand_matnr_wildcards.
+
+  DATA: lt_new    LIKE STANDARD TABLE OF matnr WITH HEADER LINE,
+        lv_len    TYPE i,
+        lv_off    TYPE i,
+        lv_plen   TYPE i,
+        lv_zeros  TYPE i,
+        lv_value  TYPE string,
+        lv_prefix TYPE string,
+        lv_rest   TYPE string,
+        lv_zstr   TYPE string.
+
+  DESCRIBE FIELD matnr-low LENGTH lv_len IN CHARACTER MODE.  "18 (or 40)
+
+  LOOP AT matnr.
+
+    lv_value = matnr-low.
+    CONDENSE lv_value NO-GAPS.
+
+    IF matnr-option = 'CP'.
+      FIND FIRST OCCURRENCE OF '*' IN lv_value MATCH OFFSET lv_off.
+      IF sy-subrc = 0 AND lv_off > 0.
+        lv_prefix = lv_value(lv_off).
+        lv_rest   = lv_value+lv_off.
+
+        IF lv_prefix CO '0123456789'.
+          lv_plen = strlen( lv_prefix ).
+
+          DO lv_len - lv_plen + 1 TIMES.
+            lv_zeros = sy-index - 1.
+            lv_zstr  = repeat( val = '0' occ = lv_zeros ).
+            matnr-low = lv_zstr && lv_prefix && lv_rest.
+            APPEND matnr TO lt_new.
+          ENDDO.
+          CONTINUE.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+
+    APPEND matnr TO lt_new.
+  ENDLOOP.
+
+  matnr[] = lt_new[].
+  CLEAR matnr.
+
+ENDFORM.
+FORM f_convert_fiscal_period.
+
+  DATA: lv_poper TYPE t009b-poper.
+
+  gv_periv = 'V3'.
+  lv_poper = p_mes.
+
+  CLEAR: gv_date_from, gv_date_to,
+         gv_cal_month, gv_cal_year.
+
+  CALL FUNCTION 'FIRST_DAY_IN_PERIOD_GET'
+    EXPORTING
+      i_gjahr = p_ano
+      i_periv = gv_periv
+      i_poper = lv_poper
+    IMPORTING
+      e_date  = gv_date_from
+    EXCEPTIONS
+      OTHERS  = 1.
+
+  IF sy-subrc <> 0.
+    RETURN.
+  ENDIF.
+
+  CALL FUNCTION 'LAST_DAY_IN_PERIOD_GET'
+    EXPORTING
+      i_gjahr = p_ano
+      i_periv = gv_periv
+      i_poper = lv_poper
+    IMPORTING
+      e_date  = gv_date_to
+    EXCEPTIONS
+      OTHERS  = 1.
+
+  IF sy-subrc <> 0.
+    CLEAR: gv_date_from, gv_date_to.
+    RETURN.
+  ENDIF.
+
+  gv_cal_month = gv_date_from+4(2).
+  gv_cal_year  = gv_date_from(4).
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form F_AUTH_RESTRICT_PLANTS
+*&---------------------------------------------------------------------*
+FORM f_auth_restrict_plants.
+
+  SELECT DISTINCT a~werks, b~bukrs
+    FROM t001w AS a
+    LEFT OUTER JOIN zenhtable AS b
+      ON a~werks = b~werks
+    WHERE a~werks IN @werks
+    INTO TABLE @DATA(lt_auth).
+
+  IF lt_auth IS INITIAL.
+    MESSAGE 'Please enter a valid plant' TYPE 'E'.
+  ENDIF.
+
+  LOOP AT lt_auth INTO DATA(ls_auth).
+
+    IF ls_auth-bukrs IS INITIAL.
+      MESSAGE 'Please enter plant' TYPE 'E'.
+    ENDIF.
+
+    AUTHORITY-CHECK OBJECT 'ZSD_WERKS'
+      ID 'BUKRS' FIELD ls_auth-bukrs
+      ID 'ACTVT' FIELD '03'.
+
+    IF sy-subrc <> 0.
+      MESSAGE 'You are not authorized for this plant. Contact system administrator' TYPE 'E'.
+    ENDIF.
+
+  ENDLOOP.
+
+ENDFORM.
