@@ -1,0 +1,5360 @@
+*&---------------------------------------------------------------------*
+*& Report ZPPL0015
+
+*&*--------------------------------------------------------------------*
+*&    (C)   P R I M U S  TECHSYSTEMS PVT. LTD.
+*&*--------------------------------------------------------------------*
+*& CLIENT           : Shriram Piston
+*& REPORT           : ZPPL0015
+*& DESCRIPTION      : Matrial Report
+*& DEVLOPER NAME    : Pooja hingmire
+*& FUNCTIONAL NAME  : Kalpesh sawant
+*& DATE             : 17/06/2026
+*& TCODE            :
+*&*--------------------------------------------------------------------*
+
+REPORT zppl0015 LINE-SIZE 275 LINE-COUNT 65(0) MESSAGE-ID zc
+                                              NO STANDARD PAGE HEADING.
+
+*----------------------------------------------------------------------*
+*  TABLAS DEL SISTEMA
+*----------------------------------------------------------------------*
+TABLES: mara,                          "Materiales
+        marc,                          "Datos de materiales
+        makt,                          "Textos de materiales
+        t001w,                         "Centros
+        t025,                          "Categorías veloración
+        mbew,                          "Valoración del material
+        cdhdr,
+        dd02l,
+        vbak,
+        mkal,                          "Versiones de fabricación materia
+        safk,                          "Datos maestros de serie de orden
+        zppning,                       "Tabla de niveles de ingeniería
+        t024d,                         "Planificadores de material
+        t006,                          "Unidad de medida
+        mast,                     "Enlace material - lista de materiales
+        stpo,                          "Posición de lista de materiales
+        stko,                          "Cabecera de lista de materiales
+        dd03l,
+        dd04t,
+        mlan,
+        t001k,
+        tskmt,
+        t001,
+        tstl,
+        mard,
+        zmm_check_sd,           "Datos de almacén para el material
+        edidc,
+        pgmi, " INC0076896
+*MOD JCRF
+        t604n,
+                                                            "PS: 232851
+        mvke,
+        mlgn,
+        mlgt,
+        "end ps:232851
+        zdxc_prices_tab,
+        vekp,
+        zgahierte.
+
+DATA: BEGIN OF i_zgimest OCCURS 500.
+        INCLUDE STRUCTURE zgimest.
+DATA: END   OF i_zgimest.
+
+DATA gt_pgmi TYPE TABLE OF pgmi WITH HEADER LINE. " INC0076896
+
+DATA: d_ano_ant   LIKE zgiref-ano.
+DATA: d_fecha     LIKE sy-datum.
+
+*END MOD.
+
+DATA: r_dyntxt LIKE smp_dyntxt.
+TYPE-POOLS: slis.
+
+"Cambio B23024 ecosis24-589  6/11/2024
+TYPES: tt_fields TYPE TABLE OF char300.
+TYPES: ty_s_mara TYPE mara,
+       ty_t_mara TYPE TABLE OF mara,
+       ty_s_marc TYPE marc,
+       ty_t_marc TYPE TABLE OF marc,
+       ty_s_mvke TYPE mvke,
+       ty_t_mvke TYPE TABLE OF ty_s_mvke,
+       ty_s_mbew TYPE mbew,
+       ty_t_mbew TYPE TABLE OF mbew,
+       ty_s_mard TYPE mard,
+       ty_t_mard TYPE TABLE OF mard.
+
+TYPES: BEGIN OF ty_s_marc2.
+         INCLUDE STRUCTURE marc.
+TYPES:   xchpf2 TYPE mara-xchpf,
+         herkl2 TYPE mara-herkl,
+       END OF ty_s_marc2,
+       ty_t_marc2 TYPE TABLE OF ty_s_marc2.
+
+
+TYPES: BEGIN OF ty_s_datosmat,
+         werks TYPE marc-werks,
+         "matnr TYPE marc-matnr,
+         vkorg TYPE tvkwz-vkorg,
+         "bwkey TYPE t001w-bwkey,
+         "bklas TYPE mbew-bklas,
+         vtweg TYPE t001w-vtweg.
+         INCLUDE STRUCTURE mbew.
+TYPES:    END OF ty_s_datosmat,
+ty_t_datosmat TYPE TABLE OF ty_s_datosmat.
+
+TYPES: BEGIN OF ty_s_mlgn.
+         INCLUDE STRUCTURE mlgn.
+TYPES:   werks TYPE marc-werks,
+       END OF ty_s_mlgn,
+       ty_t_mlgn TYPE TABLE OF ty_s_mlgn.
+
+TYPES: BEGIN OF ty_s_mlgt.
+         INCLUDE STRUCTURE mlgt.
+TYPES:   werks TYPE marc-werks,
+       END OF ty_s_mlgt,
+       ty_t_mlgt TYPE TABLE OF ty_s_mlgt.
+
+
+
+TYPES: BEGIN OF ty_s_mlanp.
+         INCLUDE STRUCTURE mlan.
+TYPES:   land1 TYPE zmt001w-land1,
+         werks TYPE zmt001w-werks,
+       END OF ty_s_mlanp,
+       ty_t_mlanp TYPE TABLE OF ty_s_mlanp.
+
+
+DATA:  ld_op TYPE string. "opcion para la mejora de rendimiento B23024 13/11/2024
+
+
+*TYPES: BEGIN OF ty_s_mard.
+*        INCLUDE STRUCTURE mlgt.
+*       types: END OF ty_s_mard,
+*       ty_t_mard TYPE TABLE OF ty_s_mard.
+
+**types: begin of ty_s_datos.
+**       include STRUCTURE zpp15.
+**types: end of ty_s_datos,
+**        ty_t_datos type table of ty_s_datos.
+
+
+
+"Fin Cambio B23024 ecosis24-589  6/11/2024
+
+
+************************************************************************
+*Definición de constantes
+************************************************************************
+*constants:
+*----------------------------------------------------------------------*
+* DATOS VARIABLES
+*----------------------------------------------------------------------*
+DATA: d_pagina(10),
+      d_lineas LIKE sy-tabix.
+CONSTANTS: rojo(4) VALUE '@5C@'.
+
+CONSTANTS: amarillo(4) VALUE '@5D@'.
+CONSTANTS: verde(4) VALUE '@5B@'.
+*----------------------------------------------------------------------*
+*  TABLAS INTERNAS
+*----------------------------------------------------------------------*
+DATA: BEGIN OF i_datos OCCURS 0.
+        INCLUDE STRUCTURE zpp15.
+DATA: END OF i_datos.
+
+DATA: l_variant        TYPE disvariant.
+DATA: is_u_layout TYPE slis_layout_alv.
+DATA: s_grid_settings TYPE lvc_s_glay,
+      titletext       TYPE lvc_title,
+      entrar(1).
+
+
+
+DATA: BEGIN OF selecc OCCURS 0,
+        tabla(10) TYPE c,
+        campo(15) TYPE c,
+        rolln     LIKE dd03l-rollname,
+        marca(1)  TYPE c,
+      END OF selecc.
+
+
+
+**********************************************************************
+* Variables
+**********************************************************************
+DATA: ct_fieldcat TYPE slis_t_fieldcat_alv,
+      ls_fieldcat TYPE slis_fieldcat_alv.
+RANGES: s_nrmit FOR pgmi-nrmit.
+RANGES r_mtart FOR mara-mtart.
+RANGES r_werks FOR t001w-werks.
+RANGES r_matnr FOR mara-matnr.
+
+* Global variables for handling ALV functionality
+DATA: alv_keyinfo      TYPE slis_keyinfo_alv.               "#EC NEEDED
+DATA: alv_variant      TYPE disvariant.                     "#EC NEEDED
+DATA: alv_layout       TYPE slis_layout_alv.                "#EC NEEDED
+DATA: alv_repid        LIKE sy-repid.
+DATA: alv_print        TYPE slis_print_alv.                 "#EC NEEDED
+DATA: alv_detail_func(30).                                  "#EC NEEDED
+DATA: alv_default_variant    TYPE  disvariant-variant.      "n579976
+DATA: alv_colourize_fields   LIKE  mmim_rep_print-color.    "#EC NEEDED
+
+**********************************************************************
+INCLUDE zppl0015_top_pfep.
+SELECTION-SCREEN FUNCTION KEY 1.
+
+
+DATA: d_screen(2) VALUE '01'.
+DATA: ztab LIKE sy-ucomm.
+
+*¦----------       DEFINITION OF SELECTION SCREEN            ----------¦
+
+SELECTION-SCREEN BEGIN OF TABBED BLOCK zselect FOR 25 LINES.
+
+  SELECTION-SCREEN TAB (20)       z9001
+    USER-COMMAND   z9001
+    DEFAULT SCREEN 9001.
+  SELECTION-SCREEN TAB (20)       z9002
+    USER-COMMAND   z9002
+    DEFAULT SCREEN 9002.
+  SELECTION-SCREEN TAB (20)       z9003
+    USER-COMMAND   z9003
+    DEFAULT SCREEN 9003.
+  SELECTION-SCREEN TAB (20)       z9004
+    USER-COMMAND   z9004
+    DEFAULT SCREEN 9004.
+  SELECTION-SCREEN TAB (20)       z9005
+    USER-COMMAND   z9005
+    DEFAULT SCREEN 9005.
+  SELECTION-SCREEN TAB (28)       z9006
+    USER-COMMAND   z9006
+    DEFAULT SCREEN 9006.
+
+  SELECTION-SCREEN TAB (28)       z9007
+    USER-COMMAND   z9007
+    DEFAULT SCREEN 9007.
+
+  SELECTION-SCREEN TAB (28)       z9008
+    USER-COMMAND   z9008
+    DEFAULT SCREEN 9008.
+
+  SELECTION-SCREEN TAB (20)       z9009
+    USER-COMMAND   z9009
+    DEFAULT SCREEN 9009.
+
+  SELECTION-SCREEN TAB (20)       z9010
+    USER-COMMAND   z9010
+    DEFAULT SCREEN 9010.
+
+SELECTION-SCREEN END OF BLOCK zselect.
+
+
+SELECTION-SCREEN BEGIN OF SCREEN 9001 AS SUBSCREEN.
+
+*----------------------------------------------------------------------*
+*DEFINICIÓN DE PANTALLA DE SELECCIÓN
+*----------------------------------------------------------------------*
+  SELECTION-SCREEN: BEGIN OF BLOCK marco WITH FRAME TITLE TEXT-001.
+    SELECTION-SCREEN: SKIP.
+    "PARAMETERS: p_centro LIKE marc-werks OBLIGATORY MEMORY ID wrk.
+    SELECT-OPTIONS: s_werks FOR marc-werks OBLIGATORY MEMORY ID wrk.
+    SELECT-OPTIONS: s_matkl FOR mara-matkl.
+    SELECT-OPTIONS s_matnr FOR mara-matnr MEMORY ID mat. "Material
+    SELECT-OPTIONS s_bismt FOR mara-bismt. "OLD Material
+    SELECT-OPTIONS s_mmsta FOR marc-mmsta. "Status
+    SELECT-OPTIONS s_dispo FOR marc-dispo. "Planificador necesidades
+    SELECT-OPTIONS s_beskz FOR marc-beskz. "Clase de aprovisionamiento
+    SELECT-OPTIONS s_usequ FOR marc-usequ. "Utilización de regulación
+    SELECT-OPTIONS s_sauft FOR marc-sauft. "Ind.permite fabricación repetiti
+    SELECT-OPTIONS s_sfepr FOR marc-sfepr. "Perfil de fabricación repetitiva
+    SELECT-OPTIONS s_kzkri FOR marc-kzkri. "Lectura automática
+    SELECT-OPTIONS s_xmcng FOR marc-xmcng. "Stocks negativos permitidos
+*INI-20201230-ASB Incluir Tipo de Material
+    SELECT-OPTIONS s_mtart FOR mara-mtart. "Tipo de Material
+*FIN-202012230-ASB Incluir Tipo de Material
+    SELECT-OPTIONS s_bklas FOR mbew-bklas. "Categoría de valoración
+    SELECT-OPTIONS s_kosgr FOR mbew-kosgr. "Grupo de gastos generales
+    SELECT-OPTIONS s_sobsl FOR marc-sobsl. "Aprovisamiento especial
+    SELECT-OPTIONS s_altsl FOR marc-altsl. "Selección de alternativas
+    SELECT-OPTIONS s_disls FOR marc-disls. "Tamaño de lote
+    SELECT-OPTIONS s_verkz FOR marc-verkz. "Versión de fabricación
+    SELECT-OPTIONS s_awsls FOR marc-awsls. "Clave de desviación
+    SELECT-OPTIONS s_ekalr FOR mbew-ekalr. "Estructura cuantitativa
+    SELECT-OPTIONS s_hkmat FOR mbew-hkmat. "Origen material
+    SELECT-OPTIONS s_losgr FOR marc-losgr. "Tamaño lote C.C
+    SELECT-OPTIONS s_dismm FOR marc-dismm. "Caract.plani.nec.
+    SELECT-OPTIONS s_eisbe FOR marc-eisbe. "STOCK DE SEGURIDAD
+*SELECT-OPTIONS S_FHORI FOR MARC-FHORI. "CLAVE DE HORIZONTE
+*SELECT-OPTIONS S_RGEKZ FOR MARC-RGEKZ. "TOMA RETROGRADA
+*SELECT-OPTIONS S_MTVFP FOR MARC-MTVFP. "VERIF.DISPONIBILIDAD
+*SELECT-OPTIONS S_KORDB FOR MARC-KORDB. "Suj.libro-pedido
+*SELECT-OPTIONS S_STAWN FOR MARC-STAWN. "Nºmcia./Nºcod.imp.
+    SELECT-OPTIONS s_mrppp FOR marc-mrppp. "Calendario planif.
+*SELECT-OPTIONS S_FXHOR FOR MARC-FXHOR. "Horiz.planif.fijo
+*SELECT-OPTIONS S_LGPRO FOR MARC-LGPRO. "Almacen produccion
+    SELECT-OPTIONS  s_disgr FOR marc-disgr. "Grupo de planif.nec
+    SELECT-OPTIONS: s_zeinr FOR mara-zeinr.
+*SELECT-OPTIONS S_RWPRO FOR MARC-RWPRO. "Perfil de cobertura
+*SELECT-OPTIONS S_KZKUP FOR MARC-KZKUP. "Co-producto
+*SELECT-OPTIONS S_EPRIO FOR MARC-EPRIO. "Grupo determ. stocks
+*SELECT-OPTIONS S_SHFLG FOR MARC-SHFLG. "Indicador marg.seg.
+*SELECT-OPTIONS S_SHZET FOR MARC-SHZET. "Margenseg./Cob.real
+*SELECT-OPTIONS S_NCOST FOR MARC-NCOST. "No efectuar CC
+*SELECT-OPTIONS S_VPRSV FOR MBEW-VPRSV. "Indicador de control de precios
+*SELECT-OPTIONS S_PEINH FOR MBEW-PEINH. "Cantidad base
+*SELECT-OPTIONS S_STPRS FOR MBEW-STPRS. "Precio estándar
+    SELECT-OPTIONS s_prdha FOR mara-prdha. "Jerarquía de productos
+    SELECT-OPTIONS s_lminb FOR mard-lminb. "Punto de pedido
+    SELECT-OPTIONS s_lgort FOR mard-lgort.
+*SELECT-OPTIONS S_LABST FOR MARD-LABST. "Libre utilizacion
+*SELECT-OPTIONS S_INSME FOR MARD-INSME. "En control calidad
+*SELECT-OPTIONS S_SPEME FOR MARD-SPEME. "Bloqueado
+*SELECT-OPTIONS S_LGPBE FOR MARD-LGPBE. "Jerarquía de productos
+    SELECT-OPTIONS s_insmk FOR marc-insmk. "Cont.stock insp.cal.
+    SELECT-OPTIONS ersda FOR mard-ersda. " FECHA DE CREACIÓN.
+    SELECT-OPTIONS laeda FOR mara-laeda. " FECHA DE MODIFICACIÓN.
+    SELECT-OPTIONS s_mfrgr FOR marc-mfrgr. " TIPO VENTA.
+    SELECT-OPTIONS: s_prodh FOR mvke-prodh. "Jerarquia productos
+    SELECT-OPTIONS s_prgrp FOR pgmi-prgrp. " SK - INC0076896
+    SELECT-OPTIONS: kondm FOR mvke-kondm.
+    SELECT-OPTIONS: s_xchpf FOR marc-xchpf.
+* SDR 1312 06.02.2014
+    SELECT-OPTIONS: s_vspvb FOR marc-vspvb.
+*INI - FA INC0395268 28.05.2021
+    SELECT-OPTIONS: s_mfrpn FOR mara-mfrpn.
+    SELECT-OPTIONS: s_ferth FOR mara-ferth.
+    SELECT-OPTIONS s_vpsta FOR mara-vpsta.
+    SELECT-OPTIONS: s_pstat FOR marc-pstat.
+
+*FIN - FA INC0395268 28.05.2021
+
+  SELECTION-SCREEN: END OF BLOCK marco.
+
+  SELECTION-SCREEN: BEGIN OF BLOCK marco0 WITH FRAME.
+    SELECT-OPTIONS: s_lgnum FOR mlgn-lgnum NO INTERVALS NO-EXTENSION.
+* Inc 409495 ABG
+    SELECT-OPTIONS: s_lgtyp FOR mlgt-lgtyp.
+    SELECT-OPTIONS: s_ltkze FOR mlgn-ltkze.
+    SELECT-OPTIONS: s_ltkza FOR mlgn-ltkza.
+* Fin INC 409495
+    SELECT-OPTIONS: s_block FOR mlgn-block.
+    SELECT-OPTIONS: s_dzeit FOR marc-dzeit.
+  SELECTION-SCREEN: END OF BLOCK marco0.
+* Fin SDR 1312 06.02.2014
+* SDR 1315 11.02.2014
+  SELECTION-SCREEN: BEGIN OF BLOCK marco3 WITH FRAME.
+    PARAMETERS p_op1_1 AS CHECKBOX.
+    PARAMETERS p_op1_2 AS CHECKBOX.
+    PARAMETERS p_op1_3 AS CHECKBOX.
+  SELECTION-SCREEN: END OF BLOCK marco3.
+* Fin SDR 1315 11.02.2014
+
+
+*SELECTION-SCREEN: END OF BLOCK marco.
+  SELECTION-SCREEN: SKIP.
+  SELECTION-SCREEN: BEGIN OF BLOCK marco1 WITH FRAME TITLE TEXT-076.
+
+    SELECTION-SCREEN: BEGIN OF LINE.
+      SELECTION-SCREEN COMMENT 1(45) TEXT-p01.
+      PARAMETERS p_op1 RADIOBUTTON GROUP gru1 DEFAULT 'X'.
+*"Listadointeractivo
+    SELECTION-SCREEN: END OF LINE.
+    SELECTION-SCREEN: BEGIN OF LINE.
+      SELECTION-SCREEN COMMENT 1(45) TEXT-p02.
+      PARAMETERS p_op2 RADIOBUTTON GROUP gru1. "Lista de mat
+    SELECTION-SCREEN: END OF LINE.
+    SELECTION-SCREEN: BEGIN OF LINE.
+      SELECTION-SCREEN COMMENT 1(45) TEXT-p03.
+      PARAMETERS p_op3 RADIOBUTTON GROUP gru1. "ficha
+    SELECTION-SCREEN: END OF LINE.
+  SELECTION-SCREEN: END OF BLOCK marco1.
+
+
+SELECTION-SCREEN END OF SCREEN 9001.
+
+*******************pantalla PFEP
+************************************************************************
+*Pantalla de seleccción
+************************************************************************
+SELECTION-SCREEN BEGIN OF SCREEN 9002 AS SUBSCREEN.
+  SELECTION-SCREEN BEGIN OF BLOCK b1 WITH FRAME TITLE TEXT-001.
+    SELECTION-SCREEN BEGIN OF BLOCK b2 WITH FRAME.
+      SELECT-OPTIONS: s_bukrs FOR zmt001w-bukrs OBLIGATORY MEMORY ID buk,
+                      s_werks2 FOR zmt001w-werks MEMORY ID wrk.
+    SELECTION-SCREEN END OF BLOCK b2.
+
+    SELECTION-SCREEN BEGIN OF BLOCK b4 WITH FRAME.
+      SELECT-OPTIONS:   s_lifnr FOR i_eord-lifnr,
+                        s_kunnr FOR zco003-kunnr,
+                        s_matnr2 FOR i_eord-matnr.
+    SELECTION-SCREEN END OF BLOCK b4.
+
+    SELECTION-SCREEN BEGIN OF BLOCK b3 WITH FRAME.
+      SELECT-OPTIONS:   s_inco1 FOR i_zekko-inco1.
+      PARAMETERS:       4pl AS CHECKBOX.
+      PARAMETERS:       upload AS CHECKBOX.
+      PARAMETERS:       file LIKE rlgrap-filename.
+    SELECTION-SCREEN END OF BLOCK b3.
+
+    PARAMETERS: alv_def   LIKE disvariant-variant DEFAULT '/PFEP_STD'.
+
+  SELECTION-SCREEN END OF BLOCK b1.
+
+  SELECTION-SCREEN: BEGIN OF BLOCK marco1_b WITH FRAME TITLE TEXT-101.
+    PARAMETERS: comp RADIOBUTTON GROUP g1 DEFAULT 'X'.
+    PARAMETERS: vent RADIOBUTTON GROUP g1.
+  SELECTION-SCREEN: END OF BLOCK marco1_b.
+
+SELECTION-SCREEN END OF SCREEN 9002.
+
+***********
+*chequeo materiales
+SELECTION-SCREEN BEGIN OF SCREEN 9003 AS SUBSCREEN.
+  SELECTION-SCREEN: BEGIN OF BLOCK marcov WITH FRAME TITLE TEXT-101.
+    PARAMETERS:           x_bukrs LIKE t001-bukrs OBLIGATORY MEMORY ID buk.
+    SELECT-OPTIONS        x_werks FOR marc-werks MEMORY ID wrk.
+    SELECT-OPTIONS:       x_kunnr FOR zmm_check_sd-kunnr.
+    SELECT-OPTIONS:       x_kunwe FOR zmm_check_sd-kunwe.
+    SELECT-OPTIONS:       x_abrvw FOR vbak-abrvw.
+    SELECT-OPTIONS:       x_prdha FOR i_mara-prdha NO-DISPLAY.
+    SELECT-OPTIONS:       x_matnr FOR marc-matnr.
+    SELECT-OPTIONS:       x_mmsta FOR marc-mmsta.
+
+    SELECTION-SCREEN:   BEGIN OF BLOCK b1_1 WITH FRAME TITLE TEXT-100.
+*PARAMETERS:  p_sales AS CHECKBOX DEFAULT 'X'.
+      PARAMETERS:  p_expl AS CHECKBOX DEFAULT 'X'.
+      PARAMETERS:  p_comp AS CHECKBOX DEFAULT 'X'.
+      PARAMETERS:  p_norma AS CHECKBOX DEFAULT 'X'.
+*PARAMETERS:  p_rout AS CHECKBOX DEFAULT 'X'.
+*PARAMETERS:  p_pur AS CHECKBOX DEFAULT 'X'.
+
+      PARAMETERS:  p_pre AS CHECKBOX DEFAULT 'X'.
+
+
+    SELECTION-SCREEN:   END   OF BLOCK b1_1.
+
+    SELECTION-SCREEN:   BEGIN OF BLOCK x3 WITH FRAME TITLE TEXT-128.
+      PARAMETERS: p_pen AS CHECKBOX DEFAULT 'X'.
+      SELECTION-SCREEN BEGIN OF LINE.
+        PARAMETERS:  edi_c AS CHECKBOX.
+        SELECTION-SCREEN COMMENT 3(24) TEXT-121.
+        SELECT-OPTIONS: s_credat FOR edidc-credat.
+      SELECTION-SCREEN END OF LINE.
+    SELECTION-SCREEN:   END   OF BLOCK x3.
+
+
+    SELECTION-SCREEN:   BEGIN OF BLOCK x4 WITH FRAME TITLE TEXT-123.
+      SELECTION-SCREEN BEGIN OF LINE.
+        SELECTION-SCREEN COMMENT 1(29) TEXT-119.
+        PARAMETERS: projo AS CHECKBOX DEFAULT 'X'.
+        SELECTION-SCREEN COMMENT (4) irojo FOR FIELD projo.
+        PARAMETERS: pama AS CHECKBOX DEFAULT 'X'.
+        SELECTION-SCREEN COMMENT (4) iamari FOR FIELD pama.
+        PARAMETERS: pverde AS CHECKBOX DEFAULT 'X'.
+        SELECTION-SCREEN COMMENT (4) iverde FOR FIELD pverde.
+      SELECTION-SCREEN END OF LINE.
+
+    SELECTION-SCREEN:   END   OF BLOCK x4.
+
+  SELECTION-SCREEN: END OF BLOCK marcov.
+
+
+
+SELECTION-SCREEN END OF SCREEN 9003.
+**************************cmp************************
+SELECTION-SCREEN BEGIN OF SCREEN 9004 AS SUBSCREEN.
+
+  SELECT-OPTIONS: l_werks FOR marc-werks OBLIGATORY MEMORY ID wrk.
+  SELECT-OPTIONS: l_matnr FOR marc-matnr.
+  SELECT-OPTIONS: l_udate FOR cdhdr-udate NO-EXTENSION OBLIGATORY.
+  SELECT-OPTIONS: l_user  FOR cdhdr-username.
+  SELECT-OPTIONS: l_tab FOR dd02l-tabname NO INTERVALS.
+
+SELECTION-SCREEN END OF SCREEN 9004.
+
+SELECTION-SCREEN BEGIN OF SCREEN 9005 AS SUBSCREEN.
+
+  SELECTION-SCREEN: BEGIN OF LINE,
+  PUSHBUTTON 1(32) but3 USER-COMMAND planificador.
+  SELECTION-SCREEN END OF LINE.
+
+  SELECTION-SCREEN SKIP.
+
+  SELECTION-SCREEN: BEGIN OF LINE,
+  PUSHBUTTON 1(32) but4 USER-COMMAND workload.
+  SELECTION-SCREEN END OF LINE.
+
+  SELECTION-SCREEN SKIP.
+
+
+SELECTION-SCREEN END OF SCREEN 9005.
+
+
+SELECTION-SCREEN BEGIN OF SCREEN 9006 AS SUBSCREEN.
+
+  SELECTION-SCREEN: BEGIN OF LINE,
+  PUSHBUTTON 1(32) 6_but1 USER-COMMAND create.
+  SELECTION-SCREEN END OF LINE.
+
+  SELECTION-SCREEN SKIP.
+
+  SELECTION-SCREEN: BEGIN OF LINE,
+  PUSHBUTTON 1(32) 6_but2 USER-COMMAND maintain.
+  SELECTION-SCREEN END OF LINE.
+
+  SELECTION-SCREEN SKIP.
+
+  SELECTION-SCREEN: BEGIN OF LINE,
+  PUSHBUTTON 1(32) 6_but3 USER-COMMAND display.
+  SELECTION-SCREEN END OF LINE.
+
+  SELECTION-SCREEN SKIP.
+
+  SELECTION-SCREEN: BEGIN OF LINE,
+  PUSHBUTTON 1(32) 6_but4 USER-COMMAND report.
+  SELECTION-SCREEN END OF LINE.
+
+  SELECTION-SCREEN SKIP.
+
+  SELECTION-SCREEN: BEGIN OF LINE,
+  PUSHBUTTON 1(32) 6_but5 USER-COMMAND matrix.
+  SELECTION-SCREEN END OF LINE.
+
+* # D.MARTIN - 12.12.2023 CISD23110-178 Borrar asignación material a clase #
+  SELECTION-SCREEN SKIP.
+
+  SELECTION-SCREEN: BEGIN OF LINE,
+  PUSHBUTTON 1(32) 6_but6 USER-COMMAND remove.
+  SELECTION-SCREEN END OF LINE.
+* # D.MARTIN - 12.12.2023 CISD23110-178 Borrar asignación material a clase #
+SELECTION-SCREEN END OF SCREEN 9006.
+
+*PROYECTOS
+SELECTION-SCREEN BEGIN OF SCREEN 9007 AS SUBSCREEN.
+  SELECTION-SCREEN SKIP.
+  SELECTION-SCREEN: BEGIN OF LINE,
+  PUSHBUTTON 1(32) but5 USER-COMMAND sop.
+  SELECTION-SCREEN END OF LINE.
+
+*SELECTION-SCREEN: BEGIN OF LINE,
+*                  PUSHBUTTON 1(32) but25 USER-COMMAND stock.
+*SELECTION-SCREEN END OF LINE.
+  SELECTION-SCREEN SKIP.
+  SELECTION-SCREEN: BEGIN OF LINE,
+  PUSHBUTTON 1(32) but26 USER-COMMAND status_mat.
+  SELECTION-SCREEN END OF LINE.
+
+
+SELECTION-SCREEN END OF SCREEN 9007.
+
+
+
+SELECTION-SCREEN BEGIN OF SCREEN 9008 AS SUBSCREEN.
+
+  SELECTION-SCREEN: BEGIN OF LINE,
+  PUSHBUTTON 1(32) but85 USER-COMMAND my01.
+  SELECTION-SCREEN END OF LINE.
+
+  SELECTION-SCREEN: BEGIN OF LINE,
+  PUSHBUTTON 1(32) but86 USER-COMMAND my02.
+  SELECTION-SCREEN END OF LINE.
+  SELECTION-SCREEN: BEGIN OF LINE,
+  PUSHBUTTON 1(32) but87 USER-COMMAND my03.
+  SELECTION-SCREEN END OF LINE.
+
+SELECTION-SCREEN END OF SCREEN 9008.
+
+SELECTION-SCREEN BEGIN OF SCREEN 9009 AS SUBSCREEN.
+
+  SELECTION-SCREEN BEGIN OF BLOCK bl9009_1 WITH FRAME.
+    SELECT-OPTIONS: si_vkorg FOR zdxc_prices_tab-zdxc_workcenter_org_ventas MEMORY ID vko,
+                    si_werks FOR zdxc_prices_tab-zdxc_workcenter.
+    SELECTION-SCREEN SKIP.
+
+    SELECT-OPTIONS: si_datum FOR zdxc_prices_tab-datum OBLIGATORY,
+                    si_kunnr FOR zdxc_prices_tab-zdxc_customer_code_ga,
+                    si_matnr FOR zdxc_prices_tab-zdxc_ga_ref.
+    SELECTION-SCREEN SKIP.
+
+    SELECT-OPTIONS: si_prodh FOR zdxc_prices_tab-zdxc_proj_code,
+                    si_bstkd FOR zdxc_prices_tab-zdxc_ponumero,
+                    si_kdmat FOR zdxc_prices_tab-zdxc_cus_ref.
+
+  SELECTION-SCREEN END OF BLOCK bl9009_1.
+
+  SELECTION-SCREEN BEGIN OF BLOCK bl9009_2 WITH FRAME.
+    PARAMETERS: p_getdxc AS CHECKBOX DEFAULT 'X',
+                p_getmm  AS CHECKBOX.
+    SELECTION-SCREEN SKIP.
+    PARAMETERS: p_onlysv AS CHECKBOX DEFAULT 'X',
+                p_woimds AS CHECKBOX.
+  SELECTION-SCREEN END OF BLOCK bl9009_2.
+
+SELECTION-SCREEN END OF SCREEN 9009.
+
+SELECTION-SCREEN BEGIN OF SCREEN 9010 AS SUBSCREEN.
+
+  SELECTION-SCREEN BEGIN OF BLOCK bl9010_1 WITH FRAME.
+    SELECT-OPTIONS: sl_werks FOR zdxc_prices_tab-zdxc_workcenter," OBLIGATORY,
+                    sl_zone1 FOR zgahierte-territory MATCHCODE OBJECT zterritorio,
+                    sl_prodh FOR mvke-prodh NO INTERVALS.
+  SELECTION-SCREEN END OF BLOCK bl9010_1.
+
+  SELECTION-SCREEN BEGIN OF BLOCK bl9010_2 WITH FRAME.
+    SELECT-OPTIONS: sl_vhilm FOR vekp-vhilm.
+*PARAMETERS: pl_stat AS LISTBOX VISIBLE LENGTH 30 MODIF ID sta. "TYPE ztd_st_matnr.
+    PARAMETERS: pl_act(2) AS LISTBOX VISIBLE LENGTH 30 MODIF ID act. "RADIOBUTTON GROUP p1 DEFAULT 'X'.
+
+    SELECT-OPTIONS: sl_len FOR mara-vpreh,
+                    sl_wid FOR mara-vpreh,
+                    sl_hei FOR mara-vpreh,
+                    sl_len_i FOR mara-vpreh,
+                    sl_wid_i FOR mara-vpreh,
+                    sl_hei_i FOR mara-vpreh.
+
+
+  SELECTION-SCREEN END OF BLOCK bl9010_2.
+
+SELECTION-SCREEN END OF SCREEN 9010.
+
+***********************************************************************
+*                  LOGICA DEL PROGRAMA
+************************************************************************
+*----------------------------------------------------------------------*
+* DEFINICION DE INICIALIZACIONES
+*----------------------------------------------------------------------*
+
+INITIALIZATION.
+  PERFORM f_set_help_icon.
+
+  z9001 = sy-title.
+  z9002 = TEXT-001.
+  z9003 = TEXT-401.
+  z9004 = TEXT-402.
+  z9005 = TEXT-403.
+  z9006 = TEXT-404.
+  z9007 = TEXT-407.
+  z9008 = TEXT-408.
+  z9009 = TEXT-409.
+  z9010 = TEXT-410.
+  but3 = TEXT-bo3.
+  but4 = 'MRP Controller Workload'.
+  but5 = TEXT-b15.
+*  but25 = TEXT-b25.
+  "Cambio b23024 ECOIS24-403 12.07.2024
+  but26 = TEXT-b26.
+  "Fin Cambio b23024 ECOIS24-403 12.07.2024
+  6_but1 = TEXT-b05.
+  6_but2 = TEXT-b06.
+  6_but3 = TEXT-b07.
+  6_but4 = TEXT-b08.
+  6_but5 = TEXT-b09.
+* # D.MARTIN - 12.12.2023 CISD23110-178 Borrar asignación material a clase #
+  6_but6 = TEXT-b10.
+* # D.MARTIN - 12.12.2023 CISD23110-178 Borrar asignación material a clase #
+
+  but85 = TEXT-085.
+  but86 = TEXT-086.
+  but87 = TEXT-087.
+  GET PARAMETER ID 'ZGAZP15' FIELD ztab.
+
+  l_udate-low = sy-datum.
+  APPEND l_udate.
+
+  irojo = rojo.
+  iamari = amarillo.
+  iverde = verde.
+
+  s_credat-low = sy-datum - 7.
+  s_credat-high = sy-datum.
+  APPEND s_credat.
+
+  l_tab-low = 'MARC'.
+  l_tab-sign = 'I'.
+  l_tab-option = 'EQ'.
+  APPEND l_tab.
+  l_tab-low = 'MVKE'.
+  APPEND l_tab.
+  l_tab-low = 'MBEW'.
+  APPEND l_tab.
+  l_tab-low = 'MDMA'.
+  APPEND l_tab.
+*MODIF INI MDRP JIRA-149 08/02/23 Añadir las tablas MARA y DMAKT
+  l_tab-low = 'MARA'.
+  APPEND l_tab.
+  l_tab-low = 'DMAKT'.
+  APPEND l_tab.
+*MODIF FIN MDRP JIRA-149 08/02/23
+******************
+  GET PARAMETER ID 'ZGAZP15' FIELD ztab.
+  IF ztab EQ 'Z9000'.
+    zselect-prog = sy-repid.
+    zselect-dynnr = 9000.
+    zselect-activetab = 'Z9000'.
+  ELSEIF ztab EQ 'Z9001'.
+    zselect-prog = sy-repid.
+    zselect-dynnr = 9001.
+    zselect-activetab = 'Z9001'.
+  ELSEIF ztab EQ 'Z9002'.
+    zselect-prog = sy-repid.
+    zselect-dynnr = 9002.
+    zselect-activetab = 'Z9002'.
+  ELSEIF ztab EQ 'Z9003'.
+    zselect-prog = sy-repid.
+    zselect-dynnr = 9003.
+    zselect-activetab = 'Z9003'.
+  ELSEIF ztab EQ 'Z9004'.
+    zselect-prog = sy-repid.
+    zselect-dynnr = 9004.
+    zselect-activetab = 'Z9004'.
+  ELSEIF ztab EQ 'Z9005'.
+    zselect-prog = sy-repid.
+    zselect-dynnr = 9005.
+    zselect-activetab = 'Z9005'.
+  ELSEIF ztab EQ 'Z9009'.
+    zselect-prog = sy-repid.
+    zselect-dynnr = 9009.
+    zselect-activetab = 'Z9009'.
+  ELSEIF ztab EQ 'Z9010'.
+    zselect-prog = sy-repid.
+    zselect-dynnr = 9010.
+    zselect-activetab = 'Z9010'.
+  ENDIF.
+
+  LOOP AT SCREEN.
+    IF screen-name EQ 'Z9009'.
+*      IF screen-name EQ 'Z9003' . "added by primus
+      "Controlamos si hay que mostrar/ocultar las diferentes pestañas
+      screen-input = 0. "Inactivo
+      screen-active = 0.
+      MODIFY SCREEN.
+      CONTINUE.
+    ENDIF.
+  ENDLOOP.
+
+AT SELECTION-SCREEN OUTPUT.
+
+  LOOP AT SCREEN.
+    IF screen-name = 'BUT5'.
+      screen-active = 0.
+      MODIFY SCREEN.
+    ENDIF.
+
+  ENDLOOP.
+
+  DATA: vrm_id     TYPE vrm_id,
+        vrm_values TYPE vrm_values,
+        vrm_value  LIKE LINE OF vrm_values.
+
+  CLEAR vrm_value.
+*  APPEND vrm_value TO vrm_values.
+
+  vrm_value-key = 'D'.
+  vrm_value-text = TEXT-411.
+  APPEND vrm_value TO vrm_values.
+
+  vrm_value-key = 'S'.
+  vrm_value-text = TEXT-412.
+  APPEND vrm_value TO vrm_values.
+
+  vrm_value-key = 'S'.
+  vrm_value-text = TEXT-413.
+  APPEND vrm_value TO vrm_values.
+
+  vrm_value-key = 'S'.
+  vrm_value-text = TEXT-414.
+  APPEND vrm_value TO vrm_values.
+  vrm_id = 'PL_STAT'.
+
+  CALL FUNCTION 'VRM_SET_VALUES'
+    EXPORTING
+      id              = vrm_id
+      values          = vrm_values
+    EXCEPTIONS
+      id_illegavrm_id = 1
+      OTHERS          = 2.
+
+  IF sy-subrc <> 0.
+    MESSAGE ID sy-msgid TYPE sy-msgty NUMBER sy-msgno
+    WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+  ENDIF.
+  REFRESH vrm_values.
+
+  CLEAR vrm_value.
+*  APPEND vrm_value TO vrm_values.
+
+  SELECT * FROM t141t INTO TABLE @DATA(i_t141t) WHERE spras = @sy-langu.
+
+  LOOP AT i_t141t INTO DATA(w_t141t).
+    vrm_value-key = w_t141t-mmsta.
+    vrm_value-text = w_t141t-mtstb.
+    APPEND vrm_value TO vrm_values.
+  ENDLOOP.
+
+  vrm_id = 'PL_ACT'.
+
+  CALL FUNCTION 'VRM_SET_VALUES'
+    EXPORTING
+      id              = vrm_id
+      values          = vrm_values
+    EXCEPTIONS
+      id_illegavrm_id = 1
+      OTHERS          = 2.
+
+  IF sy-subrc <> 0.
+    MESSAGE ID sy-msgid TYPE sy-msgty NUMBER sy-msgno
+    WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+  ENDIF.
+*----------------------------------------------------------------------*
+* VALIDACIONES DE PARAMETROS
+*----------------------------------------------------------------------*
+*---------------------------------------------------------------
+AT SELECTION-SCREEN ON VALUE-REQUEST FOR alv_def.
+*---------------------------------------------------------------
+
+  PERFORM alv_f4.
+
+
+AT SELECTION-SCREEN.
+* de momento solo es accsible a los cmp
+  CASE sscrfields-ucomm.
+    WHEN 'FC01'. "Ayuda
+      CALL FUNCTION 'ZSHOW_HELP'
+        EXPORTING
+          p_tcode = sy-tcode.
+  ENDCASE.
+  IF entrar IS INITIAL.
+    CASE sy-ucomm.
+      WHEN 'PLANIFICADOR'.
+        CLEAR sy-ucomm.
+        SUBMIT zcmp002 VIA SELECTION-SCREEN AND RETURN.
+        entrar = 'X'.
+      WHEN 'Z9001' OR 'Z9002' OR 'Z9003' OR 'Z9004' OR 'Z9009' OR 'Z9010'.
+        SET PARAMETER ID 'ZGAZP15' FIELD sy-ucomm.
+        CLEAR: sy-ucomm.
+      WHEN 'WORKLOAD'.
+        CLEAR sy-ucomm.
+        SUBMIT zcmp003 VIA SELECTION-SCREEN AND RETURN.
+        entrar = 'X'.
+      WHEN 'SOP'.
+        CLEAR sy-ucomm.
+        SUBMIT zcmp003_p VIA SELECTION-SCREEN AND RETURN.
+        entrar = 'X'.
+      WHEN 'STOCK'.
+        CLEAR sy-ucomm.
+        SUBMIT zsv00001 VIA SELECTION-SCREEN AND RETURN.
+        entrar = 'X'.
+        "Cambio b23014 ECOIS24-403 11/07/2024
+      WHEN 'STATUS_MAT'.
+        CLEAR sy-ucomm.
+        SUBMIT zcmp004_sm VIA SELECTION-SCREEN AND RETURN.
+        entrar = 'X'.
+        "FinCambio b23014 ECOIS24-403  11/07/2024
+      WHEN 'VENTAS'.
+        CLEAR sy-ucomm.
+        SUBMIT zgistk_objdet VIA SELECTION-SCREEN AND RETURN.
+        entrar = 'X'.
+
+      WHEN 'MY01'.
+        CLEAR sy-ucomm.
+        SUBMIT zais00002p VIA SELECTION-SCREEN AND RETURN.
+        entrar = 'X'.
+      WHEN 'MY02'.
+        CLEAR sy-ucomm.
+        SUBMIT zais00002 VIA SELECTION-SCREEN AND RETURN.
+        entrar = 'X'.
+      WHEN 'MY03'.
+        CLEAR sy-ucomm.
+        SUBMIT zais00002l VIA SELECTION-SCREEN AND RETURN.
+        entrar = 'X'.
+
+      WHEN 'CREATE'.
+
+        CLEAR sy-ucomm.
+        SUBMIT zdhs_klassup VIA SELECTION-SCREEN AND RETURN.
+        entrar = 'X'.
+      WHEN 'MAINTAIN'.
+        CLEAR sy-ucomm.
+        SUBMIT zdhs_klassupd VIA SELECTION-SCREEN AND RETURN.
+        entrar = 'X'.
+      WHEN 'DISPLAY'.
+        CLEAR sy-ucomm.
+        SUBMIT zdhs_klassdis VIA SELECTION-SCREEN AND RETURN.
+        entrar = 'X'.
+      WHEN 'REPORT'.
+        CLEAR sy-ucomm.
+        SUBMIT zdhs_klasslist VIA SELECTION-SCREEN AND RETURN.
+        entrar = 'X'.
+      WHEN 'MATRIX'.
+        CLEAR sy-ucomm.
+        SUBMIT zdhs_class03 VIA SELECTION-SCREEN AND RETURN.
+        entrar = 'X'.
+* # D.MARTIN - 12.12.2023 CISD23110-178 Borrar asignación material a clase #
+      WHEN 'REMOVE'.
+        CLEAR sy-ucomm.
+        SUBMIT zz_remove_class_assignment VIA SELECTION-SCREEN WITH p_group1 = 'MAT' "Selección Material
+                                                               WITH rb_matnr = 'X'
+        AND RETURN.
+        entrar = 'X'.
+* # D.MARTIN - 12.12.2023 CISD23110-178 Borrar asignación material a clase #
+
+
+
+    ENDCASE.
+  ELSE.
+    CLEAR entrar.
+  ENDIF.
+  IF d_screen = '01'.
+* Validar la existencia de la categoría de valoración
+    PERFORM validar_categoria_valoracion.
+  ENDIF.
+  IF d_screen = '03'.
+* Validar la existencia de la categoría de valoración
+    PERFORM validar_rangos.
+  ENDIF.
+*----------------------------------------------------------------------*
+* TOP-OF-PAGE
+*----------------------------------------------------------------------*
+TOP-OF-PAGE.
+  IF d_screen = '01'.
+    PERFORM cabecera_listado.
+    PERFORM criterios_seleccion.
+    PERFORM linea_detalle.
+  ENDIF.
+*----------------------------------------------------------------------*
+* START-OF-SELECTION
+*----------------------------------------------------------------------*
+START-OF-SELECTION.
+
+  GET PARAMETER ID 'ZGAZP15' FIELD ztab.
+
+  IF ztab IS INITIAL.
+    ztab = 'Z9001'.
+  ENDIF.
+
+  CASE ztab.
+    WHEN 'Z9001'.
+      d_screen = '01'.
+    WHEN 'Z9002'.
+      d_screen = '02'.
+    WHEN 'Z9003'.
+      d_screen = '03'.
+    WHEN 'Z9004'.
+      d_screen = '04'.
+    WHEN 'Z9005'.
+      d_screen = '04'.
+    WHEN 'Z9009'.
+      d_screen = '09'.
+    WHEN 'Z9010'.
+      d_screen = '10'.
+  ENDCASE.
+
+  CASE d_screen.
+    WHEN '01'.
+      "ld_op = 2.
+      "obtenermos la version con la que queremos trabajar 1=>version antigua 2=>version mueva(mejor rendimiento)
+      SELECT SINGLE valor
+        INTO ld_op
+      FROM zsdhard
+      WHERE programa = sy-repid AND parametro = 'ld_op'.
+      IF sy-subrc <> 0.
+        ld_op = 2.
+      ENDIF.
+
+
+* PROGRESS BAR SHOULD PREVENT TIME-OUT
+      PERFORM fill_ranges.
+      PERFORM f_progress USING 'Fetching plant/material data'(029) '10'.
+      IF ( ld_op ) = 1.
+        PERFORM datos_marc.
+      ELSE.
+        PERFORM datos_marc_2.
+      ENDIF.
+*  PERFORM DATOS_MARA.
+      PERFORM f_progress USING 'Fetching additional material data'(031) '35'.
+      IF ( ld_op ) = 1.
+        PERFORM datos_material.
+      ELSE.
+        PERFORM datos_material2.
+      ENDIF.
+
+*----------------------------------------------------------------------*
+      IF ( ld_op ) = 1.
+        PERFORM descripcion_plan.
+      ELSE.
+        PERFORM descripcion_plan2.
+      ENDIF.
+
+      "PERFORM descripcion_plan2.
+*  PERFORM DESCRIPCION_PESO.
+      PERFORM f_progress USING 'Building material relationships'(032) '70'.
+      IF ( ld_op ) = 1.
+        PERFORM padre.
+      ELSE.
+        PERFORM padre2.
+      ENDIF.
+
+      PERFORM hijo.
+      PERFORM f_progress USING 'Generating List'(034) '95'.
+      PERFORM tipo_listado.
+    WHEN '02'.
+
+      IF alv_def IS INITIAL.
+        alv_variant-variant = '/PFEP_STD'.
+      ELSE.
+        alv_variant-variant = alv_def.
+      ENDIF.
+      PERFORM proceso_pfep.
+    WHEN '03'.
+      PERFORM valida_mat.
+    WHEN '04'.
+      PERFORM log_materiales.
+    WHEN '09'.
+      PERFORM f_show_imds_list.
+    WHEN '10'.
+      PERFORM repo_pack.
+  ENDCASE.
+
+  INCLUDE zpl0015_forms_pfep.
+************************************************************************
+*                       FORM ADICIONALES                               *
+************************************************************************
+
+**&---------------------------------------------------------------------*
+**&      Form  status
+**&---------------------------------------------------------------------*
+*form status using ftip_excl type kkblo_t_extab .
+*  set pf-status 'STANDARD_FULLSCREEN'.
+*endform.
+
+*&---------------------------------------------------------------------*
+*&      Form  TIPO_LISTADO
+*&---------------------------------------------------------------------*
+*       Permite elegir al usuario el diseño del listado                *
+*----------------------------------------------------------------------*
+FORM tipo_listado.
+
+  IF NOT p_op1 IS INITIAL.
+    IF ( ld_op ) = 1.
+      PERFORM listado_interactivo.
+    ELSE.
+      PERFORM listado_interactivo2.
+    ENDIF.
+
+  ELSE.
+    PERFORM listado_normal.
+  ENDIF.
+ENDFORM.                    "TIPO_LISTADO
+
+*&---------------------------------------------------------------------*
+*&      Form  LISTADO_INTERACTIVO
+*&---------------------------------------------------------------------*
+*       Permite al usuario iteractuar con el listado                   *
+*----------------------------------------------------------------------*
+FORM get_select.
+
+*  CVVECC60 -ALICIA NICOLAS 28/03/2007
+*  Modificacion:
+*  SELECT * FROM DD03L WHERE TABNAME EQ 'ZPP15'.
+  SELECT * FROM dd03l WHERE tabname EQ 'ZPP15' ORDER BY position.
+*  FIN CVVECC60 -ALICIA NICOLAS 28/03/2007
+    MOVE 'ZPP15' TO  selecc-tabla.
+    MOVE 'X' TO selecc-marca.
+    MOVE dd03l-fieldname TO selecc-campo.
+    MOVE dd03l-rollname  TO selecc-rolln.
+    APPEND selecc.
+  ENDSELECT.
+
+ENDFORM.                    "GET_SELECT
+FORM get_select2.
+
+  "cambio b23024 ecois24-589 13/11/2024
+  SELECT *
+  INTO TABLE @DATA(lt_dd03l)
+        FROM dd03l
+        WHERE tabname EQ 'ZPP15'
+        ORDER BY position.
+
+  LOOP AT lt_dd03l ASSIGNING FIELD-SYMBOL(<ls_dd03l>).
+    MOVE 'ZPP15' TO  selecc-tabla.
+    MOVE 'X' TO selecc-marca.
+    MOVE <ls_dd03l>-fieldname TO selecc-campo.
+    MOVE <ls_dd03l>-rollname  TO selecc-rolln.
+    APPEND selecc.
+  ENDLOOP.
+  "Fin cambio b23024 ecois24-589 13/11/2024
+
+*****
+******  CVVECC60 -ALICIA NICOLAS 28/03/2007
+******  Modificacion:
+******  SELECT * FROM DD03L WHERE TABNAME EQ 'ZPP15'.
+*****  SELECT * FROM dd03l WHERE tabname EQ 'ZPP15' ORDER BY position.
+******  FIN CVVECC60 -ALICIA NICOLAS 28/03/2007
+*****    MOVE 'ZPP15' TO  selecc-tabla.
+*****    MOVE 'X' TO selecc-marca.
+*****    MOVE dd03l-fieldname TO selecc-campo.
+*****    MOVE dd03l-rollname  TO selecc-rolln.
+*****    APPEND selecc.
+*****  ENDSELECT.
+
+ENDFORM.                    "GET_SELECT
+
+
+*---------------------------------------------------------------------*
+*       FORM LISTADO_INTERACTIVO                                      *
+*---------------------------------------------------------------------*
+*     Llama a las funciones q  generan el listado interactivo         *
+*---------------------------------------------------------------------*
+FORM listado_interactivo.
+
+  PERFORM get_lgpbe. "Incidencia 188472
+  PERFORM get_select.
+  PERFORM salida_datos.
+ENDFORM.                    "LISTADO_INTERACTIVO
+FORM listado_interactivo2.
+  "cambio b23024 ecois24-589 13/11/2024 no hace falta pq ya se calcula en el otro lado
+  "PERFORM get_lgpbe. "Incidencia 188472
+  "Fin cambio b23024 ecois24-589 13/11/2024
+  PERFORM get_select2.
+  PERFORM salida_datos.
+ENDFORM.                    "LISTADO_INTERACTIVO
+
+*&---------------------------------------------------------------------*
+*&                Form Salida_Datos
+*&--------------------------------------------------------------------
+*----------------------------------------------------------------------*
+FORM salida_datos.
+
+*CARGA DE CAMPOS
+*  PERFORM carga_campos CHANGING ct_fieldcat.
+  REFRESH ct_fieldcat.
+  CALL FUNCTION 'REUSE_ALV_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_program_name   = 'ZPPL0015'
+*     I_INTERNAL_TABNAME           =
+      i_structure_name = 'ZPP15'
+*     I_CLIENT_NEVER_DISPLAY       = 'X'
+*     I_INCLNAME       =
+*     I_BYPASSING_BUFFER           =
+*     I_BUFFER_ACTIVE  =
+    CHANGING
+      ct_fieldcat      = ct_fieldcat
+*       EXCEPTIONS
+*     INCONSISTENT_INTERFACE       = 1
+*     PROGRAM_ERROR    = 2
+*     OTHERS           = 3
+    .
+  IF sy-subrc <> 0.
+* MESSAGE ID SY-MSGID TYPE SY-MSGTY NUMBER SY-MSGNO
+*         WITH SY-MSGV1 SY-MSGV2 SY-MSGV3 SY-MSGV4.
+  ENDIF.
+  LOOP AT ct_fieldcat INTO ls_fieldcat WHERE fieldname = 'PRODH'.
+    ls_fieldcat-seltext_s =
+    ls_fieldcat-seltext_m =
+    ls_fieldcat-seltext_l =
+    ls_fieldcat-reptext_ddic =
+    TEXT-t01.
+    MODIFY ct_fieldcat FROM ls_fieldcat.
+  ENDLOOP.
+  LOOP AT ct_fieldcat INTO ls_fieldcat WHERE fieldname EQ 'PRODH_T'.
+    ls_fieldcat-seltext_s =
+    ls_fieldcat-seltext_m =
+    ls_fieldcat-seltext_l =
+    ls_fieldcat-reptext_ddic = 'Denom.JeqProd.Org.Ven.'(002).
+
+    MODIFY ct_fieldcat FROM ls_fieldcat.
+  ENDLOOP.
+  LOOP AT ct_fieldcat INTO ls_fieldcat WHERE fieldname EQ 'PRDHA_T'.
+    ls_fieldcat-seltext_s =
+    ls_fieldcat-seltext_m =
+    ls_fieldcat-seltext_l =
+    ls_fieldcat-reptext_ddic = ' Denom.JquíaProd'(028).
+    MODIFY ct_fieldcat FROM ls_fieldcat.
+  ENDLOOP.
+
+  LOOP AT ct_fieldcat INTO ls_fieldcat WHERE fieldname EQ 'ZLGPLA'.
+    ls_fieldcat-seltext_s =
+    ls_fieldcat-seltext_m =
+    ls_fieldcat-seltext_l =
+    ls_fieldcat-reptext_ddic = ls_fieldcat-reptext_ddic && ' (ZLGPLA)' .
+    MODIFY ct_fieldcat FROM ls_fieldcat.
+  ENDLOOP.
+
+  LOOP AT ct_fieldcat INTO ls_fieldcat WHERE fieldname EQ 'LGPLA'.
+    ls_fieldcat-seltext_s =
+    ls_fieldcat-seltext_m =
+    ls_fieldcat-seltext_l =
+    ls_fieldcat-reptext_ddic = ls_fieldcat-reptext_ddic && ' (LGPLA)' .
+    MODIFY ct_fieldcat FROM ls_fieldcat.
+  ENDLOOP.
+
+
+  LOOP AT ct_fieldcat INTO ls_fieldcat WHERE fieldname EQ 'LGPBE'.
+    ls_fieldcat-seltext_s =
+    ls_fieldcat-seltext_m =
+    ls_fieldcat-seltext_l =
+    ls_fieldcat-reptext_ddic = ls_fieldcat-reptext_ddic && ' (LGPBE)' .
+    MODIFY ct_fieldcat FROM ls_fieldcat.
+  ENDLOOP.
+
+
+
+
+* llamada a la función
+  CALL FUNCTION 'REUSE_ALV_GRID_DISPLAY'
+    EXPORTING
+*     I_INTERFACE_CHECK       = ' '
+*     I_BYPASSING_BUFFER      = 'X'
+*     I_BUFFER_ACTIVE         = 'X'
+      i_callback_program      = 'ZPPL0015'
+*     I_CALLBACK_PF_STATUS_SET          = 'STATUS'
+      i_callback_user_command = 'USER_COMMAND'
+*     I_CALLBACK_TOP_OF_PAGE  = 'TOP_OF_PAGE'
+*     I_CALLBACK_HTML_TOP_OF_PAGE       = ' '
+*     I_CALLBACK_HTML_END_OF_LIST       = ' '
+*     I_STRUCTURE_NAME        = 'ZP15'
+*     I_BACKGROUND_ID         = ' '
+      i_grid_title            = sy-title
+      i_grid_settings         = s_grid_settings
+      is_layout               = is_u_layout
+      it_fieldcat             = ct_fieldcat
+*     IT_EXCLUDING            =
+*     IT_SPECIAL_GROUPS       =
+*     IT_SORT                 =
+*     IT_FILTER               =
+*     IS_SEL_HIDE             =
+*     i_default               = 'X'
+      i_save                  = 'A'
+      is_variant              = l_variant
+*     IT_EVENTS               =
+*     IT_EVENT_EXIT           =
+*     IS_PRINT                =
+*     IS_REPREP_ID            =
+*     I_SCREEN_START_COLUMN   = 0
+*     I_SCREEN_START_LINE     = 0
+*     I_SCREEN_END_COLUMN     = 0
+*     I_SCREEN_END_LINE       = 0
+*     IT_ALV_GRAPHICS         =
+*     IT_ADD_FIELDCAT         =
+*     IT_HYPERLINK            =
+*   IMPORTING
+*     E_EXIT_CAUSED_BY_CALLER =
+*     ES_EXIT_CAUSED_BY_USER  =
+    TABLES
+      t_outtab                = i_datos
+*   EXCEPTIONS
+*     PROGRAM_ERROR           = 1
+*     OTHERS                  = 2
+    .
+  IF sy-subrc <> 0.
+* MESSAGE ID SY-MSGID TYPE SY-MSGTY NUMBER SY-MSGNO
+*         WITH SY-MSGV1 SY-MSGV2 SY-MSGV3 SY-MSGV4.
+  ENDIF.
+  p_op1_1 = ''.
+  p_op1_2 = ''.
+  p_op1_3 = ''.
+
+ENDFORM.                    "SALIDA_DATOS
+
+
+*&---------------------------------------------------------------------*
+*&      Form Carga_Campos
+*&---------------------------------------------------------------------*
+*                                    *
+*----------------------------------------------------------------------*
+FORM carga_campos CHANGING ct_fieldcat TYPE slis_t_fieldcat_alv.
+
+  LOOP AT selecc.
+    IF selecc-marca = 'X'.
+      PERFORM campo_st USING selecc-campo selecc-tabla .
+    ENDIF.
+  ENDLOOP.
+
+ENDFORM.                               " Carga_Campos
+
+*&---------------------------------------------------------------------*
+*&      Form Campo_St
+*&---------------------------------------------------------------------*
+*----------------------------------------------------------------------*
+FORM campo_st USING fieldname ref_tabname.
+
+  DATA: ls_fieldcat TYPE slis_fieldcat_alv.
+
+  CLEAR ls_fieldcat.                     "Borrado cabecera
+  SELECT  SINGLE * FROM dd04t WHERE rollname EQ selecc-rolln AND
+  ddlanguage EQ sy-langu.
+  IF sy-subrc NE 0.
+    dd04t-ddtext =  fieldname.
+  ENDIF.
+
+  ls_fieldcat-fieldname = fieldname.
+  ls_fieldcat-ref_tabname = ref_tabname.
+  ls_fieldcat-ref_fieldname = fieldname.
+  ls_fieldcat-seltext_m = dd04t-ddtext.
+  ls_fieldcat-seltext_l = dd04t-ddtext.
+  ls_fieldcat-no_zero      = 'X'.
+
+  APPEND ls_fieldcat TO ct_fieldcat.
+
+
+ENDFORM.                "Campo
+
+
+
+*&---------------------------------------------------------------------*
+*&      Form  CABECERA_LISTADO
+*&---------------------------------------------------------------------*
+*       Se escribe la cabecera del listado                             *
+*----------------------------------------------------------------------*
+FORM cabecera_listado.
+
+  "WRITE: AT 2 t001w-name1.
+
+* Título del listado
+  IF NOT p_op1 IS INITIAL.
+    WRITE: AT 100 TEXT-002.
+  ELSE.
+    WRITE: AT 100 TEXT-041.
+  ENDIF.
+
+  WRITE: AT 200 TEXT-031,
+         AT 210 sy-datum.
+  WRITE: AT 225 TEXT-032,
+         AT 235 sy-pagno.
+
+ENDFORM.                               " CABECERA
+*&---------------------------------------------------------------------*
+*&      Form  LINEA_DETALLE
+*&---------------------------------------------------------------------*
+*       Se escribe las cabeceras de las líneas de detalle
+*----------------------------------------------------------------------*
+FORM linea_detalle.
+
+  IF NOT p_op2 IS INITIAL.
+    ULINE.
+
+    FORMAT COLOR  COL_HEADING INTENSIFIED ON.
+
+    WRITE: /6 TEXT-016,                "Material
+           19 TEXT-017,                "Descripción
+           53 TEXT-018,                "Peso neto
+           69 TEXT-019,                "Peso bruto
+           88 TEXT-020,                "Unidad de peso
+           98 TEXT-021,                "Unidad de medida
+          114 TEXT-022,                "Status
+          126 TEXT-023,                "Planificador
+          139 TEXT-024,                "Tamaño lote
+          152 TEXT-025,                "Valor de redondeo
+          166 TEXT-026,                "Clase de aprovisionamiento
+          179 TEXT-027,                "Clase de aprov. especial
+          193 TEXT-030,                "Perfil fabricación repetitiva
+          211 TEXT-033,                "Lectura atomática
+          218 TEXT-049,                "Categoria de valoración
+          232 TEXT-050,                "Grupo de gastos generales
+          243 TEXT-051,                "Version de fabricación
+          250 TEXT-074,                "Padre
+          256 TEXT-075.                "Hijo
+
+
+    ULINE.
+
+  ENDIF.
+
+ENDFORM.                               " LINEA_DETALLE
+*&---------------------------------------------------------------------*
+*&      Form  DATOS_MARC
+*&---------------------------------------------------------------------*
+* Selección de materiales con los datos de selección                   *
+*----------------------------------------------------------------------*
+FORM datos_marc.
+  DATA: w_mlgn LIKE mlgn.
+  DATA: w_t320 LIKE t320.
+  DATA: bwkey LIKE t001w-bwkey.
+  DATA: ld_vkorg LIKE tvkwz-vkorg,
+        ld_prodh LIKE mvke-prodh.
+                                                            "PS: 232851
+  "endps: 232851
+  REFRESH i_datos.
+
+  SELECT *
+    FROM marc
+    INNER JOIN mara ON mara~matnr EQ marc~matnr
+    INTO CORRESPONDING FIELDS OF marc
+    WHERE werks IN s_werks
+      AND marc~matnr IN s_matnr
+      AND mara~bismt IN s_bismt
+      AND mara~matkl IN s_matkl
+      AND mmsta IN s_mmsta
+      AND   dispo IN s_dispo
+      AND marc~pstat IN s_pstat
+      AND   beskz IN s_beskz
+      AND   usequ IN s_usequ
+      AND   sauft IN s_sauft
+      AND   sfepr IN s_sfepr
+      AND   kzkri IN s_kzkri
+      AND   xmcng IN s_xmcng
+      AND   sobsl IN s_sobsl
+      AND   altsl IN s_altsl
+      AND   disls IN s_disls
+      AND   xmcng IN s_xmcng
+      AND   verkz IN s_verkz
+      AND   awsls IN s_awsls
+      AND   losgr IN s_losgr
+      AND dismm IN s_dismm "Caract.plani.nec.
+      AND eisbe IN s_eisbe "STOCK DE SEGURIDAD
+*      AND FHORI IN S_FHORI "CLAVE DE HORIZONTE
+*      AND RGEKZ IN S_RGEKZ "TOMA RETROGRADA
+*      AND MTVFP IN S_MTVFP "VERIF.DISPONIBILIDAD
+*      AND KORDB IN S_KORDB "Suj.libro-pedido
+*      AND STAWN IN S_STAWN "Nºmcia./Nºcod.imp.
+      AND mrppp IN s_mrppp "Calendario planif.
+*      AND FXHOR IN S_FXHOR "Horiz.planif.fijo
+*      AND LGPRO IN S_LGPRO "Almacen produccion
+      AND marc~mfrgr IN s_mfrgr  "Tipo de venta
+      AND insmk IN s_insmk  "Cont.stock insp.cal.
+      AND disgr IN s_disgr "Grupo de planif.nec
+*      AND RWPRO IN S_RWPRO "Perfil de cobertura
+*      AND KZKUP IN S_KZKUP "Co-producto
+*      AND EPRIO IN S_EPRIO "Grupo determ. stocks
+*      AND SHFLG IN S_SHFLG "Indicador marg.seg.
+*      AND SHZET IN S_SHZET "Margenseg./Cob.real
+*      AND NCOST IN S_NCOST. "No efectuar CC
+      AND marc~xchpf IN s_xchpf
+* SDR 1312 06.02.2014
+      AND vspvb IN s_vspvb
+      AND dzeit IN s_dzeit.
+* ABG Inc 596745 Al tener el campo HERKL en la MARA y en la MARC al hacer
+* el JOIN me coge el de la MARA que está en blanco en lugar de la MARC
+    IF marc-herkl IS INITIAL.
+      SELECT SINGLE herkl FROM marc INTO marc-herkl WHERE matnr = marc-matnr
+                                                      AND werks = marc-werks.
+    ENDIF.
+* ABG Fin Inc 596745
+
+*30/05/2023 CSDPASAPD-481 Campo XCHPF Debe ser de la Marc ini
+* Lo está cogiendo de la Mara
+    IF marc-xchpf IS INITIAL.
+      SELECT SINGLE xchpf INTO marc-xchpf
+        FROM marc
+        WHERE matnr = marc-matnr
+              AND werks = marc-werks.
+    ENDIF.
+*30/05/2023 CSDPASAPD-481 Campo XCHPF Debe ser de la Marc fin
+
+* # S.KERR 07.05.2018 10:04:04 - INC0076896 #
+    READ TABLE gt_pgmi WITH KEY werks = marc-werks
+                                nrmit = marc-matnr.
+    IF s_prgrp IS INITIAL OR sy-subrc EQ 0.
+
+* # S.KERR 07.05.2018 10:04:20 - INC0076896 #
+* Fin SDR 1312 06.02.2014
+      CLEAR ld_vkorg.
+      SELECT SINGLE vkorg INTO ld_vkorg
+          FROM tvkwz
+          WHERE vtweg = 'ZA'
+      AND werks = marc-werks.
+
+*******MODIFICACION DE JESUS PRESENCIO
+      SELECT SINGLE *
+        FROM mara
+        WHERE matnr = marc-matnr
+          AND prdha IN s_prdha
+          AND vpsta IN s_vpsta
+        AND mara~bismt IN s_bismt
+        AND zeinr IN s_zeinr
+*INI-20201230-ASB Incluir Tipo de Material
+        AND mtart IN s_mtart
+*FIN-20201230-ASB Incluir Tipo de Material
+*        INI - FA INC0395268 28.05.2021
+        AND ferth IN s_ferth
+        AND mfrpn IN s_mfrpn
+*        FIN - FA INC0395268 28.05.2021
+      AND laeda IN laeda.
+*     AND MTART IN R_MTART.
+      IF sy-subrc NE 0.
+        CONTINUE.
+      ELSE.
+*     MIRAMOS LA CLASE DE VALORACION
+        CLEAR bwkey.
+        SELECT SINGLE bwkey
+          FROM t001w
+          INTO bwkey
+        WHERE werks EQ marc-werks. "p_centro.
+
+        CLEAR mbew.
+        SELECT SINGLE bklas
+          FROM mbew
+          INTO mbew-bklas
+          WHERE matnr = marc-matnr
+        AND bwkey = bwkey.
+
+        IF mbew-bklas(2) NE '30' AND mbew-bklas(2) NE '31' AND
+           mbew-bklas(2) NE '34' AND mbew-bklas(2) NE '35' AND
+           mbew-bklas(2) NE '32' AND mara-mtart NE 'EXPE'.
+*       continue.
+        ENDIF.
+      ENDIF.
+                                                            "PS: 232851
+      ld_prodh = space.
+      SELECT SINGLE *
+        FROM mvke
+       WHERE matnr = marc-matnr
+         AND vkorg = ld_vkorg
+         AND vtweg = 'ZA'
+         AND kondm IN kondm
+      AND prodh IN s_prodh.
+*       AND prat1 EQ p_op1_1
+*       AND prat2 EQ p_op1_2
+*       AND prat3 EQ p_op1_3.
+      IF sy-subrc = 0.
+        ld_prodh = mvke-prodh.
+      ELSE.
+* SDR 1313 06.02.2014
+        IF kondm IS NOT INITIAL.
+          CONTINUE.
+        ENDIF.
+* Fin SDR 1313 06.02.2014
+        "CONTINUE.
+        CLEAR ld_prodh.
+      ENDIF.
+      IF p_op1_1 = 'X' AND mvke-prat1 NE 'X'.
+        CONTINUE.
+      ENDIF.
+      IF p_op1_2 = 'X' AND mvke-prat2 NE 'X'.
+        CONTINUE.
+      ENDIF.
+      IF p_op1_3 = 'X' AND mvke-prat3 NE 'X'.
+        CONTINUE.
+      ENDIF.
+* SDR 1313 06.02.2014
+      IF s_lgnum IS INITIAL.
+        SELECT SINGLE *
+          FROM t320 INTO w_t320
+        WHERE werks = marc-werks. "p_centro.
+        CLEAR w_mlgn.
+        SELECT SINGLE *
+          FROM mlgn INTO w_mlgn
+          WHERE matnr = marc-matnr
+          AND lgnum = w_t320-lgnum
+          AND ltkze IN s_ltkze
+          AND ltkza IN s_ltkza
+          AND block IN s_block
+          AND lvorm = ''. " CISD2328-63 29.05.2023
+* ABG Inc 409495
+        CLEAR mlgt.
+        SELECT SINGLE *
+          FROM mlgt
+          WHERE matnr = marc-matnr
+            AND lgnum = w_t320-lgnum
+* # S.KERR 12.08.2020 13:14:37 - INC0294497 - INCORRECT STORAGE BIN #
+        AND lgtyp EQ w_mlgn-ltkza
+* # S.KERR 12.08.2020 13:14:39 - INC0294497 - INCORRECT STORAGE BIN #
+        AND lgtyp IN s_lgtyp
+* ABG Inc 409495
+* Inc 316816
+        AND lgpla NE ''
+        AND lvorm = ''. " CISD2328-63 29.05.2023
+
+        IF sy-subrc NE 0.
+          SELECT SINGLE *
+            FROM mlgt
+            WHERE matnr = marc-matnr
+              AND lgnum = w_t320-lgnum
+              AND lgtyp IN s_lgtyp
+*       ABG Inc 409495
+*       Inc 316816
+             AND lgpla NE ''
+             AND lvorm = ''. " CISD2328-63 29.05.2023
+
+          IF sy-subrc NE 0.
+            SELECT SINGLE *
+              FROM mlgt
+              WHERE matnr = marc-matnr
+                AND lgnum = w_t320-lgnum
+                AND lgtyp IN s_lgtyp
+                AND lvorm = ''. " CISD2328-63 29.05.2023
+          ENDIF.
+        ENDIF.
+* Inc 316816
+      ELSE.
+        CLEAR w_mlgn.
+        SELECT SINGLE *
+          FROM mlgn INTO w_mlgn
+          WHERE matnr = marc-matnr
+          AND lgnum IN s_lgnum
+          AND ltkze IN s_ltkze
+          AND ltkza IN s_ltkza
+          AND block IN s_block
+          AND lvorm = ''. " CISD2328-63 29.05.2023
+        IF sy-subrc IS NOT INITIAL.
+          CONTINUE.
+        ENDIF.
+* ABG Inc 409495
+        CLEAR mlgt.
+        SELECT SINGLE *
+          FROM mlgt
+          WHERE matnr = marc-matnr
+            AND lgnum IN s_lgnum
+* # S.KERR 12.08.2020 13:14:37 - INC0294497 - INCORRECT STORAGE BIN #
+          AND lgtyp EQ w_mlgn-ltkza
+* # S.KERR 12.08.2020 13:14:39 - INC0294497 - INCORRECT STORAGE BIN #
+        AND lgtyp IN s_lgtyp
+* SI NO ENCUENTRA ENTRADAS CON MLGN-LTKZA BUSCAMOS SIN ESE CAMPO
+* Inc 316816
+        AND lgpla NE ''
+        AND lvorm = ''. " CISD2328-63 29.05.2023
+* Inc 316816
+        IF sy-subrc NE 0.
+          SELECT SINGLE *
+          FROM mlgt
+          WHERE matnr = marc-matnr
+          AND lgnum IN s_lgnum
+          AND lgtyp IN s_lgtyp
+* Inc 316816
+        AND lgpla NE ''
+          AND lvorm = ''. " CISD2328-63 29.05.2023
+* Inc 316816
+          IF sy-subrc NE 0.
+            SELECT SINGLE *
+              FROM mlgt
+              WHERE matnr = marc-matnr
+                AND lgnum IN s_lgnum
+                AND lgtyp IN s_lgtyp
+                AND lvorm = ''. " CISD2328-63 29.05.2023
+          ENDIF.
+        ENDIF.
+* ABG Inc 409495
+      ENDIF.
+
+      IF sy-subrc NE 0.
+        IF s_block IS NOT INITIAL.
+          CONTINUE.
+        ENDIF.
+      ENDIF.
+* Fin SDR 1313 06.02.2014
+
+      "END PS 232851
+* Modif. MCA - Incluir los materiales SERV
+      IF mara-mtart = 'SERV'.
+        CLEAR i_datos.
+        MOVE-CORRESPONDING: mara TO i_datos,
+                            marc TO i_datos,
+                            mvke TO i_datos,
+                            mbew TO i_datos.
+        i_datos-laeda = mara-laeda.
+        i_datos-rmatp = mara-rmatp.
+        i_datos-mmsta = marc-mmsta.
+        i_datos-matnr = marc-matnr.
+        i_datos-pstat = marc-pstat.
+        i_datos-vpsta = mara-vpsta.
+        i_datos-dispo = marc-dispo.
+        i_datos-disls = marc-disls.
+        i_datos-bstrf = marc-bstrf.
+        i_datos-beskz = marc-beskz.
+        i_datos-sobsl = marc-sobsl.
+        i_datos-altsl = marc-altsl.
+        i_datos-verkz = marc-verkz.
+        i_datos-awsls = marc-awsls.
+        i_datos-usequ = marc-usequ.
+        i_datos-sauft = marc-sauft.
+        i_datos-sfepr = marc-sfepr.
+        i_datos-kzkri = marc-kzkri.
+        i_datos-xmcng = marc-xmcng.
+        i_datos-losgr = marc-losgr.
+        i_datos-bklas = mbew-bklas.
+        i_datos-kosgr = mbew-kosgr.
+        i_datos-ekalr = mbew-ekalr.
+        i_datos-hkmat = mbew-hkmat.
+        i_datos-ausme = marc-ausme.
+        i_datos-dismm = marc-dismm.  "Caract.plani.nec.
+        i_datos-eisbe = marc-eisbe.  "STOCK DE SEGURIDAD
+        i_datos-fhori = marc-fhori.  "CLAVE DE HORIZONTE
+        i_datos-rgekz = marc-rgekz.  "TOMA RETROGRADA
+        i_datos-mtvfp = marc-mtvfp." marc-rgekz.  "VERIF.DISPONIBILIDAD ABG Inc 66492 09.03.2018
+        i_datos-kordb = marc-kordb.  "Suj.libro-pedido
+        i_datos-stawn = marc-stawn.  "Nºmcia./Nºcod.imp.
+        i_datos-mrppp = marc-mrppp.  "Calendario planif.
+        i_datos-fxhor = marc-fxhor.  "Horiz.planif.fijo
+        i_datos-lgpro = marc-lgpro.  "Almacen produccion
+        i_datos-disgr = marc-disgr.  "Grupo de planif.nec
+        i_datos-rwpro = marc-rwpro.  "Perfil de cobertura
+        i_datos-kzkup = marc-kzkup.  "Co-producto
+        i_datos-eprio = marc-eprio.  "Grupo determ. stocks
+        i_datos-shflg = marc-shflg.  "Indicador marg.seg.
+        i_datos-shzet = marc-shzet.  "Margenseg./Cob.real
+        i_datos-ncost = marc-ncost.  "No efectuar CC
+        i_datos-insmk = marc-insmk.  "Cont.stock insp.cal.
+* MODIFICACIÓN SK 08/05/15 - Inc. 351093
+        i_datos-herkl = marc-herkl.  "Country of origin of the material
+        i_datos-herkr = marc-herkr.  "Region of origin of material
+* FIN DE MODIFICACIÓN
+*        INI - FA INC0393828 14.05.2021
+        i_datos-abcin = marc-abcin.  "Indicador de inventario para recuento cíclico
+*        FIN - FA INC0393828 14.05.2021
+        i_datos-vprsv = mbew-vprsv.  "Indicador de control de precios
+        i_datos-peinh = mbew-peinh.  "Cantidad base
+        i_datos-stprs = mbew-stprs.  "Precio estándar
+        i_datos-verpr = mbew-verpr.  "Precio estándar
+        i_datos-prdha = mara-prdha.
+        PERFORM prodh_desc
+        USING i_datos-prdha
+        CHANGING i_datos-prdha_t.
+        i_datos-bismt = mara-bismt.
+        i_datos-ntgew = mara-ntgew.
+        i_datos-brgew = mara-brgew.
+        i_datos-gewei = mara-gewei.
+        i_datos-meins = mara-meins.
+        i_datos-volum = mara-volum.
+        i_datos-voleh = mara-voleh.
+*        INI - FA INC0395268 28.05.2021
+        i_datos-ferth = mara-ferth.
+        i_datos-mfrpn = mara-mfrpn.
+*        FIN - FA INC0395268 28.05.2021
+        i_datos-zplp1 = mbew-zplp1.
+        i_datos-zpld1 = mbew-zpld1.
+        i_datos-matkl = mara-matkl.
+        i_datos-mtart = mara-mtart.
+        i_datos-eislo = marc-eislo.
+        i_datos-mabst = marc-mabst.
+        i_datos-mfrgr = marc-mfrgr.
+* PS:10901
+        i_datos-bstmi = marc-bstmi.
+* end ps: 10901
+* ps: 177408
+        i_datos-magrv = mara-magrv.
+        i_datos-vhart = mara-vhart.
+        i_datos-sernp = marc-sernp.
+* end ps: 177408
+        i_datos-prodh = ld_prodh.
+        PERFORM prodh_desc
+          USING i_datos-prodh
+          CHANGING i_datos-prodh_t.
+        i_datos-xchpf = marc-xchpf.
+* SDR 1312 06.02.2014
+        i_datos-vspvb = marc-vspvb.
+        i_datos-lgnum = w_mlgn-lgnum.
+        i_datos-block = w_mlgn-block.
+* Fin SDR 1312 06.02.2014
+* SDR 1315 11.02.2014
+        i_datos-prat1 = mvke-prat1.
+        i_datos-dwerk = mvke-dwerk.
+        i_datos-prat2 = mvke-prat2.
+        i_datos-prat3 = mvke-prat3.
+        i_datos-dzeit = marc-dzeit.
+        i_datos-ktgrm = mvke-ktgrm.          "DEVELOP05 ,01/03/2025
+* fin SDr 1315 11.02.2014
+                                                            "PS: 311594
+        i_datos-strgr = marc-strgr.
+* Inc 320178
+        i_datos-sbdkz = marc-sbdkz.
+* Fin 320178
+* Inc 409495
+        i_datos-ltkze = w_mlgn-ltkze.
+        i_datos-lgbkz = w_mlgn-lgbkz.
+        i_datos-ztime = w_mlgn-ztime.
+        i_datos-zlgpla = w_mlgn-zlgpla.
+        i_datos-ztmaxblk = w_mlgn-ztmaxblk.
+        i_datos-zfifob = w_mlgn-zfifob.
+        i_datos-lgpla = mlgt-lgpla.
+        i_datos-lgtyp = mlgt-lgtyp.
+* Fin Inc 409495
+* ABG Tarea 5313
+        i_datos-kober = mlgt-kober.
+        i_datos-zzlgber = mlgt-zzlgber.
+* ABG Tarea 5313
+* ABG Inc 66644
+        i_datos-lpmax = mlgt-lpmax.
+        i_datos-lpmin = mlgt-lpmin.
+* ABG Fin Inc 66644
+        i_datos-ausss = marc-ausss.
+* ABG Ini Inc 157766
+        i_datos-maabc = marc-maabc .
+* ABG Fin Inc 157766
+* ABG Inc 293473 30.07.2020
+        i_datos-ltkza = w_mlgn-ltkza.
+* ABG Fin Inc 293473 30.07.2020
+* ABG Tarea 4974 Añado nuevos campos 20.08.2021
+        i_datos-bstma = marc-bstma.
+        i_datos-bstfe = marc-bstfe.
+        i_datos-raube = mara-raube.
+        i_datos-bstme = mara-bstme.
+* ABG Tarea 4974 Añado nuevos campos 20.08.2021
+* ABG Inc 615101 20.09.2022
+        i_datos-ruezt = marc-ruezt.
+        i_datos-bearz = marc-bearz.
+        i_datos-basmg = marc-basmg.
+* ABG Inc 615101 20.09.2022
+* ABG Inc 592 21.07.2023
+        i_datos-lvsme =  w_mlgn-lvsme.
+        i_datos-l2skr =  w_mlgn-l2skr.
+        i_datos-bsskz =  w_mlgn-bsskz.
+* ABG Inc 592 21.07.2023
+        APPEND i_datos.
+
+      ELSE.
+*******FIN MODIFICACION JESUS PRESENCIO
+
+        SELECT SUM( labst )
+          INTO mard-labst
+          FROM mard WHERE matnr = marc-matnr
+          AND lgort IN s_lgort
+          AND werks EQ marc-werks "p_centro
+          AND ersda IN ersda
+        AND lminb IN s_lminb.
+* AND   LABST IN S_LABST
+* AND   INSME IN S_INSME
+* AND   SPEME IN S_SPEME
+* AND   LGPBE IN S_LGPBE.
+
+        CLEAR mbew.
+        SELECT SINGLE *
+          FROM mbew
+          WHERE matnr = marc-matnr
+            AND bwkey = marc-werks"p_centro
+            AND bklas IN s_bklas
+            AND kosgr IN s_kosgr
+            AND ekalr IN s_ekalr
+        AND hkmat IN s_hkmat.
+*   I_DATOS-VPRSV = MBEW-VPRSV.  "Indicador de control de precios
+*      I_DATOS-PEINH = MBEW-PEINH.  "Cantidad base
+*      I_DATOS-STPRS = MBEW-STPRS.  "Precio estándar
+
+* AND   VPRSV IN S_VPRSV  "Indicador de control de precios
+* AND   PEINH IN S_PEINH  "Cantidad base
+* AND   STPRS IN S_STPRS. "Precio estándar
+
+
+
+        "IF sy-subrc = 0.
+        CLEAR i_datos.
+        MOVE-CORRESPONDING: mara TO i_datos,
+                            marc TO i_datos,
+                            mvke TO i_datos,
+                            mbew TO i_datos.
+* ABG Inc 93242
+*          i_datos-ersda = mard-ersda.
+        i_datos-ersda = mara-ersda.
+* ABG Fin Inc 93242
+        i_datos-laeda = mara-laeda.
+        i_datos-rmatp = mara-rmatp.
+        i_datos-matnr = marc-matnr.
+        i_datos-mmsta = marc-mmsta.
+        i_datos-pstat = marc-pstat.
+        i_datos-vpsta = mara-vpsta.
+
+        i_datos-dispo = marc-dispo.
+        i_datos-disls = marc-disls.
+        i_datos-bstrf = marc-bstrf.
+        i_datos-beskz = marc-beskz.
+        i_datos-kondm  = mvke-kondm.
+        i_datos-sobsl = marc-sobsl.
+        i_datos-altsl = marc-altsl.
+        i_datos-verkz = marc-verkz.
+        i_datos-awsls = marc-awsls.
+        i_datos-usequ = marc-usequ.
+        i_datos-sauft = marc-sauft.
+        i_datos-sfepr = marc-sfepr.
+        i_datos-kzkri = marc-kzkri.
+        i_datos-xmcng = marc-xmcng.
+        i_datos-losgr = marc-losgr.
+        i_datos-bklas = mbew-bklas.
+        i_datos-kosgr = mbew-kosgr.
+        i_datos-ekalr = mbew-ekalr.
+        i_datos-hkmat = mbew-hkmat.
+        i_datos-dismm = marc-dismm.  "Caract.plani.nec.
+        i_datos-eisbe = marc-eisbe.  "STOCK DE SEGURIDAD
+        i_datos-fhori = marc-fhori.  "CLAVE DE HORIZONTE
+        i_datos-rgekz = marc-rgekz.  "TOMA RETROGRADA
+        i_datos-mtvfp = marc-mtvfp." marc-rgekz.  "VERIF.DISPONIBILIDAD ABG Inc 66492 09.03.2018
+        i_datos-kordb = marc-kordb.  "Suj.libro-pedido
+        i_datos-stawn = marc-stawn.  "Nºmcia./Nºcod.imp.
+        i_datos-mrppp = marc-mrppp.  "Calendario planif.
+        i_datos-fxhor = marc-fxhor.  "Horiz.planif.fijo
+        i_datos-lgpro = marc-lgpro.  "Almacen produccion
+        i_datos-disgr = marc-disgr.  "Grupo de planif.nec
+        i_datos-rwpro = marc-rwpro.  "Perfil de cobertura
+        i_datos-kzkup = marc-kzkup.  "Co-producto
+        i_datos-eprio = marc-eprio.  "Grupo determ. stocks
+        i_datos-shflg = marc-shflg.  "Indicador marg.seg.
+        i_datos-shzet = marc-shzet.  "Margenseg./Cob.real
+        i_datos-ncost = marc-ncost.  "No efectuar CC
+        i_datos-insmk = marc-insmk.  "Cont.stock insp.cal.
+*        INI - FA INC0393828 14.05.2021
+        i_datos-abcin = marc-abcin.  "Indicador de inventario para recuento cíclico
+*        FIN - FA INC0393828 14.05.2021
+        i_datos-vprsv = mbew-vprsv.  "Indicador de control de precios
+        i_datos-peinh = mbew-peinh.  "Cantidad base
+        i_datos-stprs = mbew-stprs.  "Precio estándar
+        i_datos-verpr = mbew-verpr.  "Precio mv
+        i_datos-prdha = mara-prdha.
+        PERFORM prodh_desc
+        USING i_datos-prdha
+        CHANGING i_datos-prdha_t.
+        i_datos-bismt = mara-bismt.
+        i_datos-ntgew = mara-ntgew.
+        i_datos-brgew = mara-brgew.
+        i_datos-gewei = mara-gewei.
+        i_datos-meins = mara-meins.
+        i_datos-lgort = mard-lgort.
+        i_datos-labst = mard-labst.
+        i_datos-insme = mard-insme.
+        i_datos-speme = mard-speme.
+        i_datos-lgpbe = mard-lgpbe.
+        i_datos-volum = mara-volum.
+        i_datos-voleh = mara-voleh.
+*        INI - FA INC0395268 28.05.2021
+        i_datos-ferth = mara-ferth.
+        i_datos-mfrpn = mara-mfrpn.
+*        FIN - FA INC0395268 28.05.2021
+        i_datos-zplp1 = mbew-zplp1.
+        i_datos-zpld1 = mbew-zpld1.
+        i_datos-matkl = mara-matkl.
+* Inc 32276 Cambio de campo de la mard por la marc
+        i_datos-lminb = marc-minbe.
+*      i_datos-lminb = mard-lminb.
+* Fin Inc 32276
+* PS: 10901
+        i_datos-bstmi = marc-bstmi.
+* end PS: 10901
+*MOD JCRF
+        i_datos-steuc = marc-steuc.
+* MOD IDE PS:61772.
+        i_datos-pprdl = mbew-pprdl.
+        i_datos-pdatl = mbew-pdatl.
+        i_datos-lplpr = mbew-lplpr.
+* end mod ide ps:61772.
+* ps: 177408
+        i_datos-magrv = mara-magrv.
+        i_datos-vhart = mara-vhart.
+        i_datos-sernp = marc-sernp.
+* end ps: 177408
+* PS 185770 campo kausf.
+        i_datos-kausf = marc-kausf.
+* fin ps 185770
+* MD- NC 21/11/2014
+        i_datos-mtorg = mbew-mtorg.
+* Fin mod nc 21/11/2014
+
+
+
+        PERFORM prodh_desc
+        USING i_datos-prodh
+        CHANGING i_datos-prodh_t.
+        PERFORM calcular_camod.
+*END MOD
+
+*********MODIFICACION DE JESUS PRESENCIO
+*        IF mara-mtart = 'EXPE'.
+*          i_datos-mtart = 'EXPE'.
+*        ELSE.
+*          IF mbew-bklas(2) EQ '30'.
+*            i_datos-mtart = 'MERC'.
+*          ELSEIF mbew-bklas(2) EQ '31' .
+*            i_datos-mtart = 'MATP'.
+*          ELSEIF mbew-bklas(2) EQ '3G' .
+*            i_datos-mtart = 'MATP'.
+*          ELSEIF mbew-bklas(2) EQ '32' .
+*            i_datos-mtart = 'REPU'.
+*          ELSEIF mbew-bklas(2) EQ '34'.
+*            i_datos-mtart = 'SEMI'.
+*          ELSEIF mbew-bklas(2) EQ '35' AND mara-mtart <> 'EXPE'.
+*            i_datos-mtart = 'VENT'.
+*          ELSE.
+*            i_datos-mtart = 'EXPE'.
+*          ENDIF.
+*        ENDIF.
+*********FIN MODIFICACION
+
+        i_datos-eislo = marc-eislo.
+        i_datos-mabst = marc-mabst.
+        i_datos-mfrgr = marc-mfrgr.
+        i_datos-prodh = ld_prodh.
+        SELECT SINGLE vtext
+        INTO i_datos-prodh_t
+        FROM t179t
+        WHERE prodh EQ i_datos-prodh
+        AND spras EQ sy-langu.
+* SDR 1312 06.02.2014
+        i_datos-vspvb = marc-vspvb.
+        i_datos-block = w_mlgn-block.
+* Fin SDR 1312 06.02.2014
+* ABG Tarea 5313
+        i_datos-kober = mlgt-kober.
+        i_datos-zzlgber = mlgt-zzlgber.
+* ABG Tarea 5313
+* SDR 1315 11.02.2014
+        i_datos-dwerk = mvke-dwerk.
+        i_datos-prat1 = mvke-prat1.
+        i_datos-prat2 = mvke-prat2.
+        i_datos-prat3 = mvke-prat3.
+        i_datos-dzeit = marc-dzeit.
+* fin SDr 1315 11.02.2014
+                                                            "PS: 311594
+        i_datos-strgr = marc-strgr.
+* Inc 320178
+        i_datos-sbdkz = marc-sbdkz.
+* Fin 320178
+* Inc 409495
+        i_datos-lgnum = w_mlgn-lgnum.
+        i_datos-ltkze = w_mlgn-ltkze.
+        i_datos-lgbkz = w_mlgn-lgbkz.
+        i_datos-ztime = w_mlgn-ztime.
+* # S.KERR 12.08.2020 12:38:29 - INC0294497 - INCORRECT STORAGE BIN #
+*        i_datos-zlgpla = w_mlgn-zlgpla.
+        i_datos-zlgpla = mlgt-lgpla.
+* # S.KERR 12.08.2020 12:39:10 - INC0294497 - INCORRECT STORAGE BIN #
+        i_datos-ztmaxblk = w_mlgn-ztmaxblk.
+        i_datos-zfifob = w_mlgn-zfifob.
+        i_datos-lgpla = mlgt-lgpla.
+        i_datos-lgtyp = mlgt-lgtyp.
+* Fin Inc 409495
+* ABG Inc 66644
+        i_datos-lpmax = mlgt-lpmax.
+        i_datos-lpmin = mlgt-lpmin.
+* ABG Fin Inc 66644
+        i_datos-ausss = marc-ausss.
+        i_datos-nsmng = mlgt-nsmng.
+* ABG Ini Inc 157766
+        i_datos-maabc = marc-maabc .
+* ABG Fin Inc 157766
+* ABG Inc 293473 30.07.2020
+        i_datos-ltkza = w_mlgn-ltkza.
+* ABG Fin Inc 293473 30.07.2020
+* ABG Tarea 4974 Añado nuevos campos 20.08.2021
+        i_datos-bstma = marc-bstma.
+        i_datos-bstfe = marc-bstfe.
+        i_datos-raube = mara-raube.
+        i_datos-bstme = mara-bstme.
+* ABG Tarea 4974 Añado nuevos campos 20.08.2021
+* ABG Inc 615101 20.09.2022
+        i_datos-ruezt = marc-ruezt.
+        i_datos-bearz = marc-bearz.
+        i_datos-basmg = marc-basmg.
+* ABG Inc 615101 20.09.2022
+*INI MDRP JIRA-139 - Añadir campo Division mara-spart
+        i_datos-spart = mara-spart.
+*FIN MDRP JIRA-139 - Añadir campo Division mara-spart
+* ABG Inc 592 21.07.2023
+        i_datos-lvsme =  w_mlgn-lvsme.
+        i_datos-l2skr =  w_mlgn-l2skr.
+        i_datos-bsskz =  w_mlgn-bsskz.
+* ABG Inc 592 21.07.2023
+        APPEND i_datos.
+        "ENDIF.
+*        ENDSELECT.
+*      ENDSELECT.
+      ENDIF.
+      CLEAR: w_mlgn, mlgt.
+    ENDIF.
+  ENDSELECT.
+
+
+
+
+*  IF sy-subrc <> 0.
+  IF i_datos[] IS INITIAL.
+    MESSAGE s011. LEAVE LIST-PROCESSING.
+*    EXIT.
+* INI INC0564981 01/06/2022 - ADA , Filtro Product Hierc Sales ORg
+  ELSE.
+    LOOP AT i_datos.
+      IF i_datos-prodh NOT IN s_prodh.
+        DELETE i_datos INDEX sy-tabix.
+      ENDIF.
+    ENDLOOP.
+* FIN INC0564981 01/06/2022 - ADA , Filtro Product Hierc Sales ORg
+  ENDIF.
+
+ENDFORM.                               " DATOS_MARC
+*&---------------------------------------------------------------------*
+*&      Form  DATOS_MARA
+*&---------------------------------------------------------------------*
+* Validar material con su tipo                                         *
+*----------------------------------------------------------------------*
+FORM datos_mara.
+
+  LOOP AT i_datos.
+    SELECT SINGLE *
+      FROM mara
+      WHERE matnr = i_datos-matnr
+    AND mtart IN r_mtart.
+    IF sy-subrc = 0.
+      i_datos-ntgew = mara-ntgew.
+      i_datos-brgew = mara-brgew.
+      i_datos-gewei = mara-gewei.
+      i_datos-meins = mara-meins.
+      i_datos-prdha = mara-prdha.
+      i_datos-volum = mara-volum.
+      i_datos-voleh = mara-voleh.
+      i_datos-prdha = mara-prdha.
+*      INI - FA - CSDPASAPD-1405 29.08.2024
+      i_datos-aeszn = mara-aeszn.
+      i_datos-zeivr = mara-zeivr.
+*      INI - FA - CSDPASAPD-1405 29.08.2024
+      MODIFY i_datos.
+    ELSE.
+      DELETE i_datos.
+    ENDIF.
+  ENDLOOP.
+
+ENDFORM.                               " DATOS_MARA
+
+*&---------------------------------------------------------------------*
+*&      Form  DATOS_MARD
+*&---------------------------------------------------------------------*
+*                                          *
+*----------------------------------------------------------------------*
+FORM datos_mard.
+
+  LOOP AT i_datos.
+    SELECT SINGLE *
+      FROM mara
+      WHERE matnr = i_datos-matnr
+    AND mtart IN r_mtart.
+    IF sy-subrc = 0.
+      i_datos-ntgew = mara-ntgew.
+      i_datos-brgew = mara-brgew.
+      i_datos-gewei = mara-gewei.
+      i_datos-meins = mara-meins.
+*      I_DATOS-PRDHA = MARA-PRDHA.
+      MODIFY i_datos.
+    ELSE.
+      DELETE i_datos.
+    ENDIF.
+  ENDLOOP.
+
+ENDFORM.                               " DATOS_MARD
+
+
+
+*----------------------------------------------------------------------*
+* SIGNIFICADO DE LAS DESCRIPCIONES DE LOS MATERIALES *
+*----------------------------------------------------------------------*
+
+FORM descripcion_plan2.
+
+  "cambio b23024 ecois24-589 13/11/2024
+  DATA: lt_t024d TYPE TABLE OF t024d.
+
+  IF lines( i_datos ) > 0.
+    SELECT *
+      INTO TABLE lt_t024d
+    FROM t024d
+    FOR ALL ENTRIES IN i_datos
+    WHERE dispo = i_datos-dispo
+       AND werks = i_datos-werks.
+
+
+    LOOP AT i_datos ASSIGNING FIELD-SYMBOL(<ls_datos>) WHERE mtart NE 'EXPE' AND mtart NE 'SERV'.
+      READ TABLE lt_t024d ASSIGNING FIELD-SYMBOL(<ls_t024d>) WITH KEY dispo = <ls_datos>-dispo werks = <ls_datos>-werks.
+
+      IF sy-subrc = 0.
+        <ls_datos>-dsnam = <ls_t024d>-dsnam.
+      ELSE.
+        CLEAR <ls_datos>-dsnam.
+      ENDIF.
+
+    ENDLOOP.
+  ENDIF.
+  "Fin cambio b23024 ecois24-589 13/11/2024
+
+***
+***
+***  LOOP AT i_datos
+***    WHERE mtart NE 'EXPE' AND mtart NE 'SERV'.
+***
+***    SELECT SINGLE *
+***      FROM t024d
+***      WHERE dispo = i_datos-dispo
+***    AND werks = i_datos-werks."p_centro.
+***    IF sy-subrc = 0.
+***      i_datos-dsnam = t024d-dsnam.
+***      MODIFY i_datos.
+***    ELSE.
+***      CLEAR i_datos-dsnam.
+***      MODIFY i_datos.
+***    ENDIF.
+***
+***  ENDLOOP.
+
+ENDFORM.                               " DESCRIPCION
+
+FORM descripcion_plan.
+
+  LOOP AT i_datos
+    WHERE mtart NE 'EXPE' AND mtart NE 'SERV'.
+
+    SELECT SINGLE *
+      FROM t024d
+      WHERE dispo = i_datos-dispo
+    AND werks = i_datos-werks."p_centro.
+    IF sy-subrc = 0.
+      i_datos-dsnam = t024d-dsnam.
+      MODIFY i_datos.
+    ELSE.
+      CLEAR i_datos-dsnam.
+      MODIFY i_datos.
+    ENDIF.
+
+  ENDLOOP.
+
+ENDFORM.
+
+
+*---------------------------------------------------------------------*
+*       FORM DESCRIPCION_PESO                                         *
+*---------------------------------------------------------------------*
+*       ........                                                      *
+*---------------------------------------------------------------------*
+FORM descripcion_peso.
+
+  LOOP AT i_datos.
+    SELECT SINGLE *
+      FROM t006
+    WHERE msehi = i_datos-msehi.
+    IF sy-subrc = 0.
+      i_datos-msehi = t006-msehi.
+      MODIFY i_datos.
+    ELSE.
+      DELETE i_datos.
+    ENDIF.
+  ENDLOOP.
+
+ENDFORM.                               " DESCRIPCION
+
+*&---------------------------------------------------------------------*
+*&      Form  PADRE
+*&---------------------------------------------------------------------*
+*  Condición de padre: Existe un registro en la tabla MAST para esa *
+*referencia y centro y con el campo 'STLAN = 1'
+*----------------------------------------------------------------------*
+FORM padre.
+
+  LOOP AT i_datos
+    WHERE mtart NE 'EXPE' AND
+          mtart NE 'REPU' AND
+          mtart NE 'SERV'.
+    SELECT SINGLE *
+      FROM mast
+      WHERE werks = i_datos-werks"p_centro
+        AND matnr = i_datos-matnr
+    AND stlan EQ 1.
+
+    IF sy-subrc = 0.
+      i_datos-zpadr = 'PADRE'.
+      MODIFY i_datos.
+    ENDIF.
+  ENDLOOP.
+ENDFORM.                    "PADRE
+FORM padre2.
+  "cambio b23024 ecois24-589 13/11/2024
+  IF lines( i_datos ) > 0.
+    SELECT *
+    INTO TABLE @DATA(lt_mast)
+          FROM mast
+          FOR ALL ENTRIES IN @i_datos
+          WHERE werks = @i_datos-werks"p_centro
+          AND matnr = @i_datos-matnr
+          AND stlan EQ 1.
+
+
+
+    LOOP AT i_datos ASSIGNING FIELD-SYMBOL(<ls_datos>)  WHERE mtart NE 'EXPE' AND mtart NE 'REPU' AND mtart NE 'SERV'.
+      READ TABLE lt_mast ASSIGNING FIELD-SYMBOL(<ls_mast>) WITH KEY werks = <ls_datos>-werks matnr = <ls_datos>-matnr.
+
+      IF sy-subrc = 0.
+        <ls_datos>-zpadr = 'PADRE'.
+      ENDIF.
+    ENDLOOP.
+  ENDIF.
+  "Fin cambio b23024 ecois24-589 13/11/2024
+
+***
+***  LOOP AT i_datos
+***    WHERE mtart NE 'EXPE' AND
+***          mtart NE 'REPU' AND
+***          mtart NE 'SERV'.
+***    SELECT SINGLE *
+***      FROM mast
+***      WHERE werks = i_datos-werks"p_centro
+***        AND matnr = i_datos-matnr
+***    AND stlan EQ 1.
+***
+***    IF sy-subrc = 0.
+***      i_datos-zpadr = 'PADRE'.
+***      MODIFY i_datos.
+***    ENDIF.
+***  ENDLOOP.
+ENDFORM.                    "PADRE
+
+*&---------------------------------------------------------------------*
+*&      Form  HIJO
+*&---------------------------------------------------------------------*
+*  Condición de hijo: Existe al menos un registro en la tabla STPO con
+*  la selección: STLTY=M, IDNRK= Material; DATUV <= hoy; después hay *
+*que comprobar que la referencia del padre es del centro que se está
+*tratando. Para eso, se va a la tabla STKO, con la selección STLTY=M,
+*STLNR = STPO-STLNR y WKRAN = Centro.
+*----------------------------------------------------------------------*
+FORM hijo.
+* # S.KERR 31.01.2018 14:21:00 - INI0057532 - ZPL15 #
+* SELECCIONAR DATOS INTO TABLA PARA NO OCUPAR LA BBDD TANTO TIEMPO.
+  FIELD-SYMBOLS: <datos> LIKE LINE OF i_datos.
+  DATA: lt_stpo TYPE TABLE OF stpo,
+        ls_stpo TYPE stpo,
+
+        lt_stko TYPE TABLE OF stko,
+        ls_stko TYPE stko.
+
+  CHECK i_datos[] IS NOT INITIAL.
+
+
+  SELECT DISTINCT idnrk
+    INTO CORRESPONDING FIELDS OF TABLE lt_stpo
+    FROM stpo
+    INNER JOIN stko ON stko~stlnr = stpo~stlnr
+    FOR ALL ENTRIES IN i_datos
+    WHERE stpo~stlty = 'M'
+    AND stpo~idnrk = i_datos-matnr
+    AND stpo~datuv <= sy-datum
+      AND stko~stlty = 'M'
+      AND stko~wrkan IN s_werks.
+
+  LOOP AT lt_stpo INTO ls_stpo.
+    READ TABLE i_datos ASSIGNING <datos> WITH KEY matnr = ls_stpo-idnrk.
+    IF sy-subrc EQ 0.
+      <datos>-zhijo = 'HIJO'.
+    ENDIF.
+  ENDLOOP.
+
+*  SELECT DISTINCT stlnr idnrk datuv  " INC0170524 - REDUCIR CAMPOS SELECCIONADOS
+*     FROM stpo
+*  INTO CORRESPONDING FIELDS OF TABLE lt_stpo
+*  FOR ALL ENTRIES IN i_datos
+*  WHERE stlty = 'M'
+*  AND idnrk = i_datos-matnr
+*  AND datuv <= sy-datum.
+*
+*  IF sy-subrc EQ 0.
+*
+*    SELECT DISTINCT stlnr " INC0170524 - REDUCIR CAMPOS SELECCIONADOS
+*    FROM stko
+*    INTO CORRESPONDING FIELDS OF TABLE lt_stko
+*    FOR ALL ENTRIES IN lt_stpo
+*    WHERE stlty = 'M'
+*    AND stlnr = lt_stpo-stlnr
+*    AND wrkan IN s_werks.
+*    IF sy-subrc EQ 0.
+*
+*      LOOP AT lt_stko INTO ls_stko.
+*
+*        READ TABLE lt_stpo INTO ls_stpo
+*        WITH KEY stlnr = ls_stko-stlnr.
+*
+*        READ TABLE i_datos ASSIGNING <datos> WITH KEY matnr = ls_stpo-idnrk.
+*
+*        IF sy-subrc EQ 0.
+*          <datos>-zhijo = 'HIJO'.
+*        ENDIF.
+*
+*      ENDLOOP.
+*
+*    ENDIF.
+*  ENDIF.
+
+**  LOOP AT i_datos
+**    WHERE mtart NE 'EXPE' AND
+**          mtart NE 'REPU' AND
+**          mtart NE 'SERV'.
+**    SELECT *
+**      FROM stpo
+**      WHERE stlty = 'M'
+**        AND idnrk = i_datos-matnr
+**        AND datuv <= sy-datum.
+**      IF sy-subrc = 0.
+**        SELECT *
+**          FROM stko
+**          WHERE stlty = 'M'
+**            AND stlnr = stpo-stlnr
+**            AND wrkan = i_datos-werks."p_centro.
+**        ENDSELECT.
+**        IF sy-subrc = 0.
+**          i_datos-zhijo = 'HIJO'.
+**          MODIFY i_datos.
+**        ENDIF.
+**      ENDIF.
+**    ENDSELECT.
+**  ENDLOOP.
+*
+** # S.KERR 31.01.2018 14:21:19 - INI0057532 - ZPL15 #
+
+ENDFORM.                    "HIJO
+
+
+*&---------------------------------------------------------------------*
+*&      Form  DATOS_MATERIAL
+*&---------------------------------------------------------------------*
+*       Se recupera la descripción del material desde MAKT             *
+*       Se recupera la categoría de valoración y el grupo de gastos    *
+*          generales del cálculo de costes de MBEW                     *
+*       Se recupera la versión de fabricación de MKAL                  *
+*       Se recupera la orden de serie de SAFK                          *
+*       Se recupera el último nivel de ingeniería de ZPPNING           *
+*----------------------------------------------------------------------*
+FORM datos_material2.
+
+
+  DATA: lt_fields TYPE tt_fields.
+  DATA: lt_mlanp TYPE ty_t_mlanp.
+
+  IF lines( i_datos ) > 0.
+
+    "Descripción del material
+    SELECT  *
+      INTO TABLE @DATA(lt_mktx)
+      "INTO i_datos-maktx
+    FROM makt
+    FOR ALL ENTRIES IN @i_datos
+    WHERE matnr = @i_datos-matnr
+    AND spras = @sy-langu.
+
+    SELECT *
+      INTO TABLE @DATA(lt_mktx2)
+    FROM makt
+    FOR ALL ENTRIES IN @i_datos
+    WHERE matnr = @i_datos-matnr
+    AND spras = 'E'.
+
+
+    SELECT  *
+      INTO TABLE @DATA(lt_mktx3)
+    FROM makt
+    FOR ALL ENTRIES IN @i_datos
+    WHERE matnr = @i_datos-matnr
+    AND maktx NE @space.
+
+    "version de fabricacion del matrial
+    SELECT *
+       INTO TABLE @DATA(lt_mkal)
+    FROM mkal
+    FOR ALL ENTRIES IN @i_datos
+    WHERE matnr = @i_datos-matnr
+    AND werks = @i_datos-werks."p_centro.
+
+    "datos maestros de serie de orden
+    SELECT  *
+      INTO TABLE @DATA(lt_safk)
+    FROM safk
+    FOR ALL ENTRIES IN @i_datos
+    WHERE matnr = @i_datos-matnr
+    AND werks = @i_datos-werks."p_centro.
+
+    "tabla de niveles de ingenieria para material-centro.
+    SELECT *
+      INTO TABLE @DATA(lt_zppning)
+    FROM zppning  "UP TO 1 ROWS
+    FOR ALL ENTRIES IN @i_datos
+    WHERE matnr = @i_datos-matnr
+    AND centro = @i_datos-werks. "p_centro
+
+    SORT lt_zppning BY centro matnr zppvig DESCENDING.
+    DELETE ADJACENT DUPLICATES FROM lt_zppning COMPARING centro matnr zppvig.
+
+    "obtenemos diferentes datos
+    SELECT *
+      INTO TABLE @DATA(lt_zmt001w)
+    FROM zmt001w.
+
+
+    SELECT *
+      INTO TABLE @DATA(lt_mlan)
+    FROM mlan
+    FOR ALL ENTRIES IN @i_datos
+    WHERE mlan~matnr = @i_datos-matnr.
+    "aland = lt_zmt001w-d_land1
+
+
+
+
+    SELECT *
+    INTO TABLE @DATA(lt_tstl)
+    FROM tstl
+    WHERE lfdnr = 1.
+
+    IF lines( lt_mlan ) > 0.
+      SELECT *
+      INTO TABLE @DATA(lt_tskmt)
+      FROM tskmt
+      FOR ALL ENTRIES IN @lt_mlan
+      WHERE tskmt~taxkm = @lt_mlan-taxm1
+      AND tskmt~spras = @sy-langu.
+    ENDIF.
+
+
+    DATA: ld_clint LIKE klah-clint.
+    DATA: lt_ksml TYPE ksml OCCURS 0 WITH HEADER LINE.
+    DATA: lt_cabn TYPE cabn OCCURS 0 WITH HEADER LINE.
+    DATA: ld_cabn TYPE cabn,
+          w_ausp  LIKE ausp.
+
+    DATA: ld_tabix LIKE sy-tabix.
+
+    REFRESH lt_cabn.
+    SELECT SINGLE clint FROM klah INTO ld_clint
+    WHERE klart = '001' AND
+    class IN r_werks.
+
+    SELECT * FROM ksml INTO TABLE lt_ksml
+    WHERE clint = ld_clint.
+
+
+    LOOP AT i_datos ASSIGNING FIELD-SYMBOL(<ls_datos>).
+
+
+      "descripción del material
+      READ TABLE lt_mktx ASSIGNING FIELD-SYMBOL(<ls_mktx>) WITH KEY matnr = <ls_datos>-matnr.
+      IF sy-subrc = 0 AND <ls_mktx>-maktx IS NOT INITIAL.
+        <ls_datos>-maktx = <ls_mktx>-maktx.
+      ELSE.
+        READ TABLE lt_mktx2 ASSIGNING FIELD-SYMBOL(<ls_mktx2>) WITH KEY matnr = <ls_datos>-matnr.
+        IF sy-subrc = 0 AND <ls_mktx2>-maktx IS NOT INITIAL.
+          <ls_datos>-maktx = <ls_mktx2>-maktx.
+        ELSE.
+          READ TABLE lt_mktx3 ASSIGNING FIELD-SYMBOL(<ls_mktx3>) WITH KEY matnr = <ls_datos>-matnr.
+          IF sy-subrc = 0 AND <ls_mktx3>-maktx IS NOT INITIAL.
+            <ls_datos>-maktx = <ls_mktx3>-maktx.
+          ENDIF.
+
+        ENDIF.
+      ENDIF.
+
+      "version de fabricación
+      READ TABLE lt_mkal ASSIGNING FIELD-SYMBOL(<ls_mkal>) WITH KEY matnr = <ls_datos>-matnr werks = <ls_datos>-werks.
+      IF sy-subrc = 0.
+        <ls_datos>-verid = 'X'.
+      ENDIF.
+
+
+      "datos maestros de serie de orden
+      READ TABLE lt_safk ASSIGNING FIELD-SYMBOL(<ls_safk>) WITH KEY matnr = <ls_datos>-matnr werks = <ls_datos>-werks.
+      IF sy-subrc = 0.
+        <ls_datos>-aufnr = 'X'.
+      ENDIF.
+
+      "tabla de niveles de ingenieria para material-centro.
+      READ TABLE lt_zppning ASSIGNING FIELD-SYMBOL(<ls_zppning>) WITH KEY matnr = <ls_datos>-matnr centro = <ls_datos>-werks.
+      IF sy-subrc = 0.
+        <ls_datos>-zppniv = <ls_zppning>-zppniv.
+        <ls_datos>-zppnive = <ls_zppning>-zppnive.
+      ENDIF.
+
+      "obtenemos diferentes datos
+      READ TABLE lt_zmt001w ASSIGNING FIELD-SYMBOL(<ls_zmt001w>) WITH KEY werks = <ls_datos>-werks.
+      IF sy-subrc = 0.
+        READ TABLE lt_mlan ASSIGNING FIELD-SYMBOL(<ls_mlan>) WITH KEY aland = <ls_zmt001w>-land1 matnr = <ls_datos>-matnr.
+        IF sy-subrc = 0.
+          <ls_datos>-taxm1 = <ls_mlan>-taxm1.
+          READ TABLE lt_tstl ASSIGNING FIELD-SYMBOL(<ls_tstl>) WITH KEY talnd = <ls_zmt001w>-land1.
+          IF sy-subrc = 0.
+            READ TABLE lt_tskmt ASSIGNING FIELD-SYMBOL(<ls_tskmt>) WITH KEY tatyp = <ls_tstl>-tatyp   taxkm = <ls_mlan>-taxm1.
+            IF sy-subrc = 0.
+              <ls_datos>-vtext = <ls_tskmt>-vtext.
+            ENDIF.
+
+          ENDIF.
+
+        ENDIF.
+
+      ENDIF.
+
+
+      "Creo que no hace nada lo siguiente
+      LOOP AT lt_ksml.
+        SELECT SINGLE *
+        FROM ausp
+        INTO w_ausp
+*        WHERE atinn EQ cabn-atinn
+        WHERE atinn EQ lt_ksml-imerk
+        AND objek EQ <ls_datos>-matnr.
+        IF sy-subrc = 0.
+
+* leemos la descripcion y lo ponemos en tabla interna
+          READ TABLE lt_cabn WITH KEY atinn = lt_ksml-imerk.
+          IF sy-subrc NE 0.
+            CLEAR ld_cabn.
+            SELECT SINGLE * FROM cabn INTO ld_cabn
+            WHERE atinn = lt_ksml-imerk.
+            IF sy-subrc = 0.
+              lt_cabn = ld_cabn.
+              APPEND lt_cabn.
+            ENDIF.
+          ENDIF.
+* es es por si tiene la descripcon en otro idioma.
+*        SELECT single *
+*         FROM wrf_apc_v_cawnt
+*         WHERE atwrt EQ ausp-atwrt
+*           AND spras EQ sy-langu.
+
+*        if sy-subrc = 0.
+          CASE lt_ksml-posnr.
+            WHEN 1.
+              MOVE w_ausp-atwrt TO <ls_datos>-atwrt1.
+              MOVE lt_cabn-atnam TO <ls_datos>-atwtb1.
+            WHEN 2.
+              MOVE w_ausp-atwrt TO <ls_datos>-atwrt2.
+              MOVE lt_cabn-atnam TO <ls_datos>-atwtb2.
+            WHEN 3.
+              MOVE w_ausp-atwrt TO <ls_datos>-atwrt3.
+              MOVE lt_cabn-atnam TO <ls_datos>-atwtb3.
+            WHEN 4.
+              MOVE w_ausp-atwrt TO <ls_datos>-atwrt4.
+              MOVE lt_cabn-atnam TO <ls_datos>-atwtb4.
+            WHEN 5.
+              MOVE w_ausp-atwrt TO <ls_datos>-atwrt5.
+              MOVE lt_cabn-atnam TO <ls_datos>-atwtb5.
+            WHEN 6.
+              MOVE w_ausp-atwrt TO <ls_datos>-atwrt6.
+              MOVE lt_cabn-atnam TO <ls_datos>-atwtb6.
+            WHEN 7.
+              MOVE w_ausp-atwrt TO <ls_datos>-atwrt7.
+              MOVE lt_cabn-atnam TO <ls_datos>-atwtb7.
+            WHEN 8.
+              MOVE w_ausp-atwrt TO <ls_datos>-atwrt8.
+              MOVE lt_cabn-atnam TO <ls_datos>-atwtb8.
+            WHEN 9.
+              MOVE w_ausp-atwrt TO <ls_datos>-atwrt9.
+              MOVE lt_cabn-atnam TO <ls_datos>-atwtb9.
+            WHEN 10.
+              MOVE w_ausp-atwrt TO <ls_datos>-atwrt10.
+              MOVE lt_cabn-atnam TO <ls_datos>-atwtb10.
+            WHEN 11.
+              MOVE w_ausp-atwrt TO <ls_datos>-atwrt11.
+              MOVE lt_cabn-atnam TO <ls_datos>-atwtb11.
+            WHEN 12.
+              MOVE w_ausp-atwrt TO <ls_datos>-atwrt12.
+              MOVE lt_cabn-atnam TO <ls_datos>-atwtb12.
+            WHEN 13.
+              MOVE w_ausp-atwrt TO <ls_datos>-atwrt13.
+              MOVE lt_cabn-atnam TO <ls_datos>-atwtb13.
+            WHEN 14.
+              MOVE w_ausp-atwrt TO <ls_datos>-atwrt14.
+              MOVE lt_cabn-atnam TO <ls_datos>-atwtb14.
+            WHEN 15.
+              MOVE w_ausp-atwrt TO <ls_datos>-atwrt15.
+              MOVE lt_cabn-atnam TO <ls_datos>-atwtb15.
+          ENDCASE.
+        ENDIF.
+      ENDLOOP.
+* ABG Fin Inc 195305 17.07.2019
+
+      "Fin Creo que no hace nada lo siguiente
+
+    ENDLOOP.
+  ENDIF.
+
+ENDFORM.                               " DATOS_MATERIAL
+FORM datos_material.
+
+
+  LOOP AT i_datos.
+
+    SELECT SINGLE maktx
+    FROM makt
+    INTO i_datos-maktx
+    WHERE matnr = i_datos-matnr
+    AND spras = sy-langu.
+    IF sy-subrc NE 0 OR i_datos-maktx IS INITIAL.
+      SELECT SINGLE maktx
+      FROM makt
+      INTO i_datos-maktx
+      WHERE matnr = i_datos-matnr
+      AND spras = 'E'.
+      IF sy-subrc NE 0 OR i_datos-maktx IS INITIAL.
+        SELECT SINGLE maktx
+        FROM makt
+        INTO i_datos-maktx
+        WHERE matnr = i_datos-matnr
+        AND maktx NE space.
+      ENDIF.
+    ENDIF.
+
+
+    SELECT SINGLE *
+    FROM mkal
+    WHERE matnr = i_datos-matnr
+    AND werks = i_datos-werks."p_centro.
+    IF sy-subrc = 0.
+      i_datos-verid = 'X'.
+    ENDIF.
+
+    SELECT SINGLE *
+    FROM safk
+    WHERE matnr = i_datos-matnr
+    AND werks = i_datos-werks."p_centro.
+    IF sy-subrc = 0.
+      i_datos-aufnr = 'X'.
+    ENDIF.
+
+    SELECT *
+    FROM zppning UP TO 1 ROWS
+    WHERE matnr = i_datos-matnr
+    AND centro = i_datos-werks"p_centro
+    ORDER BY centro matnr zppvig DESCENDING.
+      IF sy-subrc = 0.
+        i_datos-zppniv = zppning-zppniv.
+        i_datos-zppnive = zppning-zppnive.
+      ENDIF.
+    ENDSELECT.
+
+    DATA: d_land1 LIKE t001-land1.
+    CLEAR: d_land1.
+    SELECT SINGLE land1 INTO d_land1
+    FROM zmt001w
+    WHERE werks = i_datos-werks.
+*   Añadimos el tipo de impuesto
+    SELECT SINGLE *
+    FROM mlan
+    WHERE matnr = i_datos-matnr
+    AND aland = d_land1."t001-land1.
+    IF sy-subrc = 0.
+      i_datos-taxm1 = mlan-taxm1.
+      SELECT SINGLE *
+      FROM tstl
+      WHERE talnd = d_land1"t001-land1
+      AND lfdnr = 1.
+      IF sy-subrc = 0.
+        SELECT SINGLE *
+        FROM tskmt
+        WHERE spras = sy-langu
+        AND tatyp = tstl-tatyp
+        AND taxkm = mlan-taxm1.
+        IF sy-subrc = 0.
+          i_datos-vtext = tskmt-vtext.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+* ABG Inc 195305 17.07.2019 Meter las caracteristicas del material
+    DATA: ld_clint LIKE klah-clint.
+    DATA: lt_ksml TYPE ksml OCCURS 0 WITH HEADER LINE.
+    DATA: lt_cabn TYPE cabn OCCURS 0 WITH HEADER LINE.
+    DATA: ld_cabn TYPE cabn,
+          w_ausp  LIKE ausp.
+
+    DATA: ld_tabix LIKE sy-tabix.
+
+    REFRESH lt_cabn.
+    SELECT SINGLE clint FROM klah INTO ld_clint
+    WHERE klart = '001' AND
+    class IN r_werks.
+
+    SELECT * FROM ksml INTO TABLE lt_ksml
+    WHERE clint = ld_clint.
+
+    LOOP AT lt_ksml.
+      SELECT SINGLE *
+      FROM ausp
+      INTO w_ausp
+*        WHERE atinn EQ cabn-atinn
+      WHERE atinn EQ lt_ksml-imerk
+      AND objek EQ i_datos-matnr.
+      IF sy-subrc = 0.
+
+* leemos la descripcion y lo ponemos en tabla interna
+        READ TABLE lt_cabn WITH KEY atinn = lt_ksml-imerk.
+        IF sy-subrc NE 0.
+          CLEAR ld_cabn.
+          SELECT SINGLE * FROM cabn INTO ld_cabn
+          WHERE atinn = lt_ksml-imerk.
+          IF sy-subrc = 0.
+            lt_cabn = ld_cabn.
+            APPEND lt_cabn.
+          ENDIF.
+        ENDIF.
+* es es por si tiene la descripcon en otro idioma.
+*        SELECT single *
+*         FROM wrf_apc_v_cawnt
+*         WHERE atwrt EQ ausp-atwrt
+*           AND spras EQ sy-langu.
+
+*        if sy-subrc = 0.
+        CASE lt_ksml-posnr.
+          WHEN 1.
+            MOVE w_ausp-atwrt TO i_datos-atwrt1.
+            MOVE lt_cabn-atnam TO i_datos-atwtb1.
+          WHEN 2.
+            MOVE w_ausp-atwrt TO i_datos-atwrt2.
+            MOVE lt_cabn-atnam TO i_datos-atwtb2.
+          WHEN 3.
+            MOVE w_ausp-atwrt TO i_datos-atwrt3.
+            MOVE lt_cabn-atnam TO i_datos-atwtb3.
+          WHEN 4.
+            MOVE w_ausp-atwrt TO i_datos-atwrt4.
+            MOVE lt_cabn-atnam TO i_datos-atwtb4.
+          WHEN 5.
+            MOVE w_ausp-atwrt TO i_datos-atwrt5.
+            MOVE lt_cabn-atnam TO i_datos-atwtb5.
+          WHEN 6.
+            MOVE w_ausp-atwrt TO i_datos-atwrt6.
+            MOVE lt_cabn-atnam TO i_datos-atwtb6.
+          WHEN 7.
+            MOVE w_ausp-atwrt TO i_datos-atwrt7.
+            MOVE lt_cabn-atnam TO i_datos-atwtb7.
+          WHEN 8.
+            MOVE w_ausp-atwrt TO i_datos-atwrt8.
+            MOVE lt_cabn-atnam TO i_datos-atwtb8.
+          WHEN 9.
+            MOVE w_ausp-atwrt TO i_datos-atwrt9.
+            MOVE lt_cabn-atnam TO i_datos-atwtb9.
+          WHEN 10.
+            MOVE w_ausp-atwrt TO i_datos-atwrt10.
+            MOVE lt_cabn-atnam TO i_datos-atwtb10.
+          WHEN 11.
+            MOVE w_ausp-atwrt TO i_datos-atwrt11.
+            MOVE lt_cabn-atnam TO i_datos-atwtb11.
+          WHEN 12.
+            MOVE w_ausp-atwrt TO i_datos-atwrt12.
+            MOVE lt_cabn-atnam TO i_datos-atwtb12.
+          WHEN 13.
+            MOVE w_ausp-atwrt TO i_datos-atwrt13.
+            MOVE lt_cabn-atnam TO i_datos-atwtb13.
+          WHEN 14.
+            MOVE w_ausp-atwrt TO i_datos-atwrt14.
+            MOVE lt_cabn-atnam TO i_datos-atwtb14.
+          WHEN 15.
+            MOVE w_ausp-atwrt TO i_datos-atwrt15.
+            MOVE lt_cabn-atnam TO i_datos-atwtb15.
+        ENDCASE.
+      ENDIF.
+    ENDLOOP.
+* ABG Fin Inc 195305 17.07.2019
+    MODIFY i_datos.
+
+  ENDLOOP.
+
+
+ENDFORM.                               " DATOS_MATERIAL
+*&---------------------------------------------------------------------*
+*&      Form  LISTADO_NORMAL.
+*&---------------------------------------------------------------------*
+* Impresión del listado.                                               *
+*----------------------------------------------------------------------*
+FORM listado_normal.
+
+  LOOP AT i_datos.
+
+    IF NOT p_op2 IS INITIAL.
+      WRITE: /2 i_datos-werks,
+              6 i_datos-matnr,         "Material
+             19 i_datos-maktx,         "Descripción
+             43 i_datos-ntgew RIGHT-JUSTIFIED, "Peso neto
+             63 i_datos-brgew RIGHT-JUSTIFIED, "Peso bruto
+             89 i_datos-gewei,         "Unidad de peso
+             99 i_datos-meins,         "Unidad de medida
+            117 i_datos-mmsta,         "Status
+            127 i_datos-dispo,         "Planificador
+            140 i_datos-disls,         "Tamaño lote
+            142 i_datos-bstrf RIGHT-JUSTIFIED, "Valor de redondeo
+            166 i_datos-beskz,         "Clase de aprovision
+            179 i_datos-sobsl,         "Clase de aprov. esp
+            193 i_datos-sfepr,         "Perfil fabricación
+            211 i_datos-kzkri,         "Lectura automática
+            218 i_datos-bklas,         "Categoria de valoración
+            232 i_datos-kosgr,         "Grupo de gastos generales
+            245 i_datos-verkz,         "Versión de fabricación
+            252 i_datos-zpadr,
+            256 i_datos-zhijo.
+
+
+      WRITE: /2 TEXT-034,             "Stocks negativos
+              21 i_datos-xmcng,
+             "45 TEXT-035,             "Categoría de valoración
+             "57 I_DATOS-BKLAS,
+             "63 TEXT-036,             "Grupo de gastos
+             "80 I_DATOS-KOSGR,
+             27 TEXT-037,             "Tamaño de lote
+             39 i_datos-losgr,
+             65 TEXT-028,                "Utilización regulac. cuotas
+             85 i_datos-usequ,         "Utilización regulac
+             90 TEXT-029,
+             115 i_datos-sauft.         "Permite fabricación
+
+      IF NOT i_datos-verid IS INITIAL.
+        WRITE: 130 TEXT-038,           "Versión de fabricación
+        145 i_datos-verid.
+      ENDIF.
+
+      IF NOT i_datos-aufnr IS INITIAL.
+        WRITE: 151 TEXT-039,           "Orden de serie
+         165 i_datos-aufnr.
+      ENDIF.
+
+***   Mod  JPM  añadir tipo-venta
+      IF NOT i_datos-mfrgr IS INITIAL.
+        WRITE: 175 TEXT-077,           "Tipo Venta
+         187 i_datos-mfrgr.
+      ENDIF.
+
+***   Fin modificacion
+      IF NOT i_datos-zppniv IS INITIAL.
+        WRITE: 200 TEXT-040,           "Ultimo nivel ingeniería
+        220 i_datos-zppniv.
+      ENDIF.
+
+      IF NOT i_datos-lminb IS INITIAL.
+        WRITE: 230 TEXT-041,           "Punto de pedido
+        240 i_datos-lminb.
+      ENDIF.
+    ENDIF.
+
+    IF NOT p_op3 IS INITIAL.
+      NEW-PAGE.
+      ULINE.
+      FORMAT COLOR  COL_HEADING INTENSIFIED ON.
+      SKIP 3.
+      WRITE: /2 TEXT-016,              "Material
+             12 i_datos-matnr,         "Material
+             25 i_datos-maktx.         "Descripción
+      SKIP 3.
+
+      WRITE: /10 TEXT-042.             "Datos básicos
+      WRITE: /30 TEXT-018,             "Peso neto
+             57 i_datos-ntgew RIGHT-JUSTIFIED.   "Peso neto
+      WRITE: /30 TEXT-019,             "Peso bruto
+             57 i_datos-brgew RIGHT-JUSTIFIED.  "Peso bruto
+      WRITE: /30 TEXT-052,             "Unidad de peso
+             57 i_datos-gewei.         "Unidad de peso
+
+      SKIP 3.
+
+      WRITE: /10 TEXT-043.                                  "Datos MRP1
+      WRITE: /30 TEXT-021,             "Unidad de medida
+            57 i_datos-meins.          "Unidad de medida
+      WRITE: /30 TEXT-057,             "Status
+            57 i_datos-mmsta.          "Status
+      WRITE: /30 TEXT-053,             "Planificador
+            60 i_datos-dispo,          "Planificador
+            65 i_datos-dsnam.
+      WRITE: /30 TEXT-054,             "Tamaño lote
+            57 i_datos-disls.          "Tamaño lote
+      WRITE: /30 TEXT-059,             "Valor de redondeo
+            57 i_datos-bstrf RIGHT-JUSTIFIED. "Valor de redondeo
+
+      SKIP 3.
+
+      WRITE: /10 TEXT-044.                                  "DATOS MRP2
+      WRITE: /30 TEXT-055,             "Clase de aprovisionamiento
+            57 i_datos-beskz.          "Clase de aprovision
+      WRITE: /30 TEXT-060,             "Clase de aprov. especial
+            57 i_datos-sobsl.          "Clase de aprov. esp
+      WRITE: /30 TEXT-064,             "Utilización regulación cuotas
+            57 i_datos-usequ.          "Utilización regulac
+
+      SKIP 3.
+
+      WRITE: /10 TEXT-045.                                  "DATOS MRP3
+      WRITE: /30 TEXT-056,              "Permite fabricación repetitiva
+            70 i_datos-sauft.           "Permite fabricación
+      WRITE: /30 TEXT-062,              "Perfil fabricación repetitiva
+            70 i_datos-sfepr.           "Perfil fabricación
+
+      SKIP 3.
+
+      WRITE: /10 TEXT-079.                                  "DATOS MRP4
+      WRITE: /30 TEXT-080,              "Punto de pedido
+            70 i_datos-lminb.           "Permite fabricación
+
+      SKIP 3.
+
+      WRITE: /10 TEXT-046.              "Datos Preparación trabajos
+      WRITE: /30 TEXT-065,              "Lectura automática
+            57 i_datos-sauft.           "Lectura automática
+      WRITE: /30 TEXT-066,              "Stocks negativos
+            57 i_datos-xmcng.
+
+      SKIP 3.
+
+      WRITE: /10 TEXT-047.             "Datos Contabilidad
+      WRITE: /30 TEXT-067,             "Categoría de valoración
+              57 i_datos-bklas.
+
+      SKIP 3.
+
+      WRITE: /10 TEXT-078.        "Datos de Ventas: Datos/Centro general
+      WRITE: /30 TEXT-077,             "Tipo Venta
+              57 i_datos-mfrgr.
+
+      SKIP 3.
+
+      WRITE: /10 TEXT-048.              "Datos costes
+      WRITE: /30 TEXT-036,              "Grupo de gastos
+              57 i_datos-kosgr.
+      WRITE: /30 TEXT-072,              "Tamaño de lote
+             57 i_datos-losgr.
+
+      SKIP 3.
+
+      WRITE: /30 TEXT-058,             "Versión de fabricación
+            57 i_datos-verkz.          "Versión de fabricación
+      WRITE: /30 TEXT-061,             "Selección de alternativas
+            57 i_datos-altsl.          "Selección de alternativas
+
+
+      WRITE: /30 TEXT-070,             "Clave de desviacion
+              57 i_datos-awsls.
+      WRITE: /30 TEXT-072,             "Tamaño de lote
+              57 i_datos-losgr.
+      WRITE: /30 TEXT-071,             "Estructura cuantitativa
+              57 i_datos-ekalr.
+      WRITE: /30 TEXT-073,             "Origen de Referencia Material
+              57 i_datos-hkmat.
+      WRITE: /30 TEXT-074,             "Padre
+              57 i_datos-zpadr.
+      WRITE: /30 TEXT-075,             "Hijo
+              57 i_datos-zhijo.
+
+
+
+      IF NOT i_datos-verid IS INITIAL.
+        WRITE: /30 TEXT-038,           "Versión de fabricación
+        57 i_datos-verid.
+      ENDIF.
+
+      IF NOT i_datos-aufnr IS INITIAL.
+        WRITE: /30 TEXT-039,           "Orden de serie
+         57 i_datos-aufnr.
+      ENDIF.
+
+      IF NOT i_datos-zppniv IS INITIAL.
+        WRITE: /30 TEXT-040,           "Ultimo nivel ingeniería
+         57 i_datos-zppniv.
+      ENDIF.
+
+    ENDIF.
+
+  ENDLOOP.
+
+ENDFORM.                               " IMPRESION
+**&---------------------------------------------------------------------
+*
+**&      Form  VALIDAR_CENTRO
+**&---------------------------------------------------------------------
+*
+**       Se valida que exista el centro
+**----------------------------------------------------------------------
+*
+*FORM validar_centro.
+*
+**Validación de existencia de centro
+*  SELECT SINGLE *
+*    FROM t001w
+*    WHERE werks = p_centro.
+*  IF sy-subrc <> 0.
+*    MESSAGE ID 'ZC' TYPE 'E' NUMBER '001' WITH p_centro.
+*  ENDIF.
+*
+*  SELECT SINGLE *
+*    FROM t001k
+*    WHERE bwkey = t001w-bwkey.
+*  SELECT SINGLE *
+*    FROM t001 WHERE bukrs = t001k-bukrs.
+*
+*ENDFORM.                               " VALIDAR_CENTRO
+**&---------------------------------------------------------------------
+*
+**&      Form  COMPROBAR_AUTORIZACION_CENTRO
+**&---------------------------------------------------------------------
+*
+**       Se comprueba la autorización del usuario para el centro
+**----------------------------------------------------------------------
+*
+*FORM comprobar_autorizacion_centro.
+*
+*  AUTHORITY-CHECK OBJECT 'Z_BO_WERKS'
+*                  ID 'WERKS' FIELD p_centro.
+*  IF sy-subrc <> 0.
+*    MESSAGE ID 'M3' TYPE 'E' NUMBER 855 WITH p_centro.
+*  ENDIF.
+*
+*ENDFORM.                               " COMPROBAR_AUTORIZACION_CENTRO
+*&---------------------------------------------------------------------*
+*&      Form  CRITERIOS_SELECCION                                      *
+*&---------------------------------------------------------------------*
+*       Se escriben los datos de la pantalla de selección, cuando se   *
+*          pide el listado de materiales                               *
+*----------------------------------------------------------------------*
+FORM criterios_seleccion.
+
+  IF NOT p_op1 IS INITIAL.
+
+    ULINE.
+    SKIP.
+
+* MATERIAL
+    WRITE : /2 TEXT-003.
+    IF s_matnr-low NE space.           " Desde
+      WRITE 40 s_matnr-low.
+      IF s_matnr-high NE space.
+        WRITE: AT 55 TEXT-004,
+           AT 65 s_matnr-high.         " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 40 TEXT-005.             " Sin selección
+    ENDIF.
+
+* Status de material específico
+    WRITE : 102 TEXT-006.
+    IF s_mmsta-low NE space.           " Desde
+      WRITE 140 s_mmsta-low.
+      IF s_mmsta-high NE space.
+        WRITE: AT 155 TEXT-004,
+           AT 165 s_mmsta-high.        " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 140 TEXT-005.            " Sin selección
+    ENDIF.
+
+* Planificador de necesidades
+    WRITE : /2 TEXT-007.
+    IF s_dispo-low NE space.           " Desde
+      WRITE 40 s_dispo-low.
+      IF s_dispo-high NE space.
+        WRITE: AT 55 TEXT-004,
+           AT 65 s_dispo-high.         " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 40 TEXT-005.             " Sin selección
+    ENDIF.
+
+* Clase de aprovisionamiento
+    WRITE : 102 TEXT-008.
+    IF s_beskz-low NE space.           " Desde
+      WRITE 140 s_beskz-low.
+      IF s_beskz-high NE space.
+        WRITE: AT 155 TEXT-004,
+           AT 165 s_beskz-high.        " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 140 TEXT-005.            " Sin selección
+    ENDIF.
+
+* Clase de aprovisionamiento
+    WRITE : /2 TEXT-008.
+    IF s_beskz-low NE space.           " Desde
+      WRITE 40 s_beskz-low.
+      IF s_beskz-high NE space.
+        WRITE: AT 55 TEXT-004,
+           AT 65 s_beskz-high.         " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 40 TEXT-005.             " Sin selección
+    ENDIF.
+
+* Utilización de la regulación por cuotas
+    WRITE : 102 TEXT-009.
+    IF s_usequ-low NE space.           " Desde
+      WRITE 140 s_usequ-low.
+      IF s_usequ-high NE space.
+        WRITE: AT 155 TEXT-004,
+           AT 165 s_usequ-high.        " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 140 TEXT-005.            " Sin selección
+    ENDIF.
+
+* Permite fabricación repetitiva
+    WRITE : /2 TEXT-010.
+    IF s_sauft-low NE space.           " Desde
+      WRITE 40 s_sauft-low.
+      IF s_sauft-high NE space.
+        WRITE: AT 55 TEXT-004,
+           AT 65 s_sauft-high.         " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 40 TEXT-005.             " Sin selección
+    ENDIF.
+
+* Perfil fabricación repetitiva
+    WRITE : 102 TEXT-011.
+    IF s_sfepr-low NE space.           " Desde
+      WRITE 140 s_sfepr-low.
+      IF s_sfepr-high NE space.
+        WRITE: AT 155 TEXT-004,
+           AT 165 s_sfepr-high.        " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 140 TEXT-005.            " Sin selección
+    ENDIF.
+
+* Lectura automática
+    WRITE : /2 TEXT-012.
+    IF s_kzkri-low NE space.           " Desde
+      WRITE 40 s_kzkri-low.
+      IF s_kzkri-high NE space.
+        WRITE: AT 55 TEXT-004,
+           AT 65 s_kzkri-high.         " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 40 TEXT-005.             " Sin selección
+    ENDIF.
+
+* Stocks negativos
+    WRITE : 102 TEXT-013.
+    IF s_xmcng-low NE space.           " Desde
+      WRITE 140 s_xmcng-low.
+      IF s_xmcng-high NE space.
+        WRITE: AT 155 TEXT-004,
+           AT 165 s_xmcng-high.        " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 140 TEXT-005.            " Sin selección
+    ENDIF.
+
+* Categoría de valoración
+    WRITE : /2 TEXT-014.
+    IF s_bklas-low NE space.           " Desde
+      WRITE 40 s_bklas-low.
+      IF s_bklas-high NE space.
+        WRITE: AT 55 TEXT-004,
+           AT 65 s_bklas-high.         " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 40 TEXT-005.             " Sin selección
+    ENDIF.
+
+* Grupo de gastos
+    WRITE : 102 TEXT-015.
+    IF s_kosgr-low NE space.           " Desde
+      WRITE 140 s_kosgr-low.
+      IF s_kosgr-high NE space.
+        WRITE: AT 155 TEXT-004,
+           AT 165 s_kosgr-high.        " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 140 TEXT-005.            " Sin selección
+    ENDIF.
+
+
+
+
+* Aprovisionamiento especial
+    WRITE : /2 TEXT-060.
+    IF s_sobsl-low NE space.           " Desde
+      WRITE 40 s_sobsl-low.
+      IF s_sobsl-high NE space.
+        WRITE: AT 55 TEXT-004,
+           AT 65 s_sobsl-high.         " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 40 TEXT-005.             " Sin selección
+    ENDIF.
+
+* Selección de alternativas
+    WRITE : 102 TEXT-061.
+    IF s_altsl-low NE space.           " Desde
+      WRITE 140 s_altsl-low.
+      IF s_altsl-high NE space.
+        WRITE: AT 155 TEXT-004,
+           AT 165 s_altsl-high.        " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 140 TEXT-005.            " Sin selección
+    ENDIF.
+
+
+* Tamaño lote
+    WRITE : /2 TEXT-072.
+    IF s_disls-low NE space.           " Desde
+      WRITE 40 s_disls-low.
+      IF s_disls-high NE space.
+        WRITE: AT 55 TEXT-004,
+           AT 65 s_disls-high.         " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 40 TEXT-005.             " Sin selección
+    ENDIF.
+
+* Versión fabricación
+    WRITE : 102 TEXT-058.
+    IF s_verkz-low NE space.           " Desde
+      WRITE 140 s_verkz-low.
+      IF s_verkz-high NE space.
+        WRITE: AT 155 TEXT-004,
+           AT 165 s_verkz-high.        " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 140 TEXT-005.            " Sin selección
+    ENDIF.
+
+
+* Clave de desviación
+    WRITE : /2 TEXT-070.
+    IF s_awsls-low NE space.           " Desde
+      WRITE 40 s_awsls-low.
+      IF s_awsls-high NE space.
+        WRITE: AT 55 TEXT-004,
+           AT 65 s_awsls-high.         " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 40 TEXT-005.             " Sin selección
+    ENDIF.
+
+* Estructura cuantitativa
+    WRITE : 102 TEXT-058.
+    IF s_ekalr-low NE space.           " Desde
+      WRITE 140 s_ekalr-low.
+      IF s_ekalr-high NE space.
+        WRITE: AT 155 TEXT-004,
+           AT 165 s_ekalr-high.        " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 140 TEXT-005.            " Sin selección
+    ENDIF.
+
+
+* Origen material
+    WRITE : /2 TEXT-073.
+    IF s_hkmat-low NE space.           " Desde
+      WRITE 40 s_hkmat-low.
+      IF s_hkmat-high NE space.
+        WRITE: AT 55 TEXT-004,
+           AT 65 s_hkmat-high.         " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 40 TEXT-005.             " Sin selección
+    ENDIF.
+
+* Tamaño lote
+    WRITE : 102 TEXT-072.
+    IF s_losgr-low NE space.           " Desde
+      WRITE 140 s_losgr-low.
+      IF s_losgr-high NE space.
+        WRITE: AT 155 TEXT-004,
+           AT 165 s_losgr-high.        " Hasta
+      ENDIF.
+    ELSE.
+      WRITE : 140 TEXT-005.            " Sin selección
+    ENDIF.
+
+
+  ENDIF.
+
+ENDFORM.                               " CRITERIOS_SELECCION
+
+*&---------------------------------------------------------------------*
+*&      Form  validar_categoria_valoracion
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM validar_categoria_valoracion.
+
+  CLEAR t025.
+  SELECT * FROM t025
+          WHERE bklas IN s_bklas.
+*   Se finaliza la búsqueda cuando se encuentra una categoría de valora_
+*   ción válida
+    EXIT.
+  ENDSELECT.
+
+* Si no encuentra ninguna categoría de valoración válida
+  IF sy-subrc <> 0.
+    MESSAGE ID 'ZC' TYPE 'E' NUMBER '180'.
+  ENDIF.
+
+ENDFORM.                    " validar_categoria_valoracion
+*&---------------------------------------------------------------------*
+*&      Form  FILL_RANGES
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+*FORM fill_ranges.
+*  REFRESH r_mtart.
+*  CLEAR r_mtart.
+*  MOVE 'VENT' TO r_mtart-low.
+*  MOVE 'EQ' TO r_mtart-option.
+*  MOVE 'I' TO r_mtart-sign.
+*  APPEND r_mtart.
+*
+*  CLEAR r_mtart.
+*  MOVE 'SEMI' TO r_mtart-low.
+*  MOVE 'EQ' TO r_mtart-option.
+*  MOVE 'I' TO r_mtart-sign.
+*  APPEND r_mtart.
+*
+*  CLEAR r_mtart.
+*  MOVE 'MATP' TO r_mtart-low.
+*  MOVE 'EQ' TO r_mtart-option.
+*  MOVE 'I' TO r_mtart-sign.
+*  APPEND r_mtart.
+*
+*  CLEAR r_mtart.
+*  MOVE 'GRUP' TO r_mtart-low.
+*  MOVE 'EQ' TO r_mtart-option.
+*  MOVE 'I' TO r_mtart-sign.
+*  APPEND r_mtart.
+*
+*  CLEAR r_mtart.
+*  MOVE 'REPU' TO r_mtart-low.
+*  MOVE 'EQ' TO r_mtart-option.
+*  MOVE 'I' TO r_mtart-sign.
+*  APPEND r_mtart.
+*
+*  CLEAR r_mtart.
+*  MOVE 'EXPE' TO r_mtart-low.
+*  MOVE 'EQ' TO r_mtart-option.
+*  MOVE 'I' TO r_mtart-sign.
+*  APPEND r_mtart.
+*
+*  CLEAR r_mtart.
+*  MOVE 'MERC' TO r_mtart-low.
+*  MOVE 'EQ' TO r_mtart-option.
+*  MOVE 'I' TO r_mtart-sign.
+*  APPEND r_mtart.
+*
+*  CLEAR r_mtart.
+*  MOVE 'SERV' TO r_mtart-low.
+*  MOVE 'EQ' TO r_mtart-option.
+*  MOVE 'I' TO r_mtart-sign.
+*  APPEND r_mtart.
+*
+*  REFRESH r_werks.
+*  SELECT *
+*    FROM t001w
+*    WHERE werks IN s_werks.
+*
+**    AUTHORITY-CHECK OBJECT 'Z_BO_WERKS'
+**                  ID 'WERKS' FIELD t001w-werks.
+*
+*    CLEAR r_werks.
+*    MOVE t001w-werks TO r_werks-low.
+*    MOVE 'EQ' TO r_werks-option.
+*    MOVE 'I' TO r_werks-sign.
+*    APPEND r_werks.
+*  ENDSELECT.
+*  IF r_werks IS INITIAL.
+*    MESSAGE ID 'M3' TYPE 'E' NUMBER 848. "WITH p_centro.
+*  ENDIF.
+*
+** # S.KERR 07.05.2018 09:54:10 - INC0076896 #
+*  IF s_prgrp IS NOT INITIAL.
+*    LOOP AT s_matnr.
+*      s_nrmit-sign = s_matnr-sign.
+*      s_nrmit-option = s_matnr-option.
+*      s_nrmit-low = s_matnr-low.
+*      s_nrmit-high = s_matnr-high.
+*      APPEND s_nrmit.
+*    ENDLOOP.
+*
+*
+**--> Incluir los materiales en un rango O en una tabla interna (material+centro)
+*    SELECT werks nrmit datum
+*      INTO CORRESPONDING FIELDS OF TABLE gt_pgmi
+*    FROM pgmi
+*    WHERE werks IN s_werks
+*      AND nrmit IN s_nrmit
+*      AND prgrp IN s_prgrp
+*    AND ( datum = '99991231' OR datum = '29991231' ).
+*
+*  ENDIF.
+*
+** # S.KERR 07.05.2018 09:54:21 - INC0076896 #
+** Convert material selection from external to internal format
+** Convert material selection from external to internal format
+*ENDFORM.                    " FILL_RANGES
+*&---------------------------------------------------------------------*
+*&      Form  FILL_RANGES
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*&      Form  FILL_RANGES
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM fill_ranges.
+
+  DATA: lv_matnr_input  TYPE mara-matnr,
+        lv_matnr_output TYPE mara-matnr.
+
+
+*----------------------------------------------------------------------*
+* Material Types
+*----------------------------------------------------------------------*
+
+  REFRESH r_mtart.
+  CLEAR r_mtart.
+
+  MOVE 'VENT' TO r_mtart-low.
+  MOVE 'EQ'   TO r_mtart-option.
+  MOVE 'I'    TO r_mtart-sign.
+  APPEND r_mtart.
+
+  CLEAR r_mtart.
+  MOVE 'SEMI' TO r_mtart-low.
+  MOVE 'EQ'   TO r_mtart-option.
+  MOVE 'I'    TO r_mtart-sign.
+  APPEND r_mtart.
+
+  CLEAR r_mtart.
+  MOVE 'MATP' TO r_mtart-low.
+  MOVE 'EQ'   TO r_mtart-option.
+  MOVE 'I'    TO r_mtart-sign.
+  APPEND r_mtart.
+
+  CLEAR r_mtart.
+  MOVE 'GRUP' TO r_mtart-low.
+  MOVE 'EQ'   TO r_mtart-option.
+  MOVE 'I'    TO r_mtart-sign.
+  APPEND r_mtart.
+
+  CLEAR r_mtart.
+  MOVE 'REPU' TO r_mtart-low.
+  MOVE 'EQ'   TO r_mtart-option.
+  MOVE 'I'    TO r_mtart-sign.
+  APPEND r_mtart.
+
+  CLEAR r_mtart.
+  MOVE 'EXPE' TO r_mtart-low.
+  MOVE 'EQ'   TO r_mtart-option.
+  MOVE 'I'    TO r_mtart-sign.
+  APPEND r_mtart.
+
+  CLEAR r_mtart.
+  MOVE 'MERC' TO r_mtart-low.
+  MOVE 'EQ'   TO r_mtart-option.
+  MOVE 'I'    TO r_mtart-sign.
+  APPEND r_mtart.
+
+  CLEAR r_mtart.
+  MOVE 'SERV' TO r_mtart-low.
+  MOVE 'EQ'   TO r_mtart-option.
+  MOVE 'I'    TO r_mtart-sign.
+  APPEND r_mtart.
+
+
+*----------------------------------------------------------------------*
+* Plant range
+*----------------------------------------------------------------------*
+
+  REFRESH r_werks.
+
+  SELECT *
+    FROM t001w
+    WHERE werks IN s_werks.
+
+*    AUTHORITY-CHECK OBJECT 'Z_BO_WERKS'
+*                  ID 'WERKS' FIELD t001w-werks.
+
+    CLEAR r_werks.
+
+    MOVE t001w-werks TO r_werks-low.
+    MOVE 'EQ'        TO r_werks-option.
+    MOVE 'I'         TO r_werks-sign.
+
+    APPEND r_werks.
+
+  ENDSELECT.
+
+  IF r_werks IS INITIAL.
+    MESSAGE ID 'M3' TYPE 'E' NUMBER 848.
+  ENDIF.
+
+
+*----------------------------------------------------------------------*
+* Material range conversion
+*
+* S_MATNR = external material selection entered by user
+* R_MATNR = internal material selection used in database SELECT
+*
+* Example:
+*   900307000 -> internal MATNR
+*   9*        -> proper internal material range generated by SAP
+*
+* Do NOT use CONVERSION_EXIT_MATN1_INPUT here for CP values.
+*----------------------------------------------------------------------*
+
+  REFRESH r_matnr.
+
+  IF s_matnr[] IS NOT INITIAL.
+
+    CLEAR: lv_matnr_input,
+           lv_matnr_output.
+
+*   INPUT / OUTPUT are mandatory parameters of this FM.
+*   RANGE_EXT contains the external selection.
+*   RANGE_INT receives the internal selection.
+
+    READ TABLE s_matnr INDEX 1.
+
+    IF sy-subrc = 0.
+
+      MOVE s_matnr-low TO lv_matnr_input.
+
+      CALL FUNCTION 'CONVERSION_EXIT_MATN1_RANGE_I'
+        EXPORTING
+          input     = lv_matnr_input
+        IMPORTING
+          output    = lv_matnr_output
+        TABLES
+          range_int = r_matnr
+          range_ext = s_matnr.
+
+    ENDIF.
+
+  ENDIF.
+
+
+*----------------------------------------------------------------------*
+* Product Group logic
+*----------------------------------------------------------------------*
+
+* # S.KERR 07.05.2018 09:54:10 - INC0076896 #
+
+  IF s_prgrp IS NOT INITIAL.
+
+    LOOP AT s_matnr.
+
+      s_nrmit-sign   = s_matnr-sign.
+      s_nrmit-option = s_matnr-option.
+      s_nrmit-low    = s_matnr-low.
+      s_nrmit-high   = s_matnr-high.
+
+      APPEND s_nrmit.
+
+    ENDLOOP.
+
+
+*--> Incluir los materiales en un rango O en una tabla interna
+*    (material + centro)
+
+    SELECT werks nrmit datum
+      INTO CORRESPONDING FIELDS OF TABLE gt_pgmi
+      FROM pgmi
+      WHERE werks IN s_werks
+        AND nrmit IN s_nrmit
+        AND prgrp IN s_prgrp
+        AND ( datum = '99991231'
+           OR datum = '29991231' ).
+
+  ENDIF.
+
+* # S.KERR 07.05.2018 09:54:21 - INC0076896 #
+
+ENDFORM.                    " FILL_RANGES
+
+*MOD JCRF
+*&---------------------------------------------------------------------*
+*&      Form  CALCULAR_CAMOD                                           *
+*&      Autor: Juan Carlos Rodríguez Fernández                         *
+*&---------------------------------------------------------------------*
+FORM calcular_camod.
+
+  CLEAR: i_zgimest.
+  REFRESH i_zgimest.
+  IF sy-datum > 2003.
+    d_ano_ant = sy-datum(4).
+    CONCATENATE d_ano_ant '01' '01' INTO d_fecha.
+
+  ELSE.
+    d_ano_ant = sy-datum(4) - 1.
+    CONCATENATE d_ano_ant '12' '31' INTO d_fecha.
+  ENDIF.
+*  IF REAL = 'X'.
+
+  SELECT *
+    FROM zgimest INTO TABLE i_zgimest
+*          where werks = i_zgiref-werks
+*            AND matnr = i_zgiref-matnr.
+    WHERE werks = marc-werks
+  AND matnr = marc-matnr.
+
+
+*   Tomamos el coste inicial con fecha al 31.12.1998
+  CLEAR i_zgimest.
+  READ TABLE i_zgimest WITH KEY laeda = d_fecha.
+  IF sy-subrc <> 0.
+    SORT i_zgimest DESCENDING BY laeda.
+
+*     Tomamos el coste inicial mas reciente del año anterior al actual
+    LOOP AT i_zgimest WHERE laeda < d_fecha.
+      EXIT.
+    ENDLOOP.
+
+    IF sy-subrc <> 0.
+      SORT i_zgimest ASCENDING BY laeda.
+
+*       Tomamos el coste inicial más antiguo del año actual
+      READ TABLE i_zgimest INDEX 1.
+      IF sy-subrc <> 0.
+*      Si no existe precio en ZGIMEST, se toma el precio standard
+*        select single * from mbew where matnr = i_zgiref-matnr
+*                                    and bwkey = i_zgiref-werks.
+        SELECT SINGLE *
+          FROM mbew
+          WHERE matnr = marc-matnr
+        AND bwkey = marc-werks.
+
+        IF sy-subrc = 0.
+          i_zgimest-camod = ( mbew-stprs / mbew-peinh ) * 1000.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+  i_datos-camod = i_zgimest-camod / 1000.
+
+ENDFORM.                  "CALCULAR_CAMOD
+*&---------------------------------------------------------------------*
+*&      Form  GET_LGPBE
+*&---------------------------------------------------------------------*
+FORM get_lgpbe .
+
+  CLEAR i_datos.
+  IF s_lgort[] IS NOT INITIAL.
+    LOOP AT i_datos.
+      SELECT SINGLE *
+        FROM mard
+        WHERE matnr = i_datos-matnr
+          AND werks = i_datos-werks "p_centro
+      AND lgort IN s_lgort.
+      IF sy-subrc = 0.
+        i_datos-lgpbe = mard-lgpbe.
+        MODIFY i_datos.
+      ENDIF.
+    ENDLOOP.
+  ELSE.
+    LOOP AT i_datos.
+      SELECT SINGLE *
+        FROM mard
+        WHERE matnr = i_datos-matnr
+          AND werks = i_datos-werks "p_centro
+      AND lgort = i_datos-lgpro.
+      IF sy-subrc = 0.
+        i_datos-lgpbe = mard-lgpbe.
+        MODIFY i_datos.
+      ENDIF.
+    ENDLOOP.
+  ENDIF.
+
+ENDFORM.                    " GET_LGPBE
+*----------------------------------------------------------------------*
+*    ALV_F4
+*----------------------------------------------------------------------*
+
+FORM alv_f4.
+
+  alv_variant-report = alv_repid.
+
+  CALL FUNCTION 'REUSE_ALV_VARIANT_F4'
+    EXPORTING
+      is_variant = alv_variant
+      i_save     = 'A'
+    IMPORTING
+      es_variant = alv_variant
+    EXCEPTIONS
+      not_found  = 2.
+  IF sy-subrc = 2.
+    MESSAGE ID sy-msgid TYPE 'S' NUMBER sy-msgno
+            WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+  ELSE.
+    alv_def = alv_variant-variant.
+  ENDIF.
+
+ENDFORM.
+
+*----------------------------------------------------------------------*
+*    ALV_INIT
+*----------------------------------------------------------------------*
+
+FORM alv_init.
+
+  DATA : l_s_mmim_rep_print  TYPE  mmim_rep_print.
+
+  CLEAR: alv_keyinfo, alv_variant, alv_layout, alv_print.
+  alv_repid = sy-repid.
+  CLEAR alv_variant.
+  alv_variant-report = alv_repid.
+
+  CALL FUNCTION 'REUSE_ALV_VARIANT_DEFAULT_GET'
+    EXPORTING
+      i_save     = 'A'
+    CHANGING
+      cs_variant = alv_variant
+    EXCEPTIONS
+      not_found  = 2.
+
+  IF sy-subrc = 0.
+    alv_def = alv_variant-variant.
+*   save the initial, e.g. default variant                  "n579976
+    MOVE alv_variant-variant TO  alv_default_variant.       "n579976
+  ENDIF.
+
+* Printing settings
+  alv_layout-get_selinfos = 'X'.
+  alv_layout-group_change_edit = 'X'.
+
+  SELECT SINGLE *            FROM mmim_rep_print
+    INTO  l_s_mmim_rep_print
+      WHERE report = sy-repid.
+
+  IF sy-subrc = 0.
+    IF l_s_mmim_rep_print-selinfo = 'X'.
+      alv_print-no_print_selinfos = ' '.
+    ELSE.
+      alv_print-no_print_selinfos = 'X'.
+    ENDIF.
+
+    IF l_s_mmim_rep_print-coverpage = 'X'.
+      alv_print-no_coverpage = ' '.
+    ELSE.
+      alv_print-no_coverpage = 'X'.
+    ENDIF.
+
+    IF l_s_mmim_rep_print-listinfo = 'X'.
+      alv_print-no_print_listinfos = ' '.
+    ELSE.
+      alv_print-no_print_listinfos = 'X'.
+    ENDIF.
+
+    IF l_s_mmim_rep_print-gridcontrol = 'X'.
+      alv_detail_func = 'REUSE_ALV_GRID_DISPLAY'.
+    ELSE.
+      alv_detail_func = 'REUSE_ALV_LIST_DISPLAY'.
+    ENDIF.
+
+*   consider customizing settings regarding the             "n555893
+*   colourization of numeric fields                         "n555893
+    IF l_s_mmim_rep_print-color = 'X'.                      "n555893
+*     the customizing says : use no colors                  "n555893
+      CLEAR                  alv_colourize_fields.          "n555893
+    ELSE.                                                   "n555893
+*     no restrictions -> work with colours                  "n555893
+      MOVE  'X'              TO  alv_colourize_fields.      "n555893
+    ENDIF.                                                  "n555893
+
+  ELSE.
+*   MMIM_REP_PRINT entry missing / work with colours        "n555893
+    MOVE  'X'                TO  alv_colourize_fields.      "n555893
+
+    alv_print-no_print_selinfos  = 'X'.
+    alv_print-no_coverpage       = ' '.
+    alv_print-no_print_listinfos = 'X'.
+    alv_detail_func = 'REUSE_ALV_LIST_DISPLAY'.
+  ENDIF.
+
+ENDFORM.                     " ALV_INIT
+*&---------------------------------------------------------------------*
+*&      Form  PRODH_DESC
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_I_DATOS_PRODH  text
+*      <--P_I_DATOS_PRODH_T  text
+*----------------------------------------------------------------------*
+FORM prodh_desc  USING ip_prodh TYPE prodh_d
+                 CHANGING cp_desc TYPE vtext.
+  IF ip_prodh IS NOT INITIAL.
+    SELECT SINGLE vtext
+    INTO cp_desc
+    FROM t179t
+    WHERE prodh EQ ip_prodh
+    AND spras EQ sy-langu.
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  F_PROGRESS
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_0973   text
+*      -->P_0974   text
+*      -->P_PERFORM  text
+*      -->P_FILL_RANGES  text
+*----------------------------------------------------------------------*
+FORM f_progress  USING  p_task
+                        p_progress.
+
+
+  cl_progress_indicator=>progress_indicate(
+      i_text = p_task
+       i_processed = p_progress
+      i_total = '100'
+      i_output_immediately = abap_true ).
+
+*CALL METHOD cl_progress_indicator=>progress_indicate
+**  EXPORTING
+**    i_text               =
+**    i_msgid              =
+**    i_msgno              =
+**    i_msgv1              =
+**    i_msgv2              =
+**    i_msgv3              =
+**    i_msgv4              =
+**    i_processed          =
+**    i_total              =
+**    i_output_immediately =
+**  IMPORTING
+**    e_progress_sent      =
+*    .
+
+
+ENDFORM.
+
+*INCLUDE zppl0015_val.
+*&---------------------------------------------------------------------*
+*&      Form  VALIDA_MAT
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM valida_mat .
+  SUBMIT zmm_check_all
+  WITH p_bukrs = x_bukrs
+  WITH x_werks IN x_werks
+  WITH s_kunnr IN x_kunnr
+  WITH s_kunwe IN x_kunwe
+  WITH s_abrvw IN x_abrvw
+  WITH s_prdha IN x_prdha
+  WITH s_matnr IN x_matnr
+  WITH s_mmsta IN x_mmsta
+  WITH p_expl = p_expl
+  WITH p_comp = p_comp
+  WITH p_pre =  p_pre
+  WITH p_norma = p_norma
+  WITH p_pen = p_pen
+  WITH edi_c = edi_c
+  WITH s_credat IN s_credat
+  WITH projo = projo
+  WITH  pama = pama
+  WITH  pverde = pverde AND RETURN.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  LOG_MATERIALES
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM log_materiales .
+  SUBMIT zdhs_mmaend WITH s_werks IN l_werks
+WITH s_matnr IN l_matnr
+WITH s_udate IN l_udate
+WITH s_user  IN l_user
+WITH s_tab IN l_tab AND RETURN.
+ENDFORM.
+
+FORM f_show_imds_list.
+  SUBMIT zdxc_imds AND RETURN
+      WITH s_vkorg IN si_vkorg
+      WITH s_werks IN si_werks
+      WITH s_datum IN si_datum
+      WITH s_kunnr IN si_kunnr
+      WITH s_matnr IN si_matnr
+      WITH s_prodh IN si_prodh
+      WITH s_bstkd IN si_bstkd
+      WITH s_kdmat IN si_kdmat
+      WITH p_getdxc = p_getdxc
+      WITH p_getmm  = p_getmm
+      WITH p_onlysv = p_onlysv
+      WITH p_woimds = p_woimds.
+ENDFORM.
+
+FORM user_command USING r_ucomm LIKE sy-ucomm
+                    rs_selfield TYPE slis_selfield.
+
+  CASE r_ucomm.
+    WHEN '&IC1'.
+      IF rs_selfield-sel_tab_field CS 'MATNR' AND rs_selfield-value IS NOT INITIAL.
+
+        SET PARAMETER ID 'MAT' FIELD rs_selfield-value.
+*        CALL TRANSACTION 'MM02' AND SKIP FIRST SCREEN.
+        CALL TRANSACTION 'MM03' AND SKIP FIRST SCREEN. " ABG Inc 582987 07.07.2022
+      ENDIF.
+
+    WHEN OTHERS.
+  ENDCASE.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  VALIDAR_RANGOS
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM validar_rangos .
+  IF  x_werks IS INITIAL AND  x_kunnr IS INITIAL AND x_kunwe IS INITIAL AND  x_prdha IS INITIAL AND  x_matnr IS INITIAL AND x_abrvw.
+    MESSAGE i148(kg1).
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  F_SET_HELP_ICON
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM f_set_help_icon .
+  r_dyntxt-text      = 'User guide'.
+  r_dyntxt-icon_id   = '@0S@'."  Information
+  MOVE r_dyntxt TO sscrfields-functxt_01.
+  CLEAR r_dyntxt.
+ENDFORM.
+
+
+"Cambio b23024 ecois24-589
+
+FORM add_tabfields_for_selection  USING iv_tabname
+                                  CHANGING ct_fields TYPE tt_fields.
+
+  DATA:
+    lt_dfies   TYPE dfies_tab,
+    lv_tabname TYPE ddobjname.
+
+  lv_tabname = iv_tabname.
+
+  CALL FUNCTION 'DDIF_FIELDINFO_GET'
+    EXPORTING
+      tabname   = lv_tabname
+    TABLES
+      dfies_tab = lt_dfies.
+
+* Append each field as line of TABNAME~FIELDNAME of the itab
+  LOOP AT lt_dfies ASSIGNING FIELD-SYMBOL(<ls_dfies>).
+    APPEND |{ <ls_dfies>-tabname }~{ <ls_dfies>-fieldname }| TO ct_fields.
+  ENDLOOP.
+ENDFORM.
+
+
+FORM datos_marc_2.
+
+
+  DATA: w_mlgn LIKE mlgn.
+  DATA: w_t320 LIKE t320.
+  DATA: ld_bwkey LIKE t001w-bwkey.
+  DATA: ld_vkorg LIKE tvkwz-vkorg,
+        ld_prodh LIKE mvke-prodh.
+
+
+
+  DATA: lt_marc2  TYPE ty_t_marc2,
+        lt_marc   TYPE ty_t_marc,
+        lt_mara   TYPE ty_t_mara,
+        lt_mvke   TYPE ty_t_mvke,
+        lt_fields TYPE tt_fields,
+        lt_mlgn   TYPE ty_t_mlgn,
+        lt_mlgt   TYPE ty_t_mlgt,
+        ls_mlgt   TYPE ty_s_mlgt,
+        lt_mard   TYPE ty_t_mard,
+        lt_mard2  TYPE ty_t_mard.
+  DATA: lt_mlgt2 TYPE ty_t_mlgt.
+  DATA: lt_mlgt3 TYPE ty_t_mlgt.
+
+  DATA: ls_mara3     TYPE ty_s_mara,
+        ls_datosmat3 TYPE ty_s_datosmat,
+        ls_mvke3     TYPE ty_s_mvke,
+        ls_mlgn3     TYPE ty_s_mlgn,
+        ls_mlgt3     TYPE ty_s_mlgt,
+        ls_mard3     TYPE ty_s_mard,
+        ls_mard2     TYPE ty_s_mard,
+        ls_mbew3     TYPE ty_s_mbew.
+
+  DATA: lr_matnr  TYPE RANGE OF mara-matnr,
+        lrs_matnr LIKE LINE OF lr_matnr.
+
+
+  DATA: lt_datosmat TYPE ty_t_datosmat.
+
+  DATA: ld_werks    TYPE marc-werks,
+        ld_matnr    TYPE marc-matnr,
+        ld_sumlabst TYPE mard-labst,
+        ld_flag     TYPE abap_bool.
+
+
+
+  REFRESH i_datos.
+
+
+  "ADD ALL FIELDS OF selected DB TABLE TO the SQL selection
+  PERFORM add_tabfields_for_selection USING    'MARC'
+                                      CHANGING lt_fields.
+
+  APPEND |MARA~XCHPF as XCHPF2| TO lt_fields.
+  APPEND |MARA~HERKL as HERKL2| TO lt_fields.
+
+
+  IF s_prgrp IS INITIAL .
+
+
+    SELECT (lt_fields)
+      INTO CORRESPONDING FIELDS OF TABLE lt_marc2
+    FROM marc
+    INNER JOIN mara
+       ON mara~matnr EQ marc~matnr
+    WHERE werks IN s_werks
+*    AND marc~matnr IN s_matnr
+    AND marc~matnr IN R_matnr
+    AND mara~bismt IN s_bismt
+    AND mara~matkl IN s_matkl
+    AND mmsta IN s_mmsta
+    AND   dispo IN s_dispo
+    AND marc~pstat IN s_pstat
+    AND   beskz IN s_beskz
+    AND   usequ IN s_usequ
+    AND   sauft IN s_sauft
+    AND   sfepr IN s_sfepr
+    AND   kzkri IN s_kzkri
+    AND   xmcng IN s_xmcng
+    AND   sobsl IN s_sobsl
+    AND   altsl IN s_altsl
+    AND   disls IN s_disls
+    AND   xmcng IN s_xmcng
+    AND   verkz IN s_verkz
+    AND   awsls IN s_awsls
+    AND   losgr IN s_losgr
+    AND dismm IN s_dismm "Caract.plani.nec.
+    AND eisbe IN s_eisbe "STOCK DE SEGURIDAD
+*      AND FHORI IN S_FHORI "CLAVE DE HORIZONTE
+*      AND RGEKZ IN S_RGEKZ "TOMA RETROGRADA
+*      AND MTVFP IN S_MTVFP "VERIF.DISPONIBILIDAD
+*      AND KORDB IN S_KORDB "Suj.libro-pedido
+*      AND STAWN IN S_STAWN "Nºmcia./Nºcod.imp.
+    AND mrppp IN s_mrppp "Calendario planif.
+*      AND FXHOR IN S_FXHOR "Horiz.planif.fijo
+*      AND LGPRO IN S_LGPRO "Almacen produccion
+    AND marc~mfrgr IN s_mfrgr  "Tipo de venta
+    AND insmk IN s_insmk  "Cont.stock insp.cal.
+    AND disgr IN s_disgr "Grupo de planif.nec
+*      AND RWPRO IN S_RWPRO "Perfil de cobertura
+*      AND KZKUP IN S_KZKUP "Co-producto
+*      AND EPRIO IN S_EPRIO "Grupo determ. stocks
+*      AND SHFLG IN S_SHFLG "Indicador marg.seg.
+*      AND SHZET IN S_SHZET "Margenseg./Cob.real
+*      AND NCOST IN S_NCOST. "No efectuar CC
+    AND marc~xchpf IN s_xchpf
+* SDR 1312 06.02.2014
+    AND vspvb IN s_vspvb
+    AND dzeit IN s_dzeit
+      "Cambio que sustituye al trozo de modificacion de jesus presencio para que tenga en cuenta los filtros
+    AND mara~prdha IN s_prdha
+    AND mara~vpsta IN s_vpsta
+    AND mara~bismt IN s_bismt
+    AND mara~zeinr IN s_zeinr
+*INI-20201230-ASB Incluir Tipo de Material
+    AND mara~mtart IN s_mtart
+*FIN-20201230-ASB Incluir Tipo de Material
+*        INI - FA INC0395268 28.05.2021
+    AND mara~ferth IN s_ferth
+    AND mara~mfrpn IN s_mfrpn
+*        FIN - FA INC0395268 28.05.2021
+    AND mara~laeda IN laeda.
+    "Fin Cambio que sustituye al trozo de modificacion de jesus presencio
+
+  ELSE.
+    IF lines( gt_pgmi ) > 0 .
+
+      SELECT (lt_fields)
+      INTO CORRESPONDING FIELDS OF TABLE lt_marc2
+      FROM marc
+      INNER JOIN mara
+       ON mara~matnr EQ marc~matnr
+      FOR ALL ENTRIES IN gt_pgmi
+      WHERE  marc~werks = gt_pgmi-werks
+         AND marc~matnr = gt_pgmi-nrmit
+        AND marc~werks IN s_werks
+*        AND marc~matnr IN s_matnr
+        AND marc~matnr IN R_matnr
+        AND mara~bismt IN s_bismt
+        AND mara~matkl IN s_matkl
+        AND mmsta IN s_mmsta
+        AND   dispo IN s_dispo
+        AND marc~pstat IN s_pstat
+        AND   beskz IN s_beskz
+        AND   usequ IN s_usequ
+        AND   sauft IN s_sauft
+        AND   sfepr IN s_sfepr
+        AND   kzkri IN s_kzkri
+        AND   xmcng IN s_xmcng
+        AND   sobsl IN s_sobsl
+        AND   altsl IN s_altsl
+        AND   disls IN s_disls
+        AND   xmcng IN s_xmcng
+        AND   verkz IN s_verkz
+        AND   awsls IN s_awsls
+        AND   losgr IN s_losgr
+        AND dismm IN s_dismm "Caract.plani.nec.
+        AND eisbe IN s_eisbe "STOCK DE SEGURIDAD
+*      AND FHORI IN S_FHORI "CLAVE DE HORIZONTE
+*      AND RGEKZ IN S_RGEKZ "TOMA RETROGRADA
+*      AND MTVFP IN S_MTVFP "VERIF.DISPONIBILIDAD
+*      AND KORDB IN S_KORDB "Suj.libro-pedido
+*      AND STAWN IN S_STAWN "Nºmcia./Nºcod.imp.
+        AND mrppp IN s_mrppp "Calendario planif.
+*      AND FXHOR IN S_FXHOR "Horiz.planif.fijo
+*      AND LGPRO IN S_LGPRO "Almacen produccion
+        AND marc~mfrgr IN s_mfrgr  "Tipo de venta
+        AND insmk IN s_insmk  "Cont.stock insp.cal.
+        AND disgr IN s_disgr "Grupo de planif.nec
+*      AND RWPRO IN S_RWPRO "Perfil de cobertura
+*      AND KZKUP IN S_KZKUP "Co-producto
+*      AND EPRIO IN S_EPRIO "Grupo determ. stocks
+*      AND SHFLG IN S_SHFLG "Indicador marg.seg.
+*      AND SHZET IN S_SHZET "Margenseg./Cob.real
+*      AND NCOST IN S_NCOST. "No efectuar CC
+        AND marc~xchpf IN s_xchpf
+* SDR 1312 06.02.2014
+        AND vspvb IN s_vspvb
+        AND dzeit IN s_dzeit
+        "Cambio que sustituye al trozo de modificacion de jesus presencio para que tenga en cuenta los filtros
+        AND mara~prdha IN s_prdha
+        AND mara~vpsta IN s_vpsta
+        AND mara~bismt IN s_bismt
+        AND mara~zeinr IN s_zeinr
+*INI-20201230-ASB Incluir Tipo de Material
+        AND mara~mtart IN s_mtart
+*FIN-20201230-ASB Incluir Tipo de Material
+*        INI - FA INC0395268 28.05.2021
+        AND mara~ferth IN s_ferth
+        AND mara~mfrpn IN s_mfrpn
+*        FIN - FA INC0395268 28.05.2021
+        AND mara~laeda IN laeda.
+
+    ELSE.
+      EXIT.
+    ENDIF.
+
+  ENDIF.
+
+
+  LOOP AT lt_marc2 ASSIGNING FIELD-SYMBOL(<ls_marc2>).
+
+    IF <ls_marc2>-herkl IS INITIAL.
+      <ls_marc2>-herkl = <ls_marc2>-herkl2.
+    ENDIF.
+    IF <ls_marc2>-xchpf IS INITIAL.
+      <ls_marc2>-xchpf = <ls_marc2>-xchpf2.
+    ENDIF.
+
+  ENDLOOP.
+  MOVE-CORRESPONDING lt_marc2 TO lt_marc.
+
+  IF lines( lt_marc ) > 0.
+    SELECT *
+    FROM mara
+      INTO TABLE lt_mara
+    FOR ALL ENTRIES IN lt_marc
+    WHERE matnr = lt_marc-matnr
+      AND prdha IN s_prdha
+      AND vpsta IN s_vpsta
+      AND mara~bismt IN s_bismt
+      AND zeinr IN s_zeinr
+*INI-20201230-ASB Incluir Tipo de Material
+      AND mtart IN s_mtart
+*FIN-20201230-ASB Incluir Tipo de Material
+*      INI - FA INC0395268 28.05.2021
+      AND ferth IN s_ferth
+      AND mfrpn IN s_mfrpn
+*      FIN - FA INC0395268 28.05.2021
+      AND laeda IN laeda.
+*   AND MTART IN R_MTART.
+
+
+
+
+  ENDIF.
+
+  IF lines( lt_marc ) > 0.
+*     MIRAMOS LA CLASE DE VALORACION
+
+
+    REFRESH lt_fields.
+    PERFORM add_tabfields_for_selection USING    'MBEW'
+    CHANGING lt_fields.
+*
+*    APPEND |TV~WERKS| TO lt_fields.    "commnt by tushar 23.11.26
+*    APPEND |TV~VKORG| TO lt_fields.   "commnt by tushar 23.11.26
+*    "APPEND |T0~BWKEY| TO lt_fields.   "commnt by tushar 23.11.26
+*    APPEND |TV~VTWEG| TO lt_fields.     "commnt by tushar 23.11.26
+
+    APPEND |ZH~WERKS| TO lt_fields.   "added by tushar 23.11.26
+    APPEND |ZH~VKORG| TO lt_fields.    "added by tushar 23.11.26
+
+*    "SELECT  tv~werks mb~matnr tv~vkorg t0~bwkey mb~bklas tv~vtweg "commnt by tushar 23.11.26
+*    SELECT  (lt_fields)
+*       INTO CORRESPONDING FIELDS OF TABLE lt_datosmat
+*    FROM tvkwz AS tv
+*    INNER JOIN t001w AS t0
+*      ON t0~werks = tv~werks
+*    INNER JOIN mbew AS mb
+*      ON mb~bwkey = t0~bwkey
+*    FOR ALL ENTRIES IN lt_marc
+*    WHERE t0~werks = lt_marc-werks
+*      AND mb~matnr = lt_marc-matnr
+*      AND tv~vtweg IN ('DS', 'AS','IS','ST','ES')
+*      AND bklas IN s_bklas
+*      AND kosgr IN s_kosgr
+*      AND ekalr IN s_ekalr
+*      AND hkmat IN s_hkmat.
+
+
+    SELECT (lt_fields)                                        "added by tushar 23.11.26
+      INTO CORRESPONDING FIELDS OF TABLE lt_datosmat
+      FROM zenhtable AS zh
+      INNER JOIN t001w AS t0
+        ON t0~werks = zh~werks
+      INNER JOIN mbew AS mb
+        ON mb~bwkey = t0~bwkey
+      FOR ALL ENTRIES IN lt_marc
+      WHERE zh~werks = lt_marc-werks
+        AND mb~matnr = lt_marc-matnr
+        AND mb~bklas IN s_bklas
+        AND mb~kosgr IN s_kosgr
+        AND mb~ekalr IN s_ekalr
+        AND mb~hkmat IN s_hkmat.
+
+    SORT lt_datosmat BY werks matnr vkorg.
+    DELETE ADJACENT DUPLICATES FROM lt_datosmat
+      COMPARING werks matnr vkorg.
+
+
+  ENDIF.
+
+  IF lines( lt_datosmat ) > 0.
+
+    SELECT *
+      INTO TABLE lt_mvke
+    FROM mvke AS mv
+    FOR ALL ENTRIES IN lt_datosmat
+    WHERE mv~matnr = lt_datosmat-matnr
+     AND mv~vkorg = lt_datosmat-vkorg
+*     AND mv~vtweg = lt_datosmat-vtweg     "commnt by tushar 23.11.26
+     AND kondm IN kondm
+     AND prodh IN s_prodh.
+
+    SORT lt_mvke BY matnr vkorg vtweg.    "added by tushar 23.11.26
+
+    IF   p_op1_1 = 'X'.
+      DELETE lt_mvke WHERE prat1 NE 'X'.
+
+    ENDIF.
+
+    IF   p_op1_2 = 'X'.
+      DELETE lt_mvke WHERE prat2 NE 'X'.
+    ENDIF.
+    IF   p_op1_3 = 'X'.
+      DELETE lt_mvke WHERE prat3 NE 'X'.
+    ENDIF.
+
+    "borrar las tablas anteriores que no esten aqui
+**    LOOP AT lt_mvke ASSIGNING FIELD-SYMBOL(<ls_mvke>).
+**
+**      CLEAR lrs_matnr.
+**      lrs_matnr-sign = 'I'.
+**      lrs_matnr-option = 'EQ'.
+**      lrs_matnr-low = <ls_mvke>-matnr.
+**      APPEND lrs_matnr TO lr_matnr.
+**
+**    ENDLOOP.
+
+*B23024 Lo deberia borrar pero para dejar lo mismo que habia no lo borro.
+**    DELETE lt_marc WHERE matnr IN lr_matnr.
+**    DELETE lt_mara WHERE matnr IN lr_matnr.
+**    DELETE lt_datosmat WHERE matnr IN lr_matnr.
+    "Fin borrar las tablas anteriores que no esten aqui
+
+  ENDIF.
+
+
+
+  IF s_lgnum IS INITIAL.
+
+    IF lines( lt_marc ) > 0.
+      REFRESH lt_fields.
+      PERFORM add_tabfields_for_selection USING    'MLGN'
+      CHANGING lt_fields.
+
+      APPEND |T320~WERKS| TO lt_fields.
+      SELECT (lt_fields)
+        INTO TABLE lt_mlgn "w_mlgn
+      FROM mlgn  AS ml
+      INNER JOIN t320 AS t3
+          ON ml~lgnum = t3~lgnum
+      FOR ALL ENTRIES IN lt_marc
+      WHERE t3~werks = lt_marc-werks
+        AND ml~matnr = lt_marc-matnr
+        AND ltkze IN s_ltkze
+        AND ltkza IN s_ltkza
+
+        AND block IN s_block
+        AND lvorm = ''. " CISD2328-63 29.05.2023
+
+    ENDIF.
+
+    IF lines( lt_mlgn ) > 0.
+      REFRESH lt_fields.
+      PERFORM add_tabfields_for_selection USING    'MLGT'
+      CHANGING lt_fields.
+
+      APPEND |T320~WERKS| TO lt_fields.
+
+
+
+      SELECT (lt_fields)
+        INTO TABLE lt_mlgt
+      FROM mlgt AS ml
+      INNER JOIN t320 AS t3
+          ON ml~lgnum = t3~lgnum
+      FOR ALL ENTRIES IN lt_marc
+      WHERE ml~matnr = lt_marc-matnr
+      AND t3~werks = lt_marc-werks
+* # S.KERR 12.08.2020 13:14:37 - INC0294497 - INCORRECT STORAGE BIN #
+      AND lgtyp EQ w_mlgn-ltkza
+* # S.KERR 12.08.2020 13:14:39 - INC0294497 - INCORRECT STORAGE BIN #
+      AND lgtyp IN s_lgtyp
+* ABG Inc 409495
+* Inc 316816
+      AND lgpla NE ''
+      AND lvorm = ''. " CISD2328-63 29.05.2023
+
+
+
+
+      SELECT (lt_fields)
+        INTO TABLE lt_mlgt2
+      FROM mlgt AS ml
+      INNER JOIN t320 AS t3
+      ON ml~lgnum = t3~lgnum
+      FOR ALL ENTRIES IN lt_marc
+      WHERE ml~matnr = lt_marc-matnr
+      AND t3~werks = lt_marc-werks
+      AND lgtyp IN s_lgtyp
+* ABG Inc 409495
+* Inc 316816
+      AND lgpla NE ''
+      AND lvorm = ''. " CISD2328-63 29.05.2023
+
+
+
+
+      SELECT (lt_fields)
+      INTO TABLE lt_mlgt3
+      FROM mlgt AS ml
+      INNER JOIN t320 AS t3
+      ON ml~lgnum = t3~lgnum
+      FOR ALL ENTRIES IN lt_marc
+      WHERE ml~matnr = lt_marc-matnr
+      AND t3~werks = lt_marc-werks
+      AND lgtyp IN s_lgtyp
+*ABG Inc 409495
+*Inc 316816
+      AND lgpla NE ''
+      AND lvorm = ''. " CISD2328-63 29.05.2023
+
+
+
+      LOOP AT lt_marc ASSIGNING FIELD-SYMBOL(<ls_marcm>).
+
+        READ TABLE lt_mlgt ASSIGNING FIELD-SYMBOL(<ls_mlgt2>)   WITH KEY werks = <ls_marcm>-werks  matnr = <ls_marcm>-matnr.
+        IF sy-subrc <> 0.
+          READ TABLE lt_mlgt2 ASSIGNING FIELD-SYMBOL(<ls_mlgt3>)   WITH KEY werks = <ls_marcm>-werks  matnr = <ls_marcm>-matnr.
+          IF sy-subrc NE 0.
+            READ TABLE lt_mlgt3 ASSIGNING FIELD-SYMBOL(<ls_mlgt4>)   WITH KEY werks = <ls_marcm>-werks  matnr = <ls_marcm>-matnr.
+            IF sy-subrc = 0.
+              " ls_mlgt-werks = <ls_marcm>-werks.
+              APPEND <ls_mlgt4> TO lt_mlgt.
+            ENDIF.
+
+          ELSE.
+            "ls_mlgt-werks = <ls_marcm>-werks.
+            APPEND <ls_mlgt3> TO lt_mlgt.
+          ENDIF.
+        ELSE.
+          "ls_mlgt-werks = <ls_marcm>-werks.
+          " APPEND <ls_mlgt3> TO lt_mlgt.
+        ENDIF.
+
+      ENDLOOP.
+
+
+    ENDIF.
+
+  ELSE.
+
+    IF lines( lt_marc ) > 0.
+      REFRESH lt_fields.
+      PERFORM add_tabfields_for_selection USING    'MLGN'
+      CHANGING lt_fields.
+
+      APPEND |T320~WERKS| TO lt_fields.
+
+      SELECT (lt_fields)
+         INTO TABLE lt_mlgn
+      FROM mlgn AS ml
+      INNER JOIN t320 AS t3
+          ON ml~lgnum = t3~lgnum
+      FOR ALL ENTRIES IN lt_marc
+      WHERE t3~werks = lt_marc-werks
+      AND ml~matnr = lt_marc-matnr
+      AND ml~lgnum IN s_lgnum
+      AND ltkze IN s_ltkze
+      AND ltkza IN s_ltkza
+      AND block IN s_block
+      AND lvorm = ''. " CISD2328-63 29.05.2023
+
+      IF sy-subrc IS NOT INITIAL.
+        EXIT.
+      ELSE.
+
+        LOOP AT lt_mlgn ASSIGNING FIELD-SYMBOL(<ls_mlgn>).
+
+          CLEAR lrs_matnr.
+          lrs_matnr-sign = 'I'.
+          lrs_matnr-option = 'EQ'.
+          lrs_matnr-low = <ls_mlgn>-matnr.
+          APPEND lrs_matnr TO lr_matnr.
+
+        ENDLOOP.
+
+        "Borro todo lo que haya en lt_marc y lt_mara y lt_datos_mat pq si ha filtrado solo quiero los filtrados
+        DELETE lt_marc WHERE matnr NOT IN lr_matnr.
+        DELETE lt_mara WHERE matnr NOT IN lr_matnr.
+        DELETE lt_datosmat WHERE matnr NOT IN lr_matnr.
+        DELETE lt_mvke WHERE matnr NOT IN lr_matnr.
+        "DELETE lt_mbew WHERE matnr IN lr_matnr.
+        "Fin borrar las tablas anteriores que no esten aqui
+      ENDIF.
+
+    ENDIF.
+    IF lines( lt_marc ) > 0.
+
+      REFRESH lt_fields.
+      PERFORM add_tabfields_for_selection USING    'MLGT'
+      CHANGING lt_fields.
+
+      APPEND |T320~WERKS| TO lt_fields.
+
+
+
+      SELECT (lt_fields)
+      INTO TABLE lt_mlgt
+      FROM mlgt AS ml
+      INNER JOIN t320 AS t3
+      ON ml~lgnum = t3~lgnum
+      FOR ALL ENTRIES IN lt_marc
+      WHERE ml~matnr = lt_marc-matnr
+      AND t3~werks = lt_marc-werks
+      AND ml~lgnum IN s_lgnum
+* # S.KERR 12.08.2020 13:14:37 - INC0294497 - INCORRECT STORAGE BIN #
+      AND lgtyp EQ w_mlgn-ltkza
+* # S.KERR 12.08.2020 13:14:39 - INC0294497 - INCORRECT STORAGE BIN #
+      AND lgtyp IN s_lgtyp
+* ABG Inc 409495
+* Inc 316816
+      AND lgpla NE ''
+      AND lvorm = ''. " CISD2328-63 29.05.2023
+
+
+
+      SELECT (lt_fields)
+      INTO TABLE lt_mlgt2
+      FROM mlgt AS ml
+      INNER JOIN t320 AS t3
+      ON ml~lgnum = t3~lgnum
+      FOR ALL ENTRIES IN lt_marc
+      WHERE ml~matnr = lt_marc-matnr
+      AND t3~werks = lt_marc-werks
+      AND ml~lgnum IN s_lgnum
+      AND lgtyp IN s_lgtyp
+* ABG Inc 409495
+* Inc 316816
+      AND lgpla NE ''
+      AND lvorm = ''. " CISD2328-63 29.05.2023
+
+
+
+      SELECT (lt_fields)
+      INTO TABLE lt_mlgt3
+      FROM mlgt AS ml
+      INNER JOIN t320 AS t3
+      ON ml~lgnum = t3~lgnum
+      FOR ALL ENTRIES IN lt_marc
+      WHERE ml~matnr = lt_marc-matnr
+      AND t3~werks = lt_marc-werks
+      AND ml~lgnum IN s_lgnum
+      AND lgtyp IN s_lgtyp
+      AND lvorm = ''. " CISD2328-63 29.05.2023
+
+
+
+      LOOP AT lt_marc ASSIGNING <ls_marcm>.
+        READ TABLE lt_mlgt ASSIGNING <ls_mlgt2>   WITH KEY werks = <ls_marcm>-werks  matnr = <ls_marcm>-matnr.
+        IF sy-subrc <> 0.
+          READ TABLE lt_mlgt2 ASSIGNING <ls_mlgt3>   WITH KEY werks = <ls_marcm>-werks  matnr = <ls_marcm>-matnr.
+          IF sy-subrc NE 0.
+            READ TABLE lt_mlgt3 ASSIGNING <ls_mlgt4> WITH KEY werks = <ls_marcm>-werks  matnr = <ls_marcm>-matnr.
+            IF sy-subrc = 0.
+              APPEND <ls_mlgt4> TO lt_mlgt.
+            ENDIF.
+          ELSE.
+            APPEND <ls_mlgt3> TO lt_mlgt.
+          ENDIF.
+
+        ENDIF.
+      ENDLOOP.
+
+
+    ENDIF.
+  ENDIF.
+
+
+  IF lines( lt_marc ) > 0.
+    SELECT *
+    INTO TABLE lt_mard
+    FROM mard
+    FOR ALL ENTRIES IN lt_marc
+    WHERE matnr = lt_marc-matnr
+    AND lgort IN s_lgort
+    AND werks EQ lt_marc-werks "p_centro
+    AND lgort  = lt_marc-lgpro
+    AND ersda IN ersda
+    AND lminb IN s_lminb.
+* AND   LABST IN S_LABST
+* AND   INSME IN S_INSME
+* AND   SPEME IN S_SPEME
+* AND   LGPBE IN S_LGPBE.
+
+    IF sy-subrc = 0.
+      SORT lt_mard BY werks matnr .
+
+      CLEAR: ld_werks, ld_matnr, ld_sumlabst.
+      ld_sumlabst = 0.
+      ld_flag = abap_false.
+      LOOP AT lt_mard ASSIGNING FIELD-SYMBOL(<ls_mard>).
+
+        IF <ls_mard>-werks = ld_werks AND <ls_mard>-matnr = ld_matnr.
+          ld_sumlabst = ld_sumlabst + <ls_mard>-labst.
+        ELSE.
+          IF ld_flag = abap_true.
+            "ls_mard2-werks = ld_werks.
+            "ls_mard2-matnr = ld_matnr.
+            ls_mard2-labst = ld_sumlabst.
+            APPEND ls_mard2 TO lt_mard2.
+            CLEAR ls_mard2.
+          ENDIF.
+
+          MOVE-CORRESPONDING <ls_mard> TO ls_mard2.
+          ld_werks = <ls_mard>-werks.
+          ld_matnr = <ls_mard>-matnr.
+          ld_sumlabst = <ls_mard>-labst.
+          ld_flag = abap_true.
+
+        ENDIF.
+
+      ENDLOOP.
+
+      "clear ls_mard2.
+*      ls_mard2-werks = ld_werks.
+*      ls_mard2-matnr = ld_matnr.
+      ls_mard2-labst = ld_sumlabst.
+      APPEND ls_mard2 TO lt_mard2.
+      CLEAR ls_mard2.
+
+    ENDIF.
+
+
+  ENDIF.
+  "commnt by tushar 23.11.26 line 4675-4699
+*  IF lines( lt_marc ) > 0.
+*    LOOP AT lt_marc ASSIGNING FIELD-SYMBOL(<ls_marc3>).
+*      READ TABLE lt_mara INTO ls_mara3 WITH KEY matnr = <ls_marc3>-matnr.
+*      IF sy-subrc = 0.
+*
+*        CLEAR: ls_datosmat3, ls_mvke3, ls_mlgn3,ls_mlgt3, ls_mard3.
+*        READ TABLE lt_datosmat INTO ls_datosmat3 WITH KEY matnr = <ls_marc3>-matnr werks = <ls_marc3>-werks.
+*        IF sy-subrc = 0.
+*          READ TABLE lt_mvke INTO ls_mvke3 WITH KEY matnr = <ls_marc3>-matnr vkorg = ls_datosmat3-vkorg  vtweg = ls_datosmat3-vtweg.
+*        ENDIF.
+*        READ TABLE lt_mlgn INTO ls_mlgn3 WITH KEY matnr = <ls_marc3>-matnr  werks = <ls_marc3>-werks.
+*        READ TABLE lt_mlgt INTO ls_mlgt3 WITH KEY matnr = <ls_marc3>-matnr werks = <ls_marc3>-werks.
+*        READ TABLE lt_mard2 INTO ls_mard3 WITH KEY matnr = <ls_marc3>-matnr werks = <ls_marc3>-werks.
+*        "READ TABLE lt_mbew INTO ls_mbew3 WITH KEY matnr = <ls_marc3>-matnr werks = <ls_marc3>-werks.
+*        IF ls_mara3-mtart = 'SERV'.
+*          PERFORM f_update_datos USING ls_mara3 <ls_marc3> ls_mvke3 ls_datosmat3 ld_prodh ls_mlgn3 ls_mlgt3.
+*        ELSE.
+*          PERFORM f_update_datos2 USING ls_mara3 <ls_marc3> ls_mvke3 ls_datosmat3 ld_prodh ls_mlgn3 ls_mlgt3 ls_mard3.
+****          CHANGING i_datos.
+*        ENDIF.
+*      ENDIF.
+*    ENDLOOP.
+*
+*  ENDIF.
+
+  "added by tushar 23.11.26 from line 4701 - 4844
+  IF lines( lt_marc ) > 0.
+
+    LOOP AT lt_marc ASSIGNING FIELD-SYMBOL(<ls_marc3>).
+
+      CLEAR ls_mara3.
+
+      READ TABLE lt_mara INTO ls_mara3
+        WITH KEY matnr = <ls_marc3>-matnr.
+
+      IF sy-subrc = 0.
+
+        CLEAR: ls_datosmat3, ls_mvke3,
+               ls_mlgn3, ls_mlgt3, ls_mard3.
+
+        "Fetch warehouse and storage data
+        READ TABLE lt_mlgn INTO ls_mlgn3
+          WITH KEY matnr = <ls_marc3>-matnr
+                   werks = <ls_marc3>-werks.
+
+        READ TABLE lt_mlgt INTO ls_mlgt3
+          WITH KEY matnr = <ls_marc3>-matnr
+                   werks = <ls_marc3>-werks.
+
+        READ TABLE lt_mard2 INTO ls_mard3
+          WITH KEY matnr = <ls_marc3>-matnr
+                   werks = <ls_marc3>-werks.
+
+        DATA(lv_area_found) = abap_false.
+
+        "Get material + plant + sales organization
+        LOOP AT lt_datosmat INTO ls_datosmat3
+          WHERE matnr = <ls_marc3>-matnr
+            AND werks = <ls_marc3>-werks.
+
+          lv_area_found = abap_true.
+
+          DATA(lv_mvke_found) = abap_false.
+
+          "Get ALL distribution channels from MVKE
+          LOOP AT lt_mvke INTO ls_mvke3
+            WHERE matnr = <ls_marc3>-matnr
+              AND vkorg = ls_datosmat3-vkorg.
+
+            lv_mvke_found = abap_true.
+
+            IF ls_mara3-mtart = 'SERV'.
+
+              PERFORM f_update_datos
+                USING ls_mara3
+                      <ls_marc3>
+                      ls_mvke3
+                      ls_datosmat3
+                      ld_prodh
+                      ls_mlgn3
+                      ls_mlgt3.
+
+            ELSE.
+
+              PERFORM f_update_datos2
+                USING ls_mara3
+                      <ls_marc3>
+                      ls_mvke3
+                      ls_datosmat3
+                      ld_prodh
+                      ls_mlgn3
+                      ls_mlgt3
+                      ls_mard3.
+
+            ENDIF.
+
+          ENDLOOP.
+
+          "No matching MVKE: keep material
+          IF lv_mvke_found = abap_false.
+
+            CLEAR ls_mvke3.
+
+            IF ls_mara3-mtart = 'SERV'.
+
+              PERFORM f_update_datos
+                USING ls_mara3
+                      <ls_marc3>
+                      ls_mvke3
+                      ls_datosmat3
+                      ld_prodh
+                      ls_mlgn3
+                      ls_mlgt3.
+
+            ELSE.
+
+              PERFORM f_update_datos2
+                USING ls_mara3
+                      <ls_marc3>
+                      ls_mvke3
+                      ls_datosmat3
+                      ld_prodh
+                      ls_mlgn3
+                      ls_mlgt3
+                      ls_mard3.
+
+            ENDIF.
+
+          ENDIF.
+
+        ENDLOOP.
+
+        "No plant/sales organization mapping
+        IF lv_area_found = abap_false.
+
+          CLEAR: ls_datosmat3, ls_mvke3.
+
+          IF ls_mara3-mtart = 'SERV'.
+
+            PERFORM f_update_datos
+              USING ls_mara3
+                    <ls_marc3>
+                    ls_mvke3
+                    ls_datosmat3
+                    ld_prodh
+                    ls_mlgn3
+                    ls_mlgt3.
+
+          ELSE.
+
+            PERFORM f_update_datos2
+              USING ls_mara3
+                    <ls_marc3>
+                    ls_mvke3
+                    ls_datosmat3
+                    ld_prodh
+                    ls_mlgn3
+                    ls_mlgt3
+                    ls_mard3.
+
+          ENDIF.
+
+        ENDIF.
+
+      ENDIF.
+
+    ENDLOOP.
+
+  ENDIF.
+
+
+
+  IF i_datos[] IS INITIAL.
+    MESSAGE s011. LEAVE LIST-PROCESSING.
+*    EXIT.
+* INI INC0564981 01/06/2022 - ADA , Filtro Product Hierc Sales ORg
+  ELSE.
+    LOOP AT i_datos.
+      IF i_datos-prodh NOT IN s_prodh.
+        DELETE i_datos INDEX sy-tabix.
+      ENDIF.
+    ENDLOOP.
+* FIN INC0564981 01/06/2022 - ADA , Filtro Product Hierc Sales ORg
+  ENDIF.
+
+
+
+
+ENDFORM.
+
+FORM f_update_datos USING is_mara  TYPE ty_s_mara
+                          is_marc  TYPE ty_s_marc
+                          is_mvke     TYPE ty_s_mvke
+                          is_mbew TYPE ty_s_datosmat
+                          ld_prodh TYPE mvke-prodh
+                          is_mlgn TYPE ty_s_mlgn
+                          is_mlgt TYPE ty_s_mlgt.
+  "changing i_datos.
+
+
+  CLEAR i_datos.
+  MOVE-CORRESPONDING: is_mara TO i_datos,
+                      is_marc TO i_datos.
+
+  IF is_mvke IS NOT INITIAL.
+    MOVE-CORRESPONDING: is_mvke TO i_datos.
+  ENDIF.
+  IF is_mbew IS NOT INITIAL.
+    MOVE-CORRESPONDING: is_mbew TO i_datos.
+  ENDIF.
+*  i_datos-vkorg = is_mbew-vkorg. "added by tushar 23.11.26
+  i_datos-vtweg = is_mvke-vtweg.  "added by tushar 23.11.26
+  i_datos-laeda = is_mara-laeda.
+  i_datos-rmatp = is_mara-rmatp.
+  i_datos-mmsta = is_marc-mmsta.
+  i_datos-matnr = is_marc-matnr.
+  i_datos-pstat = is_marc-pstat.
+  i_datos-vpsta = is_mara-vpsta.
+  i_datos-dispo = is_marc-dispo.
+  i_datos-disls = is_marc-disls.
+  i_datos-bstrf = is_marc-bstrf.
+  i_datos-beskz = is_marc-beskz.
+  i_datos-sobsl = is_marc-sobsl.
+  i_datos-altsl = is_marc-altsl.
+  i_datos-verkz = is_marc-verkz.
+  i_datos-awsls = is_marc-awsls.
+  i_datos-usequ = is_marc-usequ.
+  i_datos-sauft = is_marc-sauft.
+  i_datos-sfepr = is_marc-sfepr.
+  i_datos-kzkri = is_marc-kzkri.
+  i_datos-xmcng = is_marc-xmcng.
+  i_datos-losgr = is_marc-losgr.
+  i_datos-bklas = is_mbew-bklas.
+  i_datos-kosgr = is_mbew-kosgr.
+  i_datos-ekalr = is_mbew-ekalr.
+  i_datos-hkmat = is_mbew-hkmat.
+  i_datos-ausme = is_marc-ausme.
+  i_datos-dismm = is_marc-dismm.  "Caract.plani.nec.
+  i_datos-eisbe = is_marc-eisbe.  "STOCK DE SEGURIDAD
+  i_datos-fhori = is_marc-fhori.  "CLAVE DE HORIZONTE
+  i_datos-rgekz = is_marc-rgekz.  "TOMA RETROGRADA
+  i_datos-mtvfp = is_marc-mtvfp." marc-rgekz.  "VERIF.DISPONIBILIDAD ABG Inc 66492 09.03.2018
+  i_datos-kordb = is_marc-kordb.  "Suj.libro-pedido
+  i_datos-stawn = is_marc-stawn.  "Nºmcia./Nºcod.imp.
+  i_datos-mrppp = is_marc-mrppp.  "Calendario planif.
+  i_datos-fxhor = is_marc-fxhor.  "Horiz.planif.fijo
+  i_datos-lgpro = is_marc-lgpro.  "Almacen produccion
+  i_datos-disgr = is_marc-disgr.  "Grupo de planif.nec
+  i_datos-rwpro = is_marc-rwpro.  "Perfil de cobertura
+  i_datos-kzkup = is_marc-kzkup.  "Co-producto
+  i_datos-eprio = is_marc-eprio.  "Grupo determ. stocks
+  i_datos-shflg = is_marc-shflg.  "Indicador marg.seg.
+  i_datos-shzet = is_marc-shzet.  "Margenseg./Cob.real
+  i_datos-ncost = is_marc-ncost.  "No efectuar CC
+  i_datos-insmk = is_marc-insmk.  "Cont.stock insp.cal.
+*    MODIFICACIÓN SK 08/05/15 - Inc. 351093
+  i_datos-herkl = is_marc-herkl.  "Country of origin of the material
+  i_datos-herkr = is_marc-herkr.  "Region of origin of material
+*    FIN DE MODIFICACIÓN
+*           INI - FA INC0393828 14.05.2021
+  i_datos-abcin = is_marc-abcin.  "Indicador de inventario para recuento cíclico
+*           FIN - FA INC0393828 14.05.2021
+
+  i_datos-maxlz = is_marc-maxlz.
+  i_datos-lzeih = is_marc-lzeih.
+
+
+  i_datos-vprsv = is_mbew-vprsv.  "Indicador de control de precios
+  i_datos-peinh = is_mbew-peinh.  "Cantidad base
+  i_datos-stprs = is_mbew-stprs.  "Precio estándar
+  i_datos-verpr = is_mbew-verpr.  "Precio estándar
+
+  i_datos-prdha = is_mara-prdha.
+
+  PERFORM prodh_desc  USING i_datos-prdha  CHANGING i_datos-prdha_t.
+
+  i_datos-bismt = is_mara-bismt.
+  i_datos-ntgew = is_mara-ntgew.
+  i_datos-brgew = is_mara-brgew.
+  i_datos-gewei = is_mara-gewei.
+  i_datos-meins = is_mara-meins.
+  i_datos-volum = is_mara-volum.
+  i_datos-voleh = is_mara-voleh.
+*           INI - FA INC0395268 28.05.2021
+  i_datos-ferth = is_mara-ferth.
+  i_datos-mfrpn = is_mara-mfrpn.
+*           FIN - FA INC0395268 28.05.2021
+  i_datos-zplp1 = is_mbew-zplp1.
+  i_datos-zpld1 = is_mbew-zpld1.
+  i_datos-matkl = is_mara-matkl.
+  i_datos-mtart = is_mara-mtart.
+  i_datos-eislo = is_marc-eislo.
+  i_datos-mabst = is_marc-mabst.
+  i_datos-mfrgr = is_marc-mfrgr.
+*    PS:10901
+  i_datos-bstmi = is_marc-bstmi.
+*    end ps: 10901
+*    ps: 177408
+  i_datos-magrv = is_mara-magrv.
+  i_datos-vhart = is_mara-vhart.
+  i_datos-sernp = is_marc-sernp.
+*    end ps: 177408
+  i_datos-prodh = is_mvke-prodh.
+  PERFORM prodh_desc  USING i_datos-prodh CHANGING i_datos-prodh_t.
+  i_datos-xchpf = is_marc-xchpf.
+*    SDR 1312 06.02.2014
+  i_datos-vspvb = is_marc-vspvb.
+  i_datos-lgnum = is_mlgn-lgnum.
+  i_datos-block = is_mlgn-block.
+*    Fin SDR 1312 06.02.2014
+*    SDR 1315 11.02.2014
+
+  i_datos-prat1 = is_mvke-prat1.
+  i_datos-dwerk = is_mvke-dwerk.
+  i_datos-prat2 = is_mvke-prat2.
+  i_datos-prat3 = is_mvke-prat3.
+
+  i_datos-dzeit = is_marc-dzeit.
+*    fin SDr 1315 11.02.2014
+                                                            "PS: 311594
+  i_datos-strgr = is_marc-strgr.
+*    Inc 320178
+  i_datos-sbdkz = is_marc-sbdkz.
+*    Fin 320178
+*    Inc 409495
+  i_datos-ltkze = is_mlgn-ltkze.
+  i_datos-lgbkz = is_mlgn-lgbkz.
+  i_datos-ztime = is_mlgn-ztime.
+  i_datos-zlgpla = is_mlgn-zlgpla.
+  i_datos-ztmaxblk = is_mlgn-ztmaxblk.
+  i_datos-zfifob = is_mlgn-zfifob.
+  i_datos-lgpla = is_mlgt-lgpla.
+  i_datos-lgtyp = is_mlgt-lgtyp.
+*    Fin Inc 409495
+*    ABG Tarea 5313
+  i_datos-kober = is_mlgt-kober.
+  i_datos-zzlgber = is_mlgt-zzlgber.
+*    ABG Tarea 5313
+*    ABG Inc 66644
+  i_datos-lpmax = is_mlgt-lpmax.
+  i_datos-lpmin = is_mlgt-lpmin.
+*    ABG Fin Inc 66644
+  i_datos-ausss = is_marc-ausss.
+*    ABG Ini Inc 157766
+  i_datos-maabc = is_marc-maabc .
+*    ABG Fin Inc 157766
+*    ABG Inc 293473 30.07.2020
+  i_datos-ltkza = is_mlgn-ltkza.
+*    ABG Fin Inc 293473 30.07.2020
+*    ABG Tarea 4974 Añado nuevos campos 20.08.2021
+  i_datos-bstma = is_marc-bstma.
+  i_datos-bstfe = is_marc-bstfe.
+  i_datos-raube = is_mara-raube.
+  i_datos-bstme = is_mara-bstme.
+*    ABG Tarea 4974 Añado nuevos campos 20.08.2021
+*    ABG Inc 615101 20.09.2022
+  i_datos-ruezt = is_marc-ruezt.
+  i_datos-bearz = is_marc-bearz.
+  i_datos-basmg = is_marc-basmg.
+*    ABG Inc 615101 20.09.2022
+*    ABG Inc 592 21.07.2023
+  i_datos-lvsme =  is_mlgn-lvsme.
+  i_datos-l2skr =  is_mlgn-l2skr.
+  i_datos-bsskz =  is_mlgn-bsskz.
+*    ABG Inc 592 21.07.2023
+  APPEND i_datos.
+
+
+ENDFORM.
+
+FORM f_update_datos2  USING is_mara  TYPE ty_s_mara
+                            is_marc  TYPE ty_s_marc
+                            is_mvke     TYPE ty_s_mvke
+                            is_mbew TYPE ty_s_datosmat
+                            ld_prodh TYPE mvke-prodh
+                            is_mlgn TYPE ty_s_mlgn
+                            is_mlgt TYPE ty_s_mlgt
+                            is_mard TYPE ty_s_mard.
+
+
+
+  CLEAR i_datos.
+
+  MOVE-CORRESPONDING: is_mara TO i_datos,
+                      is_marc TO i_datos.
+  IF is_mvke IS NOT INITIAL.
+    MOVE-CORRESPONDING: is_mvke TO i_datos.
+  ENDIF.
+  IF is_mbew IS NOT INITIAL.
+    MOVE-CORRESPONDING: is_mbew TO i_datos.
+  ENDIF.
+
+
+
+* ABG Inc 93242
+*          i_datos-ersda = mard-ersda.
+*i_datos-vkorg = is_mbew-vkorg.  "added by tushar 23.11.26
+i_datos-vtweg = is_mvke-vtweg. "added by tushar 23.11.26
+  i_datos-ersda = is_mara-ersda.
+* ABG Fin Inc 93242
+  i_datos-laeda = is_mara-laeda.
+  i_datos-rmatp = is_mara-rmatp.
+  i_datos-matnr = is_marc-matnr.
+  i_datos-mmsta = is_marc-mmsta.
+  i_datos-pstat = is_marc-pstat.
+  i_datos-vpsta = is_mara-vpsta.
+
+  i_datos-dispo = is_marc-dispo.
+  i_datos-disls = is_marc-disls.
+  i_datos-bstrf = is_marc-bstrf.
+  i_datos-beskz = is_marc-beskz.
+  i_datos-kondm  = is_mvke-kondm.
+  i_datos-sobsl = is_marc-sobsl.
+  i_datos-altsl = is_marc-altsl.
+  i_datos-verkz = is_marc-verkz.
+  i_datos-awsls = is_marc-awsls.
+  i_datos-usequ = is_marc-usequ.
+  i_datos-sauft = is_marc-sauft.
+  i_datos-sfepr = is_marc-sfepr.
+  i_datos-kzkri = is_marc-kzkri.
+  i_datos-xmcng = is_marc-xmcng.
+  i_datos-losgr = is_marc-losgr.
+  i_datos-bklas = is_mbew-bklas.
+  i_datos-kosgr = is_mbew-kosgr.
+  i_datos-ekalr = is_mbew-ekalr.
+  i_datos-hkmat = is_mbew-hkmat.
+  i_datos-dismm = is_marc-dismm.  "Caract.plani.nec.
+  i_datos-eisbe = is_marc-eisbe.  "STOCK DE SEGURIDAD
+  i_datos-fhori = is_marc-fhori.  "CLAVE DE HORIZONTE
+  i_datos-rgekz = is_marc-rgekz.  "TOMA RETROGRADA
+  i_datos-mtvfp = is_marc-mtvfp." marc-rgekz.  "VERIF.DISPONIBILIDAD ABG Inc 66492 09.03.2018
+  i_datos-kordb = is_marc-kordb.  "Suj.libro-pedido
+  i_datos-stawn = is_marc-stawn.  "Nºmcia./Nºcod.imp.
+  i_datos-mrppp = is_marc-mrppp.  "Calendario planif.
+  i_datos-fxhor = is_marc-fxhor.  "Horiz.planif.fijo
+  i_datos-lgpro = is_marc-lgpro.  "Almacen produccion
+  i_datos-disgr = is_marc-disgr.  "Grupo de planif.nec
+  i_datos-rwpro = is_marc-rwpro.  "Perfil de cobertura
+  i_datos-kzkup = is_marc-kzkup.  "Co-producto
+  i_datos-eprio = is_marc-eprio.  "Grupo determ. stocks
+  i_datos-shflg = is_marc-shflg.  "Indicador marg.seg.
+  i_datos-shzet = is_marc-shzet.  "Margenseg./Cob.real
+  i_datos-ncost = is_marc-ncost.  "No efectuar CC
+  i_datos-insmk = is_marc-insmk.  "Cont.stock insp.cal.
+*        INI - FA INC0393828 14.05.2021
+  i_datos-abcin = is_marc-abcin.  "Indicador de inventario para recuento cíclico
+*        FIN - FA INC0393828 14.05.2021
+  i_datos-maxlz = is_marc-maxlz.
+  i_datos-lzeih = is_marc-lzeih.
+
+  i_datos-vprsv = is_mbew-vprsv.  "Indicador de control de precios
+  i_datos-peinh = is_mbew-peinh.  "Cantidad base
+  i_datos-stprs = is_mbew-stprs.  "Precio estándar
+  i_datos-verpr = is_mbew-verpr.  "Precio mv
+  i_datos-prdha =  is_mara-prdha.
+
+  PERFORM prodh_desc  USING i_datos-prdha
+                      CHANGING i_datos-prdha_t.
+  i_datos-bismt = is_mara-bismt.
+  i_datos-ntgew = is_mara-ntgew.
+  i_datos-brgew = is_mara-brgew.
+  i_datos-gewei = is_mara-gewei.
+  i_datos-meins = is_mara-meins.
+  i_datos-lgort = is_mard-lgort.
+  i_datos-labst = is_mard-labst.
+  i_datos-insme = is_mard-insme.
+  i_datos-speme = is_mard-speme.
+  i_datos-lgpbe = is_mard-lgpbe.
+  i_datos-volum = is_mara-volum.
+  i_datos-voleh = is_mara-voleh.
+*        INI - FA INC0395268 28.05.2021
+  i_datos-ferth = is_mara-ferth.
+  i_datos-mfrpn = is_mara-mfrpn.
+*        FIN - FA INC0395268 28.05.2021
+  i_datos-zplp1 = is_mbew-zplp1.
+  i_datos-zpld1 = is_mbew-zpld1.
+  i_datos-matkl = is_mara-matkl.
+* Inc 32276 Cambio de campo de la mard por la marc
+  i_datos-lminb = is_marc-minbe.
+*      i_datos-lminb = mard-lminb.
+* Fin Inc 32276
+* PS: 10901
+  i_datos-bstmi = is_marc-bstmi.
+* end PS: 10901
+*MOD JCRF
+  i_datos-steuc = is_marc-steuc.
+* MOD IDE PS:61772.
+  i_datos-pprdl = is_mbew-pprdl.
+  i_datos-pdatl = is_mbew-pdatl.
+  i_datos-lplpr = is_mbew-lplpr.
+* end mod ide ps:61772.
+* ps: 177408
+  i_datos-magrv = is_mara-magrv.
+  i_datos-vhart = is_mara-vhart.
+  i_datos-sernp = is_marc-sernp.
+* end ps: 177408
+* PS 185770 campo kausf.
+  i_datos-kausf = is_marc-kausf.
+* fin ps 185770
+* MD- NC 21/11/2014
+  i_datos-mtorg = is_mbew-mtorg.
+* Fin mod nc 21/11/2014
+
+
+
+  PERFORM prodh_desc USING i_datos-prodh
+                    CHANGING i_datos-prodh_t.
+  PERFORM calcular_camod2 USING is_marc is_mbew.
+
+
+
+  i_datos-eislo = is_marc-eislo.
+  i_datos-mabst = is_marc-mabst.
+  i_datos-mfrgr = is_marc-mfrgr.
+  i_datos-prodh = is_mvke-prodh.
+
+
+  PERFORM prodh_desc USING i_datos-prodh
+  CHANGING i_datos-prodh_t.
+
+*
+* SDR 1312 06.02.2014
+  i_datos-vspvb = is_marc-vspvb.
+  i_datos-block = is_mlgn-block.
+* Fin SDR 1312 06.02.2014
+* ABG Tarea 5313
+  i_datos-kober = is_mlgt-kober.
+  i_datos-zzlgber = is_mlgt-zzlgber.
+* ABG Tarea 5313
+* SDR 1315 11.02.2014
+  i_datos-dwerk = is_mvke-dwerk.
+  i_datos-prat1 = is_mvke-prat1.
+  i_datos-prat2 = is_mvke-prat2.
+  i_datos-prat3 = is_mvke-prat3.
+  i_datos-dzeit = is_marc-dzeit.
+* fin SDr 1315 11.02.2014
+                                                            "PS: 311594
+  i_datos-strgr = is_marc-strgr.
+* Inc 320178
+  i_datos-sbdkz = is_marc-sbdkz.
+* Fin 320178
+* Inc 409495
+  i_datos-lgnum = is_mlgn-lgnum.
+  i_datos-ltkze = is_mlgn-ltkze.
+  i_datos-lgbkz = is_mlgn-lgbkz.
+  i_datos-ztime = is_mlgn-ztime.
+* # S.KERR 12.08.2020 12:38:29 - INC0294497 - INCORRECT STORAGE BIN #
+*        i_datos-zlgpla = w_mlgn-zlgpla.
+  " i_datos-zlgpla = is_mlgt-lgpla.
+  "b23024 hay tres ubicaciones luego esto estaba bien
+  i_datos-zlgpla = is_mlgn-zlgpla.
+  "Fin b23024 hay tres ubicaciones luego esto estaba bien
+* # S.KERR 12.08.2020 12:39:10 - INC0294497 - INCORRECT STORAGE BIN #
+  i_datos-ztmaxblk = is_mlgn-ztmaxblk.
+  i_datos-zfifob = is_mlgn-zfifob.
+  i_datos-lgpla = is_mlgt-lgpla.
+  i_datos-lgtyp = is_mlgt-lgtyp.
+* Fin Inc 409495
+* ABG Inc 66644
+  i_datos-lpmax = is_mlgt-lpmax.
+  i_datos-lpmin = is_mlgt-lpmin.
+* ABG Fin Inc 66644
+  i_datos-ausss = is_marc-ausss.
+  i_datos-nsmng = is_mlgt-nsmng.
+* ABG Ini Inc 157766
+  i_datos-maabc = is_marc-maabc .
+* ABG Fin Inc 157766
+* ABG Inc 293473 30.07.2020
+  i_datos-ltkza = is_mlgn-ltkza.
+* ABG Fin Inc 293473 30.07.2020
+* ABG Tarea 4974 Añado nuevos campos 20.08.2021
+  i_datos-bstma = is_marc-bstma.
+  i_datos-bstfe = is_marc-bstfe.
+  i_datos-raube = is_mara-raube.
+  i_datos-bstme = is_mara-bstme.
+* ABG Tarea 4974 Añado nuevos campos 20.08.2021
+* ABG Inc 615101 20.09.2022
+  i_datos-ruezt = is_marc-ruezt.
+  i_datos-bearz = is_marc-bearz.
+  i_datos-basmg = is_marc-basmg.
+* ABG Inc 615101 20.09.2022
+*INI MDRP JIRA-139 - Añadir campo Division mara-spart
+  i_datos-spart = is_mara-spart.
+*FIN MDRP JIRA-139 - Añadir campo Division mara-spart
+* ABG Inc 592 21.07.2023
+  i_datos-lvsme =  is_mlgn-lvsme.
+  i_datos-l2skr =  is_mlgn-l2skr.
+  i_datos-bsskz =  is_mlgn-bsskz.
+* ABG Inc 592 21.07.2023
+  APPEND i_datos.
+
+
+ENDFORM.
+FORM calcular_camod2 USING is_marc TYPE ty_s_marc is_mbew TYPE ty_s_datosmat.
+
+  DATA lv_camod TYPE p LENGTH 16 DECIMALS 3.   "zcamod.                                "DEVELOP05, 11/22/2024, CSDPASAPD-1542
+  CLEAR: i_zgimest.
+  REFRESH i_zgimest.
+  IF sy-datum > 2003.
+    d_ano_ant = sy-datum(4).
+    CONCATENATE d_ano_ant '01' '01' INTO d_fecha.
+
+  ELSE.
+    d_ano_ant = sy-datum(4) - 1.
+    CONCATENATE d_ano_ant '12' '31' INTO d_fecha.
+  ENDIF.
+*  IF REAL = 'X'.
+
+  SELECT *
+  FROM zgimest INTO TABLE i_zgimest
+*          where werks = i_zgiref-werks
+*            AND matnr = i_zgiref-matnr.
+  WHERE werks = is_marc-werks
+  AND matnr = is_marc-matnr.
+
+
+
+*   Tomamos el coste inicial con fecha al 31.12.1998
+  CLEAR i_zgimest.
+  READ TABLE i_zgimest  WITH KEY laeda = d_fecha.
+  IF sy-subrc <> 0.
+    SORT i_zgimest DESCENDING BY laeda.
+
+*     Tomamos el coste inicial mas reciente del año anterior al actual
+    LOOP AT i_zgimest  WHERE laeda < d_fecha.
+      EXIT.
+    ENDLOOP.
+
+    IF sy-subrc <> 0.
+      SORT i_zgimest ASCENDING BY laeda.
+
+*       Tomamos el coste inicial más antiguo del año actual
+      READ TABLE i_zgimest INDEX 1.
+      IF sy-subrc <> 0.
+*      Si no existe precio en ZGIMEST, se toma el precio standard
+*        select single * from mbew where matnr = i_zgiref-matnr
+*                                    and bwkey = i_zgiref-werks.
+*        SELECT SINGLE *
+*        FROM mbew
+*        WHERE matnr = marc-matnr
+*        AND bwkey = marc-werks.
+
+        IF is_mbew IS NOT INITIAL.
+
+          "        IF sy-subrc = 0.
+          i_zgimest-camod = ( is_mbew-stprs / is_mbew-peinh ) * 1000.
+
+        ENDIF.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+*  Begin of modification, DEVELOP05, 11/22/2024, CSDPASAPD-1542
+  IF i_zgimest-camod IS NOT INITIAL.
+    lv_camod = i_zgimest-camod / 1000.
+    i_datos-camod = lv_camod.
+  ENDIF.
+*  End of modification,DEVELOP05, 11/22/2024, CSDPASAPD-1542
+
+ENDFORM.                  " CALCULAR_CAMOD
+
+"Fin cambio B23024 ecois24-589
+
+*&---------------------------------------------------------------------*
+*&      Form  REPO_PACK
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM repo_pack .
+  SUBMIT zrepo_pack AND RETURN
+      WITH sl_werks IN sl_werks
+      WITH sl_zone1 IN sl_zone1
+      WITH sl_prodh IN sl_prodh
+      WITH sl_vhilm IN sl_vhilm
+*      WITH pl_stat = pl_stat
+      WITH pl_act = pl_act
+      WITH sl_len IN sl_len
+      WITH sl_wid IN sl_wid
+      WITH sl_hei IN sl_hei
+      WITH sl_len_i IN sl_len_i
+      WITH sl_wid_i IN sl_wid_i
+      WITH sl_hei_i IN sl_hei_i.
+ENDFORM.
