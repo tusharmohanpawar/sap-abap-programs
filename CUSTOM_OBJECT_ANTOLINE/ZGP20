@@ -1,0 +1,561 @@
+*&---------------------------------------------------------------------*
+*& Report ZRMM_STOCK_AGEINGREPORT
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+REPORT zrmm_stock_ageingreport_sai.
+
+*TABLES : mseg, makt,mara ,mkpf,ekpo,ekko,vbrp,t001w.
+TABLES : mseg, mara, mkpf, t001w.
+TYPE-POOLS : slis.
+
+""""type decleration
+TYPES : BEGIN OF ty_final,
+          werks            TYPE mseg-werks,
+          bukrs            TYPE mseg-bukrs,
+          name1            TYPE t001w-name1,
+          lgort            TYPE mseg-lgort,
+          charg            TYPE mseg-charg,
+          mtart            TYPE mara-mtart,
+          matnr            TYPE mara-matnr,
+          meins            TYPE mara-meins,
+          maktx            TYPE makt-maktx,
+          0_15             TYPE mseg-menge,
+          16_30            TYPE mseg-menge,
+          31_90            TYPE mseg-menge,
+          0_3              TYPE mseg-menge,
+          3_6              TYPE mseg-menge,
+          6_9              TYPE mseg-menge,
+          9_12             TYPE mseg-menge,
+          12_18            TYPE mseg-menge,
+          18_24            TYPE mseg-menge,
+          24_30            TYPE mseg-menge,
+          30_36            TYPE mseg-menge,
+          a_6              TYPE mseg-menge,
+          a_36             TYPE mseg-menge,
+          total_issue      TYPE mseg-menge,
+          total_qty        TYPE mseg-menge,
+          total_val        TYPE p LENGTH 13 DECIMALS 5,"mseg-dmbtr,
+          total_val_mb5b   TYPE p LENGTH 13 DECIMALS 5,"mseg-dmbtr,
+          matkl            TYPE mara-matkl,
+          matkl_desc       TYPE t023t-wgbez,
+          moving_avg_price TYPE p LENGTH 13 DECIMALS 5,"mseg-dmbtr,178
+          standard_price   TYPE p LENGTH 13 DECIMALS 5, "Added by tushar
+          peinh            TYPE mbew-peinh, "Added by tushar
+          per_podate       TYPE mkpf-budat,
+          per_ponum        TYPE mseg-ebeln,
+          tot_0_15         TYPE p LENGTH 13 DECIMALS 5,"mseg-dmbtr,
+          tot_16_30        TYPE p LENGTH 13 DECIMALS 5,"mseg-dmbtr,
+          tot_31_90        TYPE p LENGTH 13 DECIMALS 5,"mseg-dmbtr,
+          tot_0_3          TYPE p LENGTH 13 DECIMALS 5,"mseg-dmbtr,
+          tot_3_6          TYPE p LENGTH 13 DECIMALS 5,"mseg-dmbtr,
+          tot_6_9          TYPE p LENGTH 13 DECIMALS 5,""mseg-dmbtr,
+          tot_9_12         TYPE p LENGTH 13 DECIMALS 5,""mseg-dmbtr,
+          tot_12_18        TYPE p LENGTH 13 DECIMALS 5,""mseg-dmbtr,
+          tot_18_24        TYPE p LENGTH 13 DECIMALS 5,"mseg-dmbtr,
+          tot_24_30        TYPE p LENGTH 13 DECIMALS 5,"mseg-dmbtr,
+          tot_30_36        TYPE p LENGTH 13 DECIMALS 5,"mseg-dmbtr,
+          tot_a_6          TYPE p LENGTH 13 DECIMALS 5,"mseg-dmbtr,
+          tot_a_36         TYPE p LENGTH 13 DECIMALS 5,"mseg-dmbtr,
+          grn_qty          TYPE matdoc-menge,
+          grn_date         TYPE matdoc-budat,
+          issue_qty        TYPE matdoc-menge,
+          issue_date       TYPE matdoc-budat,
+        END OF ty_final.
+"""""""""""TYPE FOR EVEN BUCKETS""""""
+
+DATA : it_final TYPE STANDARD TABLE OF ty_final WITH HEADER LINE,
+       wa_final TYPE ty_final.
+
+DATA : dat     TYPE mkpf-budat, lv_buck TYPE mseg-menge, os_days TYPE char10.
+
+*************************************************************************ADDED BY KM 102690 CODE START
+DATA: lt_tvarvc_name TYPE RANGE OF tvarvc-name,
+      ls_tvarvc_name LIKE LINE OF lt_tvarvc_name.
+*************************************************************************ADDED BY KM 102690 CODE END
+
+SELECTION-SCREEN : BEGIN OF BLOCK b1 WITH FRAME TITLE TEXT-001.
+  SET TITLEBAR 'TITLE' .
+
+  SELECT-OPTIONS: bukrs   FOR mseg-bukrs OBLIGATORY.
+  SELECT-OPTIONS: werks   FOR mseg-werks.
+  SELECT-OPTIONS: lgort   FOR mseg-lgort.
+  SELECT-OPTIONS: matnr   FOR mseg-matnr.
+  SELECT-OPTIONS: matkl   FOR mara-matkl.
+  SELECT-OPTIONS: mtart   FOR mara-mtart.
+  SELECT-OPTIONS: spart   FOR mara-spart.
+  PARAMETERS    : budat  TYPE   mkpf-budat OBLIGATORY.
+SELECTION-SCREEN : END OF BLOCK b1.
+
+dat = budat.
+
+START-OF-SELECTION.
+
+  "----------------------------------------------------------
+  " Determine TVARVC variable based on Company Code
+  "----------------------------------------------------------
+  LOOP AT bukrs INTO DATA(ls_bukrs).
+
+    CASE ls_bukrs-low.
+
+      WHEN 'SINT'.
+
+        CLEAR ls_tvarvc_name.
+        ls_tvarvc_name-sign   = 'I'.
+        ls_tvarvc_name-option = 'EQ'.
+        ls_tvarvc_name-low    = 'ZMM_INV_AGE_SAI'.
+        APPEND ls_tvarvc_name TO lt_tvarvc_name.
+
+      WHEN 'SCHK' OR 'SLIG'.
+
+        CLEAR ls_tvarvc_name.
+        ls_tvarvc_name-sign   = 'I'.
+        ls_tvarvc_name-option = 'EQ'.
+        ls_tvarvc_name-low    = 'ZMM_INV_AGE_SAI'.
+        APPEND ls_tvarvc_name TO lt_tvarvc_name.
+
+      WHEN  OTHERS.
+
+        CLEAR ls_tvarvc_name.
+        ls_tvarvc_name-sign   = 'I'.
+        ls_tvarvc_name-option = 'EQ'.
+        ls_tvarvc_name-low    = 'ZMM_INV_AGE'.
+        APPEND ls_tvarvc_name TO lt_tvarvc_name.
+
+    ENDCASE.
+
+  ENDLOOP.
+
+  IF mtart IS NOT INITIAL.
+    SELECT * FROM tvarvc INTO TABLE @DATA(lt_mtart)
+*      WHERE name = 'ZMM_INV_AGE' AND low IN @mtart.
+      WHERE name IN @lt_tvarvc_name AND low IN @mtart.
+    IF lt_mtart IS INITIAL.
+      MESSAGE 'The Report will only run for batch managed materials.' TYPE 'E'.
+    ELSE.
+      LOOP AT mtart INTO DATA(ls_mtart).
+        READ TABLE lt_mtart INTO DATA(lss_mtart)
+          WITH KEY low = ls_mtart-low.
+        IF sy-subrc <> 0.
+          DELETE mtart WHERE low = ls_mtart-low.
+        ENDIF.
+      ENDLOOP.
+    ENDIF.
+
+  ELSE.
+    SELECT * FROM tvarvc INTO TABLE @lt_mtart
+*      WHERE name = 'ZMM_INV_AGE'.
+      WHERE name IN @lt_tvarvc_name.
+    LOOP AT lt_mtart ASSIGNING FIELD-SYMBOL(<fs_mtart>).
+      mtart-sign = 'I'.
+      mtart-option = 'EQ'.
+      mtart-low = <fs_mtart>-low.
+      APPEND mtart.
+    ENDLOOP.
+  ENDIF.
+
+  SELECT * FROM zv_stock INTO TABLE @DATA(lt_stock)
+           WHERE plant IN @werks AND storagelocation IN @lgort AND
+                 material IN @matnr AND compcode IN @bukrs AND
+                 postingdate LE @budat AND materialgroup IN @matkl AND
+                 materialtype IN @mtart AND division IN @spart." AND totalstock gt '0'.  "Commented by Siya on 18.06.2026
+
+  SORT lt_stock BY material plant storagelocation batch.
+
+  SELECT material, plant, compcode, storagelocation, batch,
+          SUM( unrestrictedstock ) AS unrestrictedstock,
+          SUM( unrestrictedvalue ) AS unrestrictedvalue,
+          SUM( sloctransferstock ) AS sloctransferstock,
+          SUM( sloctransfervalue ) AS sloctransfervalue,
+          SUM( totalstock ) AS totalstock,
+          SUM( totalvalue ) AS totalvalue
+    FROM @lt_stock AS lt_stock
+      GROUP BY material, plant, compcode, storagelocation, batch
+    INTO TABLE @DATA(lt_sum).
+
+  DATA(lt_stock1) = lt_stock[].
+  DATA(lt_sum1) = lt_sum[].
+  SORT lt_stock1 BY material plant storagelocation batch.
+  DELETE ADJACENT DUPLICATES FROM lt_stock1 COMPARING material plant storagelocation batch.
+  DELETE lt_sum WHERE totalstock IS INITIAL.
+*  DELETE lt_sum1 WHERE sloctransferstock IS INITIAL.
+* Begin of addition - Standard Price
+* Added by Tushar
+
+  DATA(lt_price_keys) = lt_sum.
+
+  SORT lt_price_keys BY material plant.
+
+  DELETE ADJACENT DUPLICATES FROM lt_price_keys
+    COMPARING material plant.
+
+  IF lt_price_keys IS NOT INITIAL.
+    SELECT matnr,
+           bwkey,
+           bwtar,
+           stprs,
+           peinh
+      FROM mbew
+      INTO TABLE @DATA(lt_std_price)
+      FOR ALL ENTRIES IN @lt_sum
+      WHERE matnr = @lt_sum-material
+        AND bwkey = @lt_sum-plant
+        AND bwtar = @space.
+
+    SORT lt_std_price BY matnr bwkey bwtar.
+
+  ENDIF.
+
+* End of addition - Standard Price
+  LOOP AT lt_sum INTO DATA(ls_sum).
+    READ TABLE lt_stock1 INTO DATA(ls_stock1) WITH KEY material = ls_sum-material plant = ls_sum-plant storagelocation = ls_sum-storagelocation batch = ls_sum-batch.
+    IF sy-subrc = 0.
+
+      wa_final-werks  = ls_stock1-plant.
+      wa_final-bukrs  = ls_stock1-compcode.
+      wa_final-lgort  = ls_stock1-storagelocation.
+      wa_final-charg  = ls_stock1-batch.
+      wa_final-mtart  = ls_stock1-materialtype.
+      wa_final-matnr  = ls_stock1-material.
+      wa_final-maktx  = ls_stock1-materialtext.
+      wa_final-meins  = ls_stock1-unit.
+      wa_final-matkl  = ls_stock1-materialgroup.
+      SELECT SINGLE wgbez FROM t023t INTO @wa_final-matkl_desc WHERE matkl = @wa_final-matkl AND spras = @sy-langu.
+      SELECT SINGLE name1 FROM t001w INTO wa_final-name1 WHERE werks = wa_final-werks.
+
+      wa_final-moving_avg_price = ls_stock1-movingprice.
+      "* Begin of addition - Standard Price  "added by tushar
+* Begin of addition - Standard Price and Price Unit
+
+      CLEAR: wa_final-standard_price,
+             wa_final-peinh.
+
+      READ TABLE lt_std_price INTO DATA(ls_std_price)
+        WITH KEY matnr = ls_sum-material
+                 bwkey = ls_sum-plant
+        BINARY SEARCH.
+
+      IF sy-subrc = 0.
+        wa_final-standard_price = ls_std_price-stprs.
+        wa_final-peinh          = ls_std_price-peinh.
+      ENDIF.
+
+* End of addition - Standard Price and Price Unit
+
+* End of addition - Standard Price "added by tushar
+
+      os_days = dat - ls_stock1-postingdate.
+
+      IF os_days BETWEEN 0 AND 15.
+        wa_final-0_15   = ls_sum-totalstock.
+        wa_final-tot_0_15   = ls_sum-totalvalue.
+      ELSEIF os_days BETWEEN 16 AND 30.
+        wa_final-16_30   = ls_sum-totalstock.
+        wa_final-tot_16_30   = ls_sum-totalvalue.
+      ELSEIF os_days BETWEEN 31 AND 90.
+        wa_final-31_90   = ls_sum-totalstock.
+        wa_final-tot_31_90   = ls_sum-totalvalue.
+      ENDIF.
+
+      IF os_days BETWEEN 0 AND 90.
+        wa_final-0_3   = ls_sum-totalstock.
+        wa_final-tot_0_3   = ls_sum-totalvalue.
+      ELSEIF os_days BETWEEN 91 AND 180.
+        wa_final-3_6   = ls_sum-totalstock.
+        wa_final-tot_3_6   = ls_sum-totalvalue.
+      ELSEIF os_days BETWEEN 181 AND 270.
+        wa_final-6_9   = ls_sum-totalstock.
+        wa_final-tot_6_9   = ls_sum-totalvalue.
+      ELSEIF os_days BETWEEN 271 AND 360.
+        wa_final-9_12   = ls_sum-totalstock.
+        wa_final-tot_9_12   = ls_sum-totalvalue.
+      ELSEIF os_days BETWEEN 361 AND 540.
+        wa_final-12_18   = ls_sum-totalstock.
+        wa_final-tot_12_18   = ls_sum-totalvalue.
+      ELSEIF os_days BETWEEN 541 AND 720.
+        wa_final-18_24   = ls_sum-totalstock.
+        wa_final-tot_18_24   = ls_sum-totalvalue.
+      ELSEIF os_days BETWEEN 721 AND 900.
+        wa_final-24_30   = ls_sum-totalstock.
+        wa_final-tot_24_30   = ls_sum-totalvalue.
+      ELSEIF os_days BETWEEN 901 AND 1080.
+        wa_final-30_36   = ls_sum-totalstock.
+        wa_final-tot_30_36   = ls_sum-totalvalue.
+      ELSEIF os_days GT 1080  .
+        wa_final-a_36   = ls_sum-totalstock.
+        wa_final-tot_a_36   = ls_sum-totalvalue.
+      ENDIF.
+
+      wa_final-a_6     = wa_final-6_9 + wa_final-9_12 + wa_final-12_18 +
+                         wa_final-18_24 + wa_final-24_30 +
+                         wa_final-30_36 + wa_final-a_36.
+      wa_final-tot_a_6 = wa_final-tot_6_9 + wa_final-tot_9_12 + wa_final-tot_12_18 +
+                         wa_final-tot_18_24 + wa_final-tot_24_30 +
+                         wa_final-tot_30_36 + wa_final-tot_a_36.
+
+      wa_final-total_qty = ls_sum-totalstock.
+      wa_final-total_val = ls_sum-totalvalue.
+
+      APPEND wa_final TO it_final.
+      CLEAR: wa_final, os_days, ls_stock1.
+    ENDIF.
+  ENDLOOP.
+
+**  LOOP AT lt_sum1 INTO DATA(ls_sum1).
+**    READ TABLE lt_stock1 INTO ls_stock1 WITH KEY material = ls_sum1-material plant = ls_sum1-plant storagelocation = ls_sum1-storagelocation batch = ls_sum1-batch.
+**    IF sy-subrc = 0.
+**
+**      wa_final-werks  = ls_stock1-plant.
+**      wa_final-bukrs  = ls_stock1-compcode.
+**      wa_final-lgort  = ls_stock1-storagelocation.
+**      wa_final-charg  = ls_stock1-batch.
+**      wa_final-mtart  = ls_stock1-materialtype.
+**      wa_final-matnr  = ls_stock1-material.
+**      wa_final-maktx  = ls_stock1-materialtext.
+**      wa_final-meins  = ls_stock1-unit.
+**      wa_final-matkl  = ls_stock1-materialgroup.
+**      SELECT SINGLE wgbez FROM t023t INTO @wa_final-matkl_desc WHERE matkl = @wa_final-matkl AND spras = @sy-langu.
+**      SELECT SINGLE name1 FROM t001w INTO wa_final-name1 WHERE werks = wa_final-werks.
+**
+**      wa_final-moving_avg_price = ls_stock1-movingprice.
+**
+**      os_days = dat - ls_stock1-postingdate.
+**
+**      IF os_days BETWEEN 0 AND 15.
+**        wa_final-0_15   = ls_sum1-sloctransferstock.
+**        wa_final-tot_0_15   = ls_sum1-sloctransfervalue.
+**      ELSEIF os_days BETWEEN 16 AND 30.
+**        wa_final-16_30   = ls_sum1-sloctransferstock.
+**        wa_final-tot_16_30   = ls_sum1-sloctransfervalue.
+**      ELSEIF os_days BETWEEN 31 AND 90.
+**        wa_final-31_90   = ls_sum1-sloctransferstock.
+**        wa_final-tot_31_90   = ls_sum1-sloctransfervalue.
+**      ENDIF.
+**
+**      IF os_days BETWEEN 0 AND 90.
+**        wa_final-0_3   = ls_sum1-sloctransferstock.
+**        wa_final-tot_0_3   = ls_sum1-sloctransfervalue.
+**      ELSEIF os_days BETWEEN 91 AND 180.
+**        wa_final-3_6   = ls_sum1-sloctransferstock.
+**        wa_final-tot_3_6   = ls_sum1-sloctransfervalue.
+**      ELSEIF os_days BETWEEN 181 AND 270.
+**        wa_final-6_9   = ls_sum1-sloctransferstock.
+**        wa_final-tot_6_9   = ls_sum1-sloctransfervalue.
+**      ELSEIF os_days BETWEEN 271 AND 360.
+**        wa_final-9_12   = ls_sum1-sloctransferstock.
+**        wa_final-tot_9_12   = ls_sum1-sloctransfervalue.
+**      ELSEIF os_days BETWEEN 361 AND 540.
+**        wa_final-12_18   = ls_sum1-sloctransferstock.
+**        wa_final-tot_12_18   = ls_sum1-sloctransfervalue.
+**      ELSEIF os_days BETWEEN 541 AND 720.
+**        wa_final-18_24   = ls_sum1-sloctransferstock.
+**        wa_final-tot_18_24   = ls_sum1-sloctransfervalue.
+**      ELSEIF os_days BETWEEN 721 AND 900.
+**        wa_final-24_30   = ls_sum1-sloctransferstock.
+**        wa_final-tot_24_30   = ls_sum1-sloctransfervalue.
+**      ELSEIF os_days BETWEEN 901 AND 1080.
+**        wa_final-30_36   = ls_sum1-sloctransferstock.
+**        wa_final-tot_30_36   = ls_sum1-sloctransfervalue.
+**      ELSEIF os_days GT 1080  .
+**        wa_final-a_36   = ls_sum1-sloctransferstock.
+**        wa_final-tot_a_36   = ls_sum1-sloctransfervalue.
+**      ENDIF.
+**
+**      wa_final-total_qty = ls_sum1-totalstock.
+**      wa_final-total_val = ls_sum1-totalvalue.
+**
+**      APPEND wa_final TO it_final.
+**      CLEAR: wa_final, os_days.
+**    ENDIF.
+**  ENDLOOP.
+
+**-------------ALV DECLERATION *----------------
+  DATA : it_fld_catalog TYPE slis_t_fieldcat_alv,
+         wa_fld_catalog TYPE slis_t_fieldcat_alv WITH HEADER LINE,
+         ws_layout      TYPE slis_layout_alv.
+  ws_layout-colwidth_optimize = 'X'.
+  ws_layout-zebra = 'X'.
+
+  DATA : it_fld_catalog1 TYPE slis_t_fieldcat_alv,
+         wa_fld_catalog1 TYPE slis_t_fieldcat_alv WITH HEADER LINE,
+         ws_layout1      TYPE slis_layout_alv.
+  ws_layout1-colwidth_optimize = 'X'.
+  ws_layout1-zebra = 'X'.
+
+  DATA : it_fld_catalog2 TYPE slis_t_fieldcat_alv,
+         wa_fld_catalog2 TYPE slis_t_fieldcat_alv WITH HEADER LINE,
+         ws_layout2      TYPE slis_layout_alv.
+  ws_layout2-colwidth_optimize = 'X'.
+  ws_layout2-zebra = 'X'.
+
+  PERFORM fill_catalog2 USING:
+  'BUKRS'            'IT_FINAL' 'Company code',
+  'WERKS'            'IT_FINAL' 'PLANT',
+  'NAME1'            'IT_FINAL' 'Plant Desc',
+  'LGORT'            'IT_FINAL' 'Storage Locn',
+  'CHARG'            'IT_FINAL' 'Batch' ,
+  'MTART'            'IT_FINAL' 'Material Type',
+  'MATNR'            'IT_FINAL' 'Material No',
+  'MAKTX'            'IT_FINAL' 'Material Desc',
+  'MATKL'            'IT_FINAL' 'Material Group',
+  'MATKL_DESC'       'IT_FINAL' 'Material Group Desc',
+  'MOVING_AVG_PRICE' 'IT_FINAL' 'Price ',
+*  'STANDARD_PRICE'   'IT_FINAL' 'Standard Price', "added by tushar
+  'PEINH'            'IT_FINAL' 'Price Unit',
+  'MEINS'            'IT_FINAL' 'Base unit of Measure',
+  '0_15'             'IT_FINAL' '0-15 Days' ,
+  'TOT_0_15'         'IT_FINAL' 'Value 0-15 days' ,
+  '16_30'            'IT_FINAL' '16-30 Days' ,
+  'TOT_16_30'        'IT_FINAL' 'Value 16-30 days' ,
+  '31_90'            'IT_FINAL' '31-90 Days' ,
+  'TOT_31_90'        'IT_FINAL' 'Value 31-90 days' ,
+  '0_3'              'IT_FINAL' '0-3 Months' ,
+  'TOT_0_3'          'IT_FINAL' 'Value 0-3 Months' ,
+  '3_6'              'IT_FINAL' '3-6 Months' ,
+  'TOT_3_6'          'IT_FINAL' 'Value 3-6 Months' ,
+  'A_6'              'IT_FINAL' '>6 Months' ,
+  'TOT_A_6'          'IT_FINAL' 'Value >6 Months' ,
+  '6_9'              'IT_FINAL' '6-9 Months' ,
+  'TOT_6_9'          'IT_FINAL' 'Value 6-9 Months' ,
+  '9_12'             'IT_FINAL' '9-12 Months' ,
+  'TOT_9_12'         'IT_FINAL' 'Value 9-12 Months' ,
+  '12_18'            'IT_FINAL' '12-18 Months' ,
+  'TOT_12_18'        'IT_FINAL' 'Value 12-18 Months' ,
+  '18_24'            'IT_FINAL' '18-24 Months' ,
+  'TOT_18_24'        'IT_FINAL' 'Value 18-24 Months' ,
+  '24_30'            'IT_FINAL' '24-30 Months' ,
+  'TOT_24_30'        'IT_FINAL' 'Value 24-30 Months' ,
+  '30_36'            'IT_FINAL' '30-36 Months' ,
+  'TOT_30_36'        'IT_FINAL' 'Value 30-36 Months' ,
+  'A_36'             'IT_FINAL' '>36 Months' ,
+  'TOT_A_36'         'IT_FINAL' 'Value >36 Months' ,
+  'TOTAL_QTY'        'IT_FINAL' 'Total Qty' ,
+  'TOTAL_VAL'        'IT_FINAL' 'Total Value'.
+
+  PERFORM sub_alv_report_display.
+
+*&---------------------------------------------------------------------*
+*&      Form  fill_catalog2
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_FIELDNAME  text
+*      -->P_REF_TABLE  text
+*      -->P_SCRTEXT    text
+*----------------------------------------------------------------------*
+FORM fill_catalog2  USING   p_fieldname TYPE any
+                            p_ref_table TYPE any
+                            p_scrtext   TYPE any.
+
+  CLEAR : wa_fld_catalog.
+  wa_fld_catalog-fieldname  = p_fieldname.
+  wa_fld_catalog-tabname    = p_ref_table.
+  wa_fld_catalog-seltext_l  = p_scrtext.
+  wa_fld_catalog-no_zero    = 'X'.
+  APPEND wa_fld_catalog TO it_fld_catalog.
+
+ENDFORM.                    "FILL_CATALOG2
+
+*&---------------------------------------------------------------------*
+*&      Form  sub_alv_report_display
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM sub_alv_report_display .
+
+  DATA: l_repid TYPE syrepid .
+
+  l_repid = sy-repid .
+
+  "Calling standard report start
+  TYPES: BEGIN OF mseg_typ.
+           INCLUDE TYPE imrep_matbeleg_typ.
+  TYPES:   awsys      LIKE mkpf-awsys,
+           blart      LIKE mkpf-blart,
+           belnr      LIKE bsim-belnr,
+           lbbsa      LIKE t156m-lbbsa,
+           xauto      LIKE mseg-xauto,
+           bwagr      LIKE t156s-bwagr,
+           btext      LIKE t156t-btext,        "Comment
+           remak      LIKE t156t-btext,        "Remarks (Dummy)
+           rmenge     LIKE mard-labst,         "Receipt by each trans.
+           rdmbtr     LIKE mseg-dmbtr,         "Amount Receipt by each trans.
+           imenge     LIKE mard-labst,         "Issue by each trans.
+           idmbtr     LIKE mseg-dmbtr,         "Amount Issue by each trans.
+           bmenge     LIKE mard-labst,         "Balance by each trans.
+           bdmbtr     LIKE mseg-dmbtr,         "Amount Balance by each trans.
+           pdmbtr     LIKE mseg-dmbtr,         "Unit of price
+           xdmbtr     LIKE mseg-dmbtr,         "share dmbtr btw. Receiv. & Issues
+           pbdmbt     LIKE mseg-dmbtr,         "Price of unit for balance
+           fi_flag(1).                         "FI doc. flag
+  TYPES: END OF mseg_typ.
+
+  TYPES: BEGIN OF belegtab.
+  TYPES:  bwkey TYPE mbew-bwkey.
+          INCLUDE TYPE mseg_typ.
+  TYPES: farbe TYPE slis_t_specialcol_alv,
+          xabln TYPE xabln.                 " Note 1235716
+  TYPES: END OF belegtab.
+
+  DATA: gt_belege_final  TYPE STANDARD TABLE OF belegtab  .
+  RANGES : r_matnr FOR  mara-matnr,
+         r_werks FOR mseg-werks,
+         r_bukrs FOR bkpf-bukrs,
+         r_budat FOR bkpf-budat.
+
+  r_budat-sign      = 'I'.
+  r_budat-option    = 'EQ'.
+  r_budat-low       = '19000101'.
+  r_budat-high      = budat.
+  APPEND r_budat.
+
+  r_bukrs-sign   = 'I'.
+  r_bukrs-option = 'EQ'.
+  r_bukrs-low    = '0390'.
+  r_bukrs-high   = ''.
+  APPEND r_bukrs.
+
+  LOOP AT it_final ASSIGNING FIELD-SYMBOL(<fs_final2>).
+    IF <fs_final2> IS ASSIGNED.
+      IF <fs_final2>-werks IS NOT INITIAL.
+        r_werks-sign   = 'I'.
+        r_werks-option = 'EQ'.
+        r_werks-low    = <fs_final2>-werks.
+        r_werks-high   = ''.
+        APPEND r_werks.
+      ENDIF.
+
+      IF <fs_final2>-matnr IS NOT INITIAL.
+        r_matnr-sign   = 'I'.
+        r_matnr-option = 'EQ'.
+        r_matnr-low    = <fs_final2>-matnr.
+        r_matnr-high   = ''.
+        APPEND r_matnr.
+      ENDIF.
+    ENDIF.
+  ENDLOOP.
+
+  SORT r_werks.
+  DELETE ADJACENT DUPLICATES FROM r_werks COMPARING ALL FIELDS.
+
+  SORT r_matnr.
+  DELETE ADJACENT DUPLICATES FROM r_matnr COMPARING ALL FIELDS.
+
+  SORT it_final BY werks matnr.
+  CALL FUNCTION 'REUSE_ALV_GRID_DISPLAY'
+    EXPORTING
+      i_callback_program = l_repid
+      is_layout          = ws_layout
+      it_fieldcat        = it_fld_catalog
+      i_default          = 'X'
+      i_save             = 'X'
+    TABLES
+      t_outtab           = it_final
+    EXCEPTIONS
+      program_error      = 1
+      OTHERS             = 2.
+  IF sy-subrc <> 0.
+*    MESSAGE i000 WITH 'Error in ALV report display'(055).
+  ENDIF.
+
+ENDFORM.
