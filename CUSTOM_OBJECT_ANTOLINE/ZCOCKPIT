@@ -1,0 +1,2198 @@
+
+*&---------------------------------------------------------------------*
+*& Report ZFI_CLEAR_TAX_API
+*&---------------------------------------------------------------------*
+*&*--------------------------------------------------------------------*
+*&    (C)   P R I M U S  TECHSYSTEMS PVT. LTD.
+*&*--------------------------------------------------------------------*
+*& CLIENT           : Shiram Piston
+*& REPORT           : ZIRN_EWAY_COCKPIT
+*& DESCRIPTION      : IRN Eway Cockpit
+*& DEVLOPER NAME    : Pooja hingmire
+*& FUNCTIONAL NAME  : Sonali Chavle
+*& DATE             : 12/06/2026
+*& TCODE            :
+*&*--------------------------------------------------------------------*
+
+REPORT zfi_clear_tax_api.
+
+INCLUDE zfi_clear_tax_api_top.
+INCLUDE zfi_clear_tax_api_sel.
+INCLUDE zfi_clear_tax_api_f01.
+
+INITIALIZATION.
+  PERFORM initialize_variables.
+
+AT SELECTION-SCREEN OUTPUT.
+  PERFORM modify_screen.
+
+START-OF-SELECTION.
+  PERFORM validate_fields.
+  PERFORM call_api.
+
+  *&---------------------------------------------------------------------*
+*& Include          ZFI_CLEAR_TAX_API_TOP
+*&---------------------------------------------------------------------*
+
+TYPES :lr_blart TYPE RANGE OF blart.
+
+DATA : gr_api_provider           TYPE REF TO zcl_api_provider,
+       gv_gstin(15)              TYPE c,
+       gs_bkpf                   TYPE bkpf,
+       gt_bseg                   TYPE STANDARD TABLE OF bseg,
+       gt_bset                   TYPE STANDARD TABLE OF bset,
+       gs_bset                   TYPE bset,
+       gs_json                   TYPE string,
+*       gs_einvoice_body TYPE zfi_einvoice_body.
+       gt_response               TYPE STANDARD TABLE OF zfi_ct_response,
+       gs_response               TYPE zfi_ct_response,
+       gs_error_log              TYPE zerror_response,
+       gt_error_log              TYPE STANDARD TABLE OF zerror_response,
+       go_alv                    TYPE REF TO cl_salv_table,
+       gt_irn                    TYPE STANDARD TABLE OF zat_ct_irn,
+       gs_irn                    TYPE zat_ct_irn,
+       gs_dc_header              TYPE zat_dc_header,
+       gs_cancel_resp            TYPE zfi_ct_cancel_irn,
+       lr_fi_doc_type            TYPE lr_blart,
+       lr_sd_doc_type            TYPE lr_blart,
+       gs_einvoice_body          TYPE zfi_ct_body,
+       gs_ewaybill_body          TYPE zewaybill_body,
+       gs_ewaybill_response      TYPE zewaybill_response,
+       gs_ewbill_cancel_response TYPE zewaybill_cancel_response.
+
+TYPES : BEGIN OF ty_t005u,
+          bland	TYPE regio,
+          bezei	TYPE bezei20,
+        END OF ty_t005u.
+
+
+DATA : lt_t005u  TYPE TABLE OF ty_T005U WITH KEY bland,
+       ls_t005u  TYPE ty_t005u,
+       lt_tab  TYPE TABLE OF ddshretval,
+       ls_tab TYPE ddshretval.
+
+
+
+*&---------------------------------------------------------------------*
+*& Include          ZFI_CLEAR_TAX_API_SEL
+*&---------------------------------------------------------------------*
+TABLES : bkpf, acdoca, bseg.
+
+SELECTION-SCREEN BEGIN OF BLOCK b1 WITH FRAME TITLE t-001.
+
+  PARAMETERS : rb7 RADIOBUTTON GROUP rad2 DEFAULT 'X' USER-COMMAND cmd2,
+               rb8 RADIOBUTTON GROUP rad2,
+               rb9 RADIOBUTTON GROUP rad2.
+
+  PARAMETERS : p_vbeln      TYPE vbrk-vbeln MODIF ID md3,
+               p_tcode      TYPE lifnr MODIF ID md3,
+               p_tmod       TYPE ztransmode MODIF ID md3,
+               p_tdoc(15)   TYPE c  MODIF ID md3,
+               p_tdat       TYPE datum MODIF ID md3,
+               p_vhno(12)   TYPE c MODIF ID md3,
+               p_vhty       TYPE zvehicle_type MODIF ID md3,
+               p_dist(6)    TYPE n MODIF ID md3,
+               p_belnr      TYPE bkpf-belnr MODIF ID md2,
+               p_bukrs      TYPE bkpf-bukrs ,""COMM BY SP 102171 ON 25.03.2025""""DEFAULT '1000' MODIF ID md2,
+               p_gjahr      TYPE bkpf-gjahr MODIF ID md2,
+               p_dcno       TYPE zat_dc_header-dc_no MODIF ID md6,
+               p_tmd_dc     TYPE ztransmode MODIF ID md6,
+               p_vno_dc(12) TYPE c MODIF ID md6,
+               p_vty_dc     TYPE zvehicle_type MODIF ID md6,
+               p_tdocdc(15) TYPE c  MODIF ID md6.
+
+  SELECTION-SCREEN SKIP 1.
+
+  PARAMETERS: rb1 RADIOBUTTON GROUP rad1 DEFAULT 'X' USER-COMMAND cmd,
+              rb2 RADIOBUTTON GROUP rad1.
+
+  SELECTION-SCREEN BEGIN OF BLOCK b2 WITH FRAME TITLE t-003.
+    PARAMETERS : p_crsn TYPE zct_cnlrsn MODIF ID md1,
+                 p_crem TYPE string MODIF ID md1.
+  SELECTION-SCREEN END OF BLOCK b2.
+
+  PARAMETERS : rb3 RADIOBUTTON GROUP rad1,
+               rb4 RADIOBUTTON GROUP rad1,
+               rb5 RADIOBUTTON GROUP rad1.
+
+  SELECTION-SCREEN BEGIN OF BLOCK b3 WITH FRAME TITLE t-002.
+    PARAMETERS : p_crd  TYPE zcancelrsncode MODIF ID md4,
+                 p_crmk TYPE string MODIF ID md4.
+  SELECTION-SCREEN END OF BLOCK b3.
+
+  PARAMETERS : rb6 RADIOBUTTON GROUP rad1.
+  SELECTION-SCREEN BEGIN OF BLOCK b4 WITH FRAME TITLE t-004.
+    PARAMETERS : p_xewbno(12) TYPE n MODIF ID md5,
+                 p_fplc(50)   TYPE c MODIF ID md5,
+                 p_fstat(2)   TYPE n MODIF ID md5,
+                 p_xrsn       TYPE zext_resoncode MODIF ID md5,
+                 p_xrmk(50)   TYPE c MODIF ID md5,
+                 p_rdist(6)   TYPE n MODIF ID md5,
+                 p_fpin(6)    TYPE n MODIF ID md5,
+                 p_cstat      TYPE zconsignment_status MODIF ID md5.
+  SELECTION-SCREEN END OF BLOCK b4.
+
+  PARAMETERS : rb10 RADIOBUTTON GROUP rad1.
+  SELECTION-SCREEN BEGIN OF BLOCK b5 WITH FRAME TITLE t-005.
+    PARAMETERS : p_bewbno(12) TYPE n MODIF ID md7,
+*                 p_btcode     TYPE lifnr MODIF ID md7,
+                 p_bvehno(12) TYPE c MODIF ID md7,
+                 p_bfplc(50)  TYPE c MODIF ID md7,
+                 p_bfst(2)    TYPE n MODIF ID md7,
+                 p_brcod      TYPE zewb_partb_rsncd MODIF ID md7,
+                 p_brem(50)   TYPE c MODIF ID md7,
+                 p_btdoc(15)  TYPE c MODIF ID md7,
+                 p_btmod      TYPE zewb_partb_tmode MODIF ID md7,
+                 p_bdocno(15) TYPE c MODIF ID md7,
+                 p_bdocdt     TYPE datum MODIF ID md7.
+  SELECTION-SCREEN END OF BLOCK b5.
+
+  PARAMETERS : rb12 RADIOBUTTON GROUP rad1.
+  SELECTION-SCREEN BEGIN OF BLOCK b7 WITH FRAME TITLE t-007.
+    PARAMETERS : p_utewb(12) TYPE n MODIF ID md9,
+                 p_uttcod    TYPE lifnr MODIF ID md9.
+  SELECTION-SCREEN END OF BLOCK b7.
+
+  PARAMETERS : rb11 RADIOBUTTON GROUP rad1.
+  SELECTION-SCREEN BEGIN OF BLOCK b6 WITH FRAME TITLE t-006.
+    PARAMETERS : p_dewbno(12) TYPE n MODIF ID md8,
+                 p_dptype     TYPE zewb_dowload_type MODIF ID md8.
+  SELECTION-SCREEN END OF BLOCK b6.
+SELECTION-SCREEN END OF BLOCK b1.
+
+
+AT SELECTION-SCREEN ON VALUE-REQUEST FOR p_bfst.
+  clear : lt_t005u,lt_t005u[].
+  SELECT bland,bezei FROM t005u INTO TABLE @lt_t005u
+                     WHERE spras = 'E' AND land1 = 'IN'.
+  IF sy-subrc = 0.
+    CALL FUNCTION 'F4IF_INT_TABLE_VALUE_REQUEST'
+      EXPORTING
+        retfield        = 'BLAND'
+        value_org       = 'S'
+      TABLES
+        value_tab       = lt_t005u
+        return_tab      = lt_tab
+      EXCEPTIONS
+        parameter_error = 1
+        no_values_found = 2
+        OTHERS          = 3.
+    IF sy-subrc = 0.
+      LOOP AT lt_tab INTO ls_tab WHERE fieldval IS NOT INITIAL.
+        p_bfst = ls_tab-fieldval.
+      ENDLOOP.
+    ENDIF.
+
+  ENDIF.
+
+AT SELECTION-SCREEN ON VALUE-REQUEST FOR p_fstat.
+  clear: lt_t005u,lt_t005u[].
+  SELECT bland,bezei FROM t005u INTO TABLE @lt_t005u
+                     WHERE spras = 'E' AND land1 = 'IN'.
+  IF sy-subrc = 0.
+    CALL FUNCTION 'F4IF_INT_TABLE_VALUE_REQUEST'
+      EXPORTING
+        retfield        = 'BLAND'
+        value_org       = 'S'
+      TABLES
+        value_tab       = lt_t005u
+        return_tab      = lt_tab
+      EXCEPTIONS
+        parameter_error = 1
+        no_values_found = 2
+        OTHERS          = 3.
+    IF sy-subrc = 0.
+      LOOP AT lt_tab INTO ls_tab WHERE fieldval IS NOT INITIAL.
+        p_fstat = ls_tab-fieldval.
+      ENDLOOP.
+    ENDIF.
+
+  ENDIF.
+  
+*&---------------------------------------------------------------------*
+*& Include          ZFI_CLEAR_TAX_API_F01
+*&---------------------------------------------------------------------*
+
+*&---------------------------------------------------------------------*
+*& Form initialize_variables
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM initialize_variables .
+  CREATE OBJECT gr_api_provider.
+  "FI Document Type
+  lr_fi_doc_type = VALUE lr_blart(
+                                  LET s = 'I'
+                                      o = 'EQ'
+                                  IN sign   = s
+                                     option = o
+                                     ( low = 'DG' )
+                                     ( low = 'DR' )
+                                     ( low = 'DD' )  ).
+
+  "SD Document Type
+  lr_sd_doc_type = VALUE lr_blart(
+                                  LET s = 'I'
+                                      o = 'EQ'
+                                  IN sign   = s
+                                     option = o
+                                     ( low = 'RV' )  ).
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form call_api
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM call_api .
+
+  PERFORM fetch_global_data.
+
+  IF rb1 EQ abap_true.      "Generate IRN & E-Way Bill
+    PERFORM generate_irn.
+  ELSEIF rb2 EQ abap_true.  "Cancel IRN
+    PERFORM cancel_irn.
+  ELSEIF rb3 EQ abap_true.  "Generate E-Way Bill By IRN
+    PERFORM generate_ewaybill_irn.
+  ELSEIF rb4 EQ abap_true.  "Generate E-Way Bill without IRN
+    PERFORM generate_ewaybill.
+  ELSEIF rb5 EQ abap_true.  "Cancel E-Way Bill
+    PERFORM cancel_ewaybill.
+  ELSEIF rb6 EQ abap_true.  "Extend E-Way Bill Validity
+    PERFORM extend_ewaybill.
+  ELSEIF rb10 EQ abap_true.  "Update E-Way Bill Part B
+    PERFORM update_ewaybill_part_b.
+  ELSEIF rb11 EQ abap_true.  "Download E-Way Bill
+    PERFORM download_ewbill.
+  ELSEIF rb12 EQ abap_true.  "Update Transporter Id
+    PERFORM update_transporter_id.
+  ENDIF.
+
+  CLEAR : p_vbeln, p_tcode, p_tmod, p_crmk,
+          p_tdat, p_vhno, p_vhty, p_crd,
+          p_belnr, p_bukrs, p_gjahr, p_crsn, p_crem.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_api_body
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM get_api_body .
+  gs_einvoice_body-transaction-version = '1.1'.
+*  gs_einvoice_body-irn = ''.
+  PERFORM get_transdtls.
+  PERFORM get_docdtls.
+  PERFORM get_sellerdtls.
+  PERFORM get_buyerdtls.
+  PERFORM get_dispdtls. "
+  PERFORM get_shipdtls. "
+  PERFORM get_itemlist.
+  PERFORM get_valdtls.
+  PERFORM get_paydtls. "opt
+  PERFORM get_refdtls. "opt
+  PERFORM get_addldocdtls. "opt
+  PERFORM get_expdtls.
+  PERFORM get_ewbdtls. "opt
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_transdtls
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM get_transdtls .
+  gs_einvoice_body-transaction-trandtls-taxsch = 'GST'.
+
+  SELECT SINGLE
+    CASE
+         WHEN kv~taxkd = '0' THEN 'B2B'
+         WHEN kv~taxkd = '1' THEN 'SEZWOP'
+    END AS suptyp
+    FROM knvi AS kv INNER JOIN @gt_bseg AS bs ON ( kv~kunnr EQ bs~kunnr )
+         INNER JOIN kna1 AS kn ON ( kv~kunnr EQ kn~kunnr AND kv~aland EQ kn~land1 )
+    WHERE bs~koart EQ 'D' AND
+          kv~tatyp EQ 'JOCG'
+    INTO @DATA(lv_suptyp).
+  IF sy-subrc EQ 0.
+    gs_einvoice_body-transaction-trandtls-suptyp = lv_suptyp .
+  ENDIF.
+
+  gs_einvoice_body-transaction-trandtls-taxsch = 'GST'.
+  gs_einvoice_body-transaction-trandtls-regrev = 'Y'.
+  gs_einvoice_body-transaction-trandtls-ecmgstin = ''.
+  gs_einvoice_body-transaction-trandtls-igstonintra = 'N'.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_docdtls
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM get_docdtls .
+  IF gs_bkpf-blart EQ 'DR'.
+    gs_einvoice_body-transaction-docdtls-typ = 'INV'.
+  ELSEIF gs_bkpf-blart EQ 'DG'.
+    gs_einvoice_body-transaction-docdtls-typ = 'CRN'.
+  ENDIF.
+  gs_einvoice_body-transaction-docdtls-no = gs_bkpf-xblnr.
+*  gs_einvoice_body-transaction-docdtls-dt = gs_bkpf-bldat. "|{ gs_bkpf-bldat+6(2) }/{ gs_bkpf-bldat+4(2) }/{ gs_bkpf-bldat(4)}\.
+  gs_einvoice_body-transaction-docdtls-dt = |{ gs_bkpf-bldat+6(2) }/{ gs_bkpf-bldat+4(2) }/{ gs_bkpf-bldat(4) }|.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_sellerdtls
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM get_sellerdtls .
+
+  SELECT SINGLE j1~gstin, ad~street, ad~str_suppl1, ad~city1, ad~post_code1, ad~region
+    FROM j_1bbranch AS j1 INNER JOIN @gt_bseg AS bs ON ( j1~bukrs EQ bs~bukrs AND j1~branch EQ bs~bupla )
+         LEFT OUTER JOIN adrc AS ad  ON ( j1~adrnr EQ ad~addrnumber )
+    WHERE bs~koart EQ 'D'
+    INTO @DATA(ls_data).
+  IF sy-subrc EQ 0.
+    gs_einvoice_body-transaction-sellerdtls-gstin = ls_data-gstin.
+    gs_einvoice_body-transaction-sellerdtls-addr1 = |{ ls_data-street }, { ls_data-str_suppl1 }|.
+    gs_einvoice_body-transaction-sellerdtls-loc = ls_data-city1.
+    gs_einvoice_body-transaction-sellerdtls-pin = ls_data-post_code1.
+    gs_einvoice_body-transaction-sellerdtls-stcd = ls_data-region.
+  ENDIF.
+
+  "GSTIN
+  SELECT SINGLE j1~gstin
+    FROM j_1bbranch AS j1 INNER JOIN @gt_bseg AS bs ON ( j1~bukrs EQ bs~bukrs AND j1~branch EQ bs~bupla )
+    WHERE bs~koart EQ 'D'
+    INTO @gs_einvoice_body-transaction-sellerdtls-gstin.
+
+  "LglNm
+  SELECT SINGLE butxt
+    FROM t001
+    INTO @gs_einvoice_body-transaction-sellerdtls-lglnm
+    WHERE bukrs EQ @gs_bkpf-bukrs.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_buyerdtls
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM get_buyerdtls .
+  SELECT SINGLE k1~stcd3, k1~name1, k1~name2, k1~regio, ad~street, ad~str_suppl1, ad~city1, ad~post_code1
+    FROM @gt_bseg AS bs INNER JOIN kna1 AS k1 ON ( bs~kunnr EQ k1~kunnr )
+         LEFT OUTER JOIN adrc AS ad ON ( k1~adrnr EQ ad~addrnumber )
+      WHERE bs~koart EQ 'D'
+    INTO @DATA(ls_data).
+  IF sy-subrc EQ 0.
+    gs_einvoice_body-transaction-buyerdtls-gstin = ls_data-stcd3.
+    gs_einvoice_body-transaction-buyerdtls-lglnm = |{ ls_data-name1 } { ls_data-name2 }|.
+    gs_einvoice_body-transaction-buyerdtls-addr1 = |{ ls_data-street }, { ls_data-str_suppl1 }|.
+    gs_einvoice_body-transaction-buyerdtls-loc = ls_data-post_code1 .
+    gs_einvoice_body-transaction-buyerdtls-stcd = ls_data-regio .
+  ENDIF.
+  TRY.
+      gs_einvoice_body-transaction-buyerdtls-pos = gt_bseg[ koart = 'D' ]-plc_sup.
+    CATCH cx_sy_itab_line_not_found.
+  ENDTRY.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_dispdtls
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM get_dispdtls .
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_shipdtls
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM get_shipdtls .
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_itemlist
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM get_itemlist .
+  DATA : ls_itemlist TYPE zitemlist.
+  SELECT SINGLE bg~taxps, bg~hsn_sac, bg~dmbtr
+    FROM @gt_bseg AS bg
+    WHERE bg~koart EQ 'S' AND
+          bg~buzid IS INITIAL
+    INTO @DATA(ls_data).
+  IF sy-subrc EQ 0.
+    ls_itemlist-slno = ls_data-taxps.
+    ls_itemlist-hsncd = ls_data-hsn_sac.
+    ls_itemlist-unitprice = ls_data-dmbtr.
+    ls_itemlist-totamt = ls_data-dmbtr.
+    ls_itemlist-assamt = ls_data-dmbtr.
+  ENDIF.
+
+  SELECT bg~ktosl, bs~hwste
+    FROM @gt_bseg AS bg INNER JOIN bset AS bs
+    ON ( bg~belnr EQ bs~belnr AND bg~bukrs EQ bs~bukrs AND bg~gjahr EQ bs~gjahr AND bg~taxps EQ bs~taxps )
+    WHERE bg~ktosl IN ( 'JOI', 'JOC', 'JOS' )
+    INTO TABLE @DATA(lt_data).
+  IF sy-subrc EQ 0.
+    TRY.
+        ls_itemlist-igstamt = lt_data[ ktosl = 'JOI' ]-hwste.
+      CATCH cx_sy_itab_line_not_found.
+    ENDTRY.
+    TRY.
+        ls_itemlist-cgstamt = lt_data[ ktosl = 'JOC' ]-hwste.
+      CATCH cx_sy_itab_line_not_found.
+    ENDTRY.
+    TRY.
+        ls_itemlist-sgstamt = lt_data[ ktosl = 'JOS' ]-hwste.
+      CATCH cx_sy_itab_line_not_found.
+    ENDTRY.
+  ENDIF.
+
+  SELECT SUM( gs~dmbtr ) AS total
+    FROM @gt_bseg AS gs
+    INTO @DATA(lv_sum).
+  IF sy-subrc EQ 0.
+    ls_itemlist-totitemval = lv_sum.
+  ENDIF.
+
+  ls_itemlist-isservc = 'Y'.
+
+  SELECT bt~ktosl, bt~kbetr
+    FROM bset AS bt INNER JOIN @gt_bseg AS bg
+     ON ( bt~belnr EQ bg~belnr AND bt~bukrs EQ bg~bukrs AND bt~gjahr EQ bg~gjahr AND bt~taxps EQ bg~taxps )
+    INTO TABLE @DATA(lt_gstrt).
+  IF sy-subrc EQ 0.
+    IF line_exists( lt_gstrt[ ktosl = 'JOI' ] ).
+      TRY.
+          DATA(lv_kbetr) = lt_gstrt[ ktosl = 'JOI' ]-kbetr.
+          ls_itemlist-gstrt = lv_kbetr / 10.
+        CATCH cx_sy_itab_line_not_found.
+      ENDTRY.
+    ELSEIF line_exists( lt_gstrt[ ktosl = 'JOC' ] ) AND
+           line_exists( lt_gstrt[ ktosl = 'JOS' ] ).
+      SELECT SUM( a~kbetr ) AS total
+        FROM @lt_gstrt AS a
+        WHERE a~ktosl IN ( 'JOC' , 'JOS' )
+        INTO @DATA(lv_total).
+      IF sy-subrc EQ 0.
+        ls_itemlist-gstrt = lv_total / 10.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+  APPEND ls_itemlist TO gs_einvoice_body-transaction-itemlist[].
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_ValDtls
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM get_valdtls .
+  SELECT SUM( bs~dmbtr ) AS assval
+    FROM @gt_bseg AS bs
+    WHERE bs~koart EQ 'S' AND bs~buzid IS INITIAL
+    INTO @DATA(lv_ass_val).
+  IF sy-subrc EQ 0.
+    gs_einvoice_body-transaction-valdtls-assval = lv_ass_val.
+  ENDIF.
+
+  SELECT SUM( bs~dmbtr ) AS cgstval
+    FROM @gt_bseg AS bs
+    WHERE bs~koart EQ 'S' AND bs~buzid EQ 'T' AND bs~ktosl EQ 'JOC'
+    INTO @DATA(lv_cgstval).
+  IF sy-subrc EQ 0.
+    gs_einvoice_body-transaction-valdtls-cgstval = lv_cgstval.
+  ENDIF.
+
+  SELECT SUM( bs~dmbtr ) AS sgstval
+    FROM @gt_bseg AS bs
+    WHERE bs~koart EQ 'S' AND bs~buzid EQ 'T' AND bs~ktosl EQ 'JOS'
+    INTO @DATA(lv_sgstval).
+  IF sy-subrc EQ 0.
+    gs_einvoice_body-transaction-valdtls-sgstval = lv_cgstval.
+  ENDIF.
+
+  SELECT SUM( bs~dmbtr ) AS igstval
+    FROM @gt_bseg AS bs
+    WHERE bs~koart EQ 'S' AND bs~buzid EQ 'T' AND bs~ktosl EQ 'JOI'
+    INTO @DATA(lv_igstval).
+  IF sy-subrc EQ 0.
+    gs_einvoice_body-transaction-valdtls-igstval = lv_igstval.
+  ENDIF.
+
+  TRY.
+      gs_einvoice_body-transaction-valdtls-totinvval = gt_bseg[ koart = 'D' ]-dmbtr.
+    CATCH cx_sy_itab_line_not_found.
+  ENDTRY.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_paydtls
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM get_paydtls .
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_RefDtls
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM get_refdtls .
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_AddlDocDtls
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM get_addldocdtls .
+*  SELECT SINGLE xblnr, bldat
+*    FROM @gt_bseg AS bg INNER JOIN bkpf AS bf
+*        ON ( bg~rebzj EQ bf~gjahr AND bg~rebzg EQ bf~belnr AND bg~bukrs EQ bf~bukrs )
+*    INTO @DATA(ls_data).
+*  IF sy-subrc EQ 0.
+*    gs_einvoice_body-transaction-addldocdtls-url = ls_data-xblnr.
+*    gs_einvoice_body-transaction-addldocdtls-invdt = ls_data-bldat.
+*  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_ExpDtls
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM get_expdtls .
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form get_EwbDtls
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM get_ewbdtls .
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form modify_screen
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM modify_screen .
+  "Modify Screen based on Cancel IRN Radiobutton
+  IF rb2 = 'X'.
+    LOOP AT SCREEN.
+      IF screen-group1 EQ 'MD1'.
+        screen-input = 1.
+        screen-active = 1.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+  ELSE.
+    LOOP AT SCREEN.
+      IF screen-group1 EQ 'MD1'.
+        screen-input = 0.
+        screen-active = 0.
+        CLEAR : p_crem, p_crsn.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+  ENDIF.
+
+  "Modify Screen based on SD and FI Radiobutton
+  IF rb7 = 'X'.
+    CLEAR : p_belnr, p_bukrs, p_gjahr.
+    LOOP AT SCREEN.
+      IF screen-group1 EQ 'MD3'.
+        screen-input = 1.
+        screen-active = 1.
+        MODIFY SCREEN.
+      ENDIF.
+      IF screen-group1 EQ 'MD2'.
+        screen-input = 0.
+        screen-active = 0.
+        MODIFY SCREEN.
+      ENDIF.
+      IF screen-group1 EQ 'MD6'.
+        screen-input = 0.
+        screen-active = 0.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+  ELSEIF rb8 = 'X'.
+    CLEAR : p_vbeln.
+    LOOP AT SCREEN.
+      IF screen-group1 EQ 'MD3'.
+        screen-input = 0.
+        screen-active = 0.
+        MODIFY SCREEN.
+      ENDIF.
+      IF screen-group1 EQ 'MD2'.
+        screen-input = 1.
+        screen-active = 1.
+        MODIFY SCREEN.
+      ENDIF.
+      IF screen-group1 EQ 'MD6'.
+        screen-input = 0.
+        screen-active = 0.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+  ELSEIF rb9 = 'X'.
+    CLEAR : p_vbeln.
+    LOOP AT SCREEN.
+      IF screen-group1 EQ 'MD3'.
+        screen-input = 0.
+        screen-active = 0.
+        MODIFY SCREEN.
+      ENDIF.
+      IF screen-group1 EQ 'MD2'.
+        screen-input = 0.
+        screen-active = 0.
+        MODIFY SCREEN.
+      ENDIF.
+      IF screen-group1 EQ 'MD6'.
+        screen-input = 1.
+        screen-active = 1.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+  ENDIF.
+
+  "Modify Screen based on Cancel EWayBill Radiobutton
+  IF rb5 = 'X'.
+    LOOP AT SCREEN.
+      IF screen-group1 EQ 'MD4'.
+        screen-input = 1.
+        screen-active = 1.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+  ELSE.
+    LOOP AT SCREEN.
+      IF screen-group1 EQ 'MD4'.
+        screen-input = 0.
+        screen-active = 0.
+        CLEAR : p_crd, p_crmk.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+  ENDIF.
+
+  "Modify Screen based on Cancel EWayBill Radiobutton
+  IF rb6 = 'X'.
+    LOOP AT SCREEN.
+      IF screen-group1 EQ 'MD5'.
+        screen-input = 1.
+        screen-active = 1.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+  ELSE.
+    LOOP AT SCREEN.
+      IF screen-group1 EQ 'MD5'.
+        screen-input = 0.
+        screen-active = 0.
+        CLEAR : p_crd, p_crmk.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+  ENDIF.
+
+
+  "Modify Screen based on Update EWayBill Part B Radiobutton
+  IF rb10 = 'X'.
+    LOOP AT SCREEN.
+      IF screen-group1 EQ 'MD7'.
+        screen-input = 1.
+        screen-active = 1.
+        MODIFY SCREEN.
+        """"""""""""""""""""""""
+      ELSEIF screen-group1 EQ 'MD3'.
+        screen-input = 0.
+        screen-active = 0.
+        MODIFY SCREEN.
+        """""""""""""""""""
+      ENDIF.
+    ENDLOOP.
+  ELSE.
+    LOOP AT SCREEN.
+      IF screen-group1 EQ 'MD7'.
+        screen-input = 0.
+        screen-active = 0.
+        CLEAR : p_crd, p_crmk.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+  ENDIF.
+
+  "Modify Screen based on Download EWaybill PDF Details
+  IF rb11 = 'X'.
+    LOOP AT SCREEN.
+      IF screen-group1 EQ 'MD8'.
+        screen-input = 1.
+        screen-active = 1.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+  ELSE.
+    LOOP AT SCREEN.
+      IF screen-group1 EQ 'MD8'.
+        screen-input = 0.
+        screen-active = 0.
+        CLEAR : p_crd, p_crmk.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+  ENDIF.
+
+  "Modify Screen based on Update Transporter ID
+  IF rb12 = 'X'.
+    LOOP AT SCREEN.
+      IF screen-group1 EQ 'MD9'.
+        screen-input = 1.
+        screen-active = 1.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+  ELSE.
+    LOOP AT SCREEN.
+      IF screen-group1 EQ 'MD9'.
+        screen-input = 0.
+        screen-active = 0.
+        CLEAR : p_utewb, p_uttcod.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+  ENDIF.
+
+  IF rb9 EQ abap_true AND rb10 EQ abap_true.
+    LOOP AT SCREEN.
+      IF screen-group1 EQ 'MD6'.
+        screen-input = 0.
+        screen-active = 0.
+        CLEAR : p_dcno, p_dcno, p_vno_dc, p_vty_dc, p_tdocdc.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+  ENDIF.
+  MODIFY SCREEN.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form validate_fields
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM validate_fields .
+  IF rb7 EQ abap_true.
+    IF p_vbeln IS INITIAL.
+      IF rb10 NE abap_true AND rb11 NE abap_true AND rb6 NE abap_true AND rb12 NE abap_true.
+        MESSAGE 'Please enter Billing Document Number.' TYPE 'S' DISPLAY LIKE 'E'.
+        LEAVE LIST-PROCESSING.
+      ENDIF.
+    ELSE.
+      SELECT SINGLE vbeln
+        FROM vbrk
+        WHERE vbeln EQ @p_vbeln
+        INTO @DATA(ls_vbrk).
+      IF sy-subrc NE 0.
+        SELECT SINGLE @abap_true
+          FROM mseg
+          WHERE mblnr EQ @p_vbeln
+          INTO @DATA(lv_flag).
+        IF sy-subrc NE 0.
+          MESSAGE 'Please enter valid Billing Document Number.' TYPE 'S' DISPLAY LIKE 'E'.
+          LEAVE LIST-PROCESSING.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+  ELSEIF rb8 EQ abap_true.
+    "Account Number
+    IF p_belnr IS NOT INITIAL.
+      SELECT SINGLE belnr
+        FROM bseg
+        INTO @DATA(lv_belnr)
+        WHERE belnr EQ @p_belnr.
+      IF sy-subrc NE 0.
+        MESSAGE 'Please enter valid Accounting Document Number.' TYPE 'S' DISPLAY LIKE 'E'.
+        LEAVE LIST-PROCESSING.
+      ENDIF.
+    ELSE.
+      MESSAGE 'Please enter Accounting Document Number.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+
+    "Company Code
+    IF p_bukrs IS INITIAL.
+      MESSAGE 'Please enter Company Code.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+
+    "Fiscal Year
+    IF p_gjahr IS INITIAL.
+      MESSAGE 'Please enter Fiscal Year.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+  ELSEIF rb9 EQ abap_true.
+    SELECT SINGLE *
+    FROM zat_dc_header
+    INTO @DATA(ls_dc_header)
+    WHERE dc_no EQ @p_dcno.
+    IF sy-subrc NE 0.
+      MESSAGE 'Please enter valid Delivery Challan Number.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form disp_log
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM disp_log .
+  DATA : columns   TYPE REF TO cl_salv_columns_table,
+         lo_column TYPE REF TO cl_salv_column.
+
+  cl_salv_table=>factory(
+    IMPORTING
+      r_salv_table = go_alv
+    CHANGING
+      t_table      = gt_error_log ).
+
+  columns = go_alv->get_columns( ).
+  columns->set_optimize( 'X' ).
+
+  TRY.
+      lo_column ?= columns->get_column( 'ERROR_CODE' ).
+      lo_column->set_medium_text( 'Error Code' ).
+    CATCH cx_salv_not_found.
+  ENDTRY.
+
+  TRY.
+      lo_column ?= columns->get_column( 'ERROR_MESSAGE' ).
+      lo_column->set_medium_text( 'Error Message' ).
+    CATCH cx_salv_not_found.
+  ENDTRY.
+
+  TRY.
+      lo_column ?= columns->get_column( 'ERROR_SOURCE' ).
+      lo_column->set_medium_text( 'Error Source' ).
+    CATCH cx_salv_not_found.
+  ENDTRY.
+
+  go_alv->display( ).
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form fetch_global_data
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM fetch_global_data .
+  IF rb7 EQ abap_true.
+
+    "SD Logic :- Fetch Data based on Billing Document
+    SELECT SINGLE *
+      FROM bkpf
+      INTO @gs_bkpf
+      WHERE awkey EQ @p_vbeln.
+    IF sy-subrc EQ 0.
+      SELECT *
+        FROM bseg
+        INTO TABLE @gt_bseg
+        WHERE bukrs EQ @gs_bkpf-bukrs AND
+            belnr EQ @gs_bkpf-belnr AND
+            gjahr EQ @gs_bkpf-gjahr.
+
+      SELECT *
+        FROM bset
+        INTO TABLE @gt_bset
+        WHERE bukrs EQ @gs_bkpf-bukrs AND
+          belnr EQ @gs_bkpf-belnr AND
+          gjahr EQ @gs_bkpf-gjahr.
+    ELSE.
+      SELECT SINGLE @abap_true
+        FROM mseg
+        WHERE mblnr EQ @p_vbeln
+        INTO @DATA(lv_flag).
+      IF sy-subrc NE 0.
+        IF rb4 NE abap_true AND rb5 NE abap_true AND rb10 NE abap_true AND rb11 NE abap_true AND rb6 NE abap_true
+          AND rb12 NE abap_true.
+          SELECT SINGLE @abap_true
+            FROM mseg
+            WHERE mblnr EQ @p_vbeln
+            INTO @DATA(lv_flag1).
+          IF sy-subrc NE 0.
+            MESSAGE 'No Accounting details found for given Billing Document' TYPE 'S' DISPLAY LIKE 'E'.
+            LEAVE LIST-PROCESSING.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+
+  ELSE.
+    "FI Logic :- Fetch Data based on Accounting Document, Company Code & Fiscal Year
+    SELECT SINGLE *
+      FROM bkpf
+      INTO @gs_bkpf
+      WHERE bukrs EQ @p_bukrs AND
+            belnr EQ @p_belnr AND
+            gjahr EQ @p_gjahr.
+    IF sy-subrc EQ 0.
+      SELECT *
+        FROM bseg
+        INTO TABLE @gt_bseg
+        WHERE bukrs EQ @p_bukrs AND
+            belnr EQ @p_belnr AND
+            gjahr EQ @p_gjahr.
+
+      SELECT *
+        FROM bset
+        INTO TABLE @gt_bset
+        WHERE bukrs EQ @p_bukrs AND
+          belnr EQ @p_belnr AND
+          gjahr EQ @p_gjahr.
+    ENDIF.
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form generate_ewaybill
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM generate_ewaybill .
+
+  IF rb7 EQ abap_true OR rb8 EQ abap_true.
+    SELECT SINGLE *
+      FROM zat_ct_irn
+      WHERE vbeln EQ @p_vbeln
+      INTO @DATA(ls_irn_check).
+    IF sy-subrc EQ 0.
+      MESSAGE 'EWaybill has already been generated for given Billing Doc No' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+  ENDIF.
+
+  SELECT SINGLE @abap_true
+    FROM mseg
+    INTO @DATA(lv_flag3)
+    WHERE mblnr EQ @p_vbeln AND
+          bwart IN ( '161', '122' ).
+  IF sy-subrc NE 0.
+    SELECT SINGLE *
+      FROM vbrk
+      INTO @DATA(ls_vbrk)
+      WHERE vbeln EQ @p_vbeln.
+    IF sy-subrc EQ 0.
+      SELECT SINGLE zp~value1
+        FROM zat_param_ctrl AS zp
+        WHERE zp~param1 EQ 'IRN_DOC_LIST' AND zp~value1 EQ @ls_vbrk-fkart
+        INTO @DATA(lv_value1).
+      IF sy-subrc NE 0.
+        IF p_tcode IS INITIAL.
+          MESSAGE 'Please enter Transpoter.' TYPE 'S' DISPLAY LIKE 'E'.
+          LEAVE LIST-PROCESSING.
+        ENDIF.
+        IF p_tmod IS INITIAL.
+          MESSAGE 'Please enter Mode of Transport.' TYPE 'S' DISPLAY LIKE 'E'.
+          LEAVE LIST-PROCESSING.
+        ENDIF.
+        IF p_tdoc IS INITIAL.
+          MESSAGE 'Please enter Transporter Document Number.' TYPE 'S' DISPLAY LIKE 'E'.
+          LEAVE LIST-PROCESSING.
+        ENDIF.
+        IF p_tdat IS INITIAL.
+          MESSAGE 'Please enter Transporter Document Date.' TYPE 'S' DISPLAY LIKE 'E'.
+          LEAVE LIST-PROCESSING.
+        ENDIF.
+        IF p_tmod EQ '1'.
+          IF p_vhno IS INITIAL.
+            MESSAGE 'Please enter Vehicle No.' TYPE 'S' DISPLAY LIKE 'E'.
+            LEAVE LIST-PROCESSING.
+          ENDIF.
+          IF p_vhty IS INITIAL.
+            MESSAGE 'Please enter Vehicle Type' TYPE 'S' DISPLAY LIKE 'E'.
+            LEAVE LIST-PROCESSING.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+    ELSE.
+      MESSAGE 'Please Enter Correct Return Delivery Document Number' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+    CALL METHOD gr_api_provider->get_body_ewaybill_non_irn
+      EXPORTING
+        iv_vbeln       = p_vbeln
+        iv_tcode       = p_tcode
+        iv_tmod        = p_tmod
+        iv_tdat        = p_tdat
+        iv_vhno        = p_vhno
+        iv_vhty        = p_vhty
+        iv_tdoc        = p_tdoc
+        iv_dist        = p_dist
+      IMPORTING
+        es_ewbill_body = gs_ewaybill_body.
+  ELSE.
+    IF p_tcode IS INITIAL.
+      MESSAGE 'Please enter Transpoter.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+    IF p_tmod IS INITIAL.
+      MESSAGE 'Please enter Mode of Transport.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+    IF p_tdoc IS INITIAL.
+      MESSAGE 'Please enter Transporter Document Number.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+    IF p_tdat IS INITIAL.
+      MESSAGE 'Please enter Transporter Document Date.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+    IF p_vhno IS INITIAL.
+      MESSAGE 'Please enter Vehicle No.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+    IF p_vhty IS INITIAL.
+      MESSAGE 'Please enter Vehicle Type' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+    CALL METHOD gr_api_provider->get_vendor_return_data
+      EXPORTING
+        iv_mat_doc     = p_vbeln
+        iv_tcode       = p_tcode
+        iv_tmod        = p_tmod
+        iv_tdat        = p_tdat
+        iv_vhno        = p_vhno
+        iv_vhty        = p_vhty
+        iv_tdoc        = p_tdoc
+        iv_dist        = p_dist
+      IMPORTING
+        es_ewbill_body = gs_ewaybill_body.
+  ENDIF.
+
+  CALL METHOD gr_api_provider->get_ewaybill_non_irn
+    EXPORTING
+      is_body        = gs_ewaybill_body
+    IMPORTING
+      es_ct_response = gs_ewaybill_response.
+
+  IF gs_ewaybill_response-govt_response-success = 'N'.
+    MOVE-CORRESPONDING gs_ewaybill_response-govt_response-errordetails TO gt_error_log.
+    PERFORM disp_log.
+  ELSEIF gs_ewaybill_response-govt_response-success = 'Y'.
+    "Update Table ZAT_CT_IRN
+    SELECT SINGLE *
+      FROM zat_ct_irn
+      WHERE vbeln EQ @p_vbeln
+      INTO @gs_irn.
+    DATA : lv_gjahr(4) TYPE c.
+    CALL FUNCTION 'GM_GET_FISCAL_YEAR'
+      EXPORTING
+        i_date                     = ls_vbrk-fkdat
+        i_fyv                      = 'V3'
+      IMPORTING
+        e_fy                       = lv_gjahr
+      EXCEPTIONS
+        fiscal_year_does_not_exist = 1
+        not_defined_for_date       = 2
+        OTHERS                     = 3.
+    IF sy-subrc EQ 0.
+* Implement suitable error handling here
+      gs_irn-gjahr = lv_gjahr.
+    ENDIF.
+
+
+    SELECT SINGLE @abap_true
+      FROM mseg
+      WHERE mblnr EQ @p_vbeln
+      INTO @DATA(lv_flag).
+    IF sy-subrc NE 0.
+      gs_irn-blart = ls_vbrk-blart.
+      gs_irn-bukrs = ls_vbrk-bukrs.
+*    gs_irn-belnr = gs_bkpf-belnr.
+      gs_irn-belnr = ls_vbrk-belnr.
+*    gs_irn-gjahr = ls_vbrk-gjahr.
+      gs_irn-vbeln = ls_vbrk-vbeln.
+      gs_irn-xblnr = ls_vbrk-xblnr.
+    ELSE.
+      gs_irn-vbeln = p_vbeln.
+    ENDIF.
+
+    gs_irn-ack_no = gs_ewaybill_response-govt_response-ackno.
+*    gs_irn-qr = gs_ewaybill_response-govt_response-signedqrcode.
+*    gs_irn-irn_cancel = ' '.
+    gs_irn-eb_cancel = ' '.
+    gs_irn-gst_no = gs_ewaybill_body-sellerdtls-gstin.
+    IF gs_ewaybill_response-govt_response-ackdt IS NOT INITIAL.
+      gs_irn-ack_dt = |{ gs_ewaybill_response-govt_response-ackdt+0(4) }{ gs_ewaybill_response-govt_response-ackdt+5(2) }{ gs_ewaybill_response-govt_response-ackdt+8(2) }{ gs_ewaybill_response-govt_response-ackdt+11(2) }{
+gs_ewaybill_response-govt_response-ackdt+14(2) }{ gs_ewaybill_response-govt_response-ackdt+17(2) }|.
+    ENDIF.
+*    gs_irn-irn = gs_ewaybill_response-govt_response-irn.
+    gs_irn-eb_no = gs_ewaybill_response-govt_response-ewbno.
+    IF gs_ewaybill_response-govt_response-ewbdt IS NOT INITIAL.
+*      gs_irn-eb_dt = |{ gs_ewaybill_response-govt_response-ewbdt+0(4) }{ gs_ewaybill_response-govt_response-ewbdt+5(2) }{ gs_ewaybill_response-govt_response-ewbdt+8(2) }|.
+      gs_irn-eb_dt = |{ gs_ewaybill_response-govt_response-ewbdt+0(4) }{ gs_ewaybill_response-govt_response-ewbdt+5(2) }{ gs_ewaybill_response-govt_response-ewbdt+8(2) }{ gs_ewaybill_response-govt_response-ewbdt+11(2) }{
+      gs_ewaybill_response-govt_response-ewbdt+14(2) }{ gs_ewaybill_response-govt_response-ewbdt+17(2) }|.
+    ENDIF.
+    IF gs_ewaybill_response-govt_response-ewbvalidtill IS NOT INITIAL.
+*      gs_irn-eb_valid_dt = |{ gs_ewaybill_response-govt_response-ewbvalidtill+0(4) }{ gs_ewaybill_response-govt_response-ewbvalidtill+5(2) }{ gs_ewaybill_response-govt_response-ewbvalidtill+8(2) }|.
+      gs_irn-eb_valid_dt = |{ gs_ewaybill_response-govt_response-ewbvalidtill+0(4) }{ gs_ewaybill_response-govt_response-ewbvalidtill+5(2) }{ gs_ewaybill_response-govt_response-ewbvalidtill+8(2) }{ gs_ewaybill_response-govt_response-ewbvalidtill+11(2) }{
+      gs_ewaybill_response-govt_response-ewbvalidtill+14(2) }{ gs_ewaybill_response-govt_response-ewbvalidtill+17(2) }|.
+    ENDIF.
+    APPEND gs_irn TO gt_irn.
+    MODIFY zat_ct_irn FROM TABLE gt_irn.
+    CLEAR : p_vbeln, p_tcode, p_tmod, p_crmk,
+            p_tdat, p_vhno, p_vhty, p_crd, p_tdoc,
+            p_belnr, p_bukrs, p_gjahr, p_crsn, p_crem.
+    MODIFY SCREEN.
+    MESSAGE 'EWay-Bill generated successfully. Please check table ZAT_CT_IRN.' TYPE 'S'.
+    CLEAR : gs_irn, gt_irn[].
+  ENDIF.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form cancel_ewaybill
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM cancel_ewaybill .
+  DATA : lv_crsn TYPE string.
+  IF rb9 NE 'X'.
+    SELECT SINGLE *
+      FROM vbrk
+      WHERE vbeln EQ @p_vbeln
+      INTO @DATA(ls_vbrk).
+
+    SELECT SINGLE *
+      FROM zat_ct_irn
+      WHERE vbeln EQ @p_vbeln AND
+            bukrs EQ @ls_vbrk-bukrs AND
+            eb_no IS NOT INITIAL
+      INTO @gs_irn.
+    IF sy-subrc EQ 0.
+      IF gs_irn-eb_cancel IS INITIAL.
+        IF p_crd IS INITIAL.
+          MESSAGE 'Please enter Cancellation Reason.' TYPE 'S' DISPLAY LIKE 'E'.
+          LEAVE LIST-PROCESSING.
+        ENDIF.
+        IF p_crmk IS INITIAL.
+          MESSAGE 'Please enter Cancellation Remark.' TYPE 'S' DISPLAY LIKE 'E'.
+          LEAVE LIST-PROCESSING.
+        ENDIF.
+
+        CASE p_crd.
+          WHEN '1'.
+            lv_crsn = 'DUPLICATE'.
+          WHEN '2'.
+            lv_crsn = 'DATA_ENTRY_MISTAKE'.
+          WHEN '3'.
+            lv_crsn = 'ORDER_CANCELLED'.
+          WHEN '4'.
+            lv_crsn = 'OTHERS'.
+        ENDCASE.
+
+        CALL METHOD gr_api_provider->cancel_ewaybill
+          EXPORTING
+            iv_gstin      = gs_irn-gst_no
+            iv_ewbno      = gs_irn-eb_no
+            iv_cnlrsncode = lv_crsn
+            iv_cnlrem     = p_crmk
+          IMPORTING
+            es_response   = gs_ewbill_cancel_response.
+
+        IF gs_ewbill_cancel_response-ewbstatus NE 'CANCELLED'.
+          MOVE-CORRESPONDING gs_ewbill_cancel_response-errordetails TO gs_error_log.
+          APPEND gs_error_log TO gt_error_log.
+          PERFORM disp_log.
+        ELSE.
+          gs_irn-eb_cancel = 'X'.
+          MODIFY zat_ct_irn FROM gs_irn.
+          CLEAR : p_vbeln, p_tcode, p_tmod, p_crmk, p_tdoc,
+                  p_tdat, p_vhno, p_vhty, p_crd,
+                  p_belnr, p_bukrs, p_gjahr, p_crsn, p_crem.
+          MODIFY SCREEN.
+          MESSAGE 'EWay-Bill Number has been cancelled.' TYPE 'S'.
+        ENDIF.
+      ELSE.
+        MESSAGE 'EWay-Bill Number has already been cancelled.' TYPE 'S' DISPLAY LIKE 'E'.
+        LEAVE LIST-PROCESSING.
+      ENDIF.
+    ELSE.
+      MESSAGE 'No EWay-Bill Number found for selection parameters.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+  ELSE.
+    SELECT SINGLE *
+      FROM zat_dc_header
+      WHERE dc_no EQ @p_dcno AND eb_cancel_flag IS INITIAL
+      INTO @gs_dc_header.
+    IF sy-subrc EQ 0.
+      IF p_crd IS INITIAL.
+        MESSAGE 'Please enter Cancellation Reason.' TYPE 'S' DISPLAY LIKE 'E'.
+        LEAVE LIST-PROCESSING.
+      ENDIF.
+      IF p_crmk IS INITIAL.
+        MESSAGE 'Please enter Cancellation Remark.' TYPE 'S' DISPLAY LIKE 'E'.
+        LEAVE LIST-PROCESSING.
+      ENDIF.
+
+      CASE p_crd.
+        WHEN '1'.
+          lv_crsn = 'DUPLICATE'.
+        WHEN '2'.
+          lv_crsn = 'DATA_ENTRY_MISTAKE'.
+        WHEN '3'.
+          lv_crsn = 'ORDER_CANCELLED'.
+        WHEN '4'.
+          lv_crsn = 'OTHERS'.
+      ENDCASE.
+
+      CALL METHOD gr_api_provider->cancel_ewaybill
+        EXPORTING
+          iv_gstin      = gs_dc_header-seller_gst
+          iv_ewbno      = gs_dc_header-eway_bill
+          iv_cnlrsncode = lv_crsn
+          iv_cnlrem     = p_crmk
+        IMPORTING
+          es_response   = gs_ewbill_cancel_response.
+
+      IF gs_ewbill_cancel_response-ewbstatus = 'CANCELLATION_FAILED'.
+        MOVE-CORRESPONDING gs_ewbill_cancel_response-errordetails TO gs_error_log.
+        APPEND gs_error_log TO gt_error_log.
+        PERFORM disp_log.
+      ELSE.
+        gs_dc_header-eb_cancel_flag = 'X'.
+        MODIFY zat_dc_header FROM gs_dc_header.
+        CLEAR : p_vbeln, p_tcode, p_tmod, p_crmk, p_tdoc,
+                p_tdat, p_vhno, p_vhty, p_crd, gs_error_log,
+                p_belnr, p_bukrs, p_gjahr, p_crsn, p_crem.
+        MODIFY SCREEN.
+        MESSAGE 'EWay-Bill Number has been cancelled.' TYPE 'S'.
+      ENDIF.
+    ELSE.
+      MESSAGE 'DC EWayBill has already been cancelled.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form cancel_irn
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM cancel_irn .
+  IF rb7 EQ abap_true. "SD
+    SELECT SINGLE *
+      FROM vbrk
+*      WHERE vbeln EQ @gs_bkpf-awkey
+      WHERE vbeln EQ @p_vbeln
+      INTO @DATA(ls_cancel_check).
+    IF sy-subrc EQ 0.
+      IF ls_cancel_check-fksto IS INITIAL.
+        MESSAGE 'SAP Invoice not Cancelled.' TYPE 'S' DISPLAY LIKE 'E'.
+        LEAVE LIST-PROCESSING.
+      ENDIF.
+    ENDIF.
+    SELECT SINGLE *
+      FROM zat_ct_irn
+      WHERE bukrs EQ @gs_bkpf-bukrs AND
+            belnr EQ @gs_bkpf-belnr AND
+            gjahr EQ @gs_bkpf-gjahr AND
+            vbeln EQ @gs_bkpf-awkey
+      INTO @gs_irn.
+  ELSEIF rb8 EQ abap_true.               "FI
+    SELECT SINGLE *
+      FROM acdoca
+      INTO @DATA(ls_acdoca)
+      WHERE rldnr EQ '0L' AND
+      rbukrs EQ @gs_bkpf-bukrs AND
+      gjahr EQ @gs_bkpf-gjahr AND
+      belnr EQ @gs_bkpf-belnr.
+    IF ls_acdoca-xtruerev IS INITIAL.
+      MESSAGE 'Accouting Document has not been reversed. Hence, IRN can not be Cancelled.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+    SELECT SINGLE *
+      FROM zat_ct_irn
+      WHERE bukrs EQ @gs_bkpf-bukrs AND
+            belnr EQ @gs_bkpf-belnr AND
+            gjahr EQ @gs_bkpf-gjahr
+      INTO @gs_irn.
+  ENDIF.
+  IF sy-subrc EQ 0.
+    IF gs_irn-irn_cancel IS INITIAL.
+      IF p_crsn IS INITIAL.
+        MESSAGE 'Please enter Cancellation Reason.' TYPE 'S' DISPLAY LIKE 'E'.
+        LEAVE LIST-PROCESSING.
+      ENDIF.
+      IF p_crem IS INITIAL.
+        MESSAGE 'Please enter Cancellation Remark.' TYPE 'S' DISPLAY LIKE 'E'.
+        LEAVE LIST-PROCESSING.
+      ENDIF.
+      CALL METHOD gr_api_provider->cancel_irn
+        EXPORTING
+          iv_gstin    = gs_irn-gst_no
+          iv_irn      = gs_irn-irn
+          iv_cnlrsn   = p_crsn
+          iv_cnlrem   = p_crem
+        IMPORTING
+          es_response = gs_cancel_resp.
+*      CALL METHOD me->cancel_irn
+*        EXPORTING
+**         iv_gstin    =
+**          iv_irn      = gs_irn-irn
+*          iv_cnlrsn   = p_crsn
+*          iv_cnlrem   = p_crem
+*        IMPORTING
+*          es_response = gs_cancel_resp.
+      .
+
+
+
+      IF gs_cancel_resp-govt_response-success = 'Y'.
+        gs_irn-irn_cancel = 'X'.
+        gs_irn-irn_cancel_dt = |{ sy-datum }{ sy-uzeit }|.
+        MODIFY zat_ct_irn FROM gs_irn.
+        CLEAR : p_vbeln, p_tcode, p_tmod, p_crmk,
+                p_tdat, p_vhno, p_vhty, p_crd,  p_tdoc,
+                p_belnr, p_bukrs, p_gjahr, p_crsn, p_crem.
+        MODIFY SCREEN.
+        MESSAGE 'IRN has been cancelled.' TYPE 'S'.
+      ELSE.
+        MOVE-CORRESPONDING gs_cancel_resp-govt_response-errordetails TO gt_error_log.
+        PERFORM disp_log.
+      ENDIF.
+    ELSE.
+      MESSAGE 'IRN has already been cancelled.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+  ELSE.
+    MESSAGE 'No IRN found for selection parameters.' TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE LIST-PROCESSING.
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form generate_irn
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM generate_irn .
+  SELECT SINGLE kv~taxkd
+     FROM knvi AS kv INNER JOIN @gt_bseg AS bs ON ( kv~kunnr EQ bs~kunnr )
+                     INNER JOIN kna1 AS kn ON ( kv~kunnr EQ kn~kunnr AND kv~aland EQ kn~land1 )
+   WHERE bs~koart EQ 'D' AND
+         kv~tatyp EQ 'JOCG'
+   INTO @DATA(lv_suptyp).
+
+  IF lv_suptyp NE '1'.
+    SELECT SINGLE *
+      FROM zat_ct_irn
+      WHERE bukrs EQ @gs_bkpf-bukrs AND
+            belnr EQ @gs_bkpf-belnr AND
+            gjahr EQ @gs_bkpf-gjahr
+      INTO @DATA(ls_irn_check).
+    IF sy-subrc NE 0. "No entry found in table ZAT_CT_IRN
+      SELECT SINGLE j1~gstin
+             FROM bseg AS bs INNER JOIN j_1bbranch AS j1 ON ( bs~bupla EQ j1~branch AND bs~bukrs EQ j1~bukrs )
+             WHERE bs~koart EQ 'D' AND
+                   bs~belnr EQ @gs_bkpf-belnr AND
+                   bs~bukrs EQ @gs_bkpf-bukrs AND
+                   bs~gjahr EQ @gs_bkpf-gjahr
+        INTO @DATA(lv_gstin).
+      IF sy-subrc EQ 0.
+*      PERFORM get_api_body.
+        gv_gstin = lv_gstin.
+        "Get Body Data
+        IF gs_bkpf-blart IN lr_fi_doc_type.
+          "Follow FI Logic to fetch Body
+          CALL METHOD gr_api_provider->get_irn_body
+            EXPORTING
+              iv_bukrs    = gs_bkpf-bukrs
+              iv_belnr    = gs_bkpf-belnr
+              iv_gjahr    = gs_bkpf-gjahr
+              gs_bkpf     = gs_bkpf
+              gt_bseg     = gt_bseg[]
+              gt_bset     = gt_bset[]
+            IMPORTING
+              es_irn_body = gs_einvoice_body.
+        ELSEIF gs_bkpf-blart IN lr_sd_doc_type.
+          "Follow SD Logic to fetch Body
+
+*          SELECT SINGLE fkart
+*            FROM vbrk
+*            INTO @DATA(lv_fkart)
+*            WHERE vbeln EQ @gs_bkpf-awkey.
+*          IF sy-subrc EQ 0.
+*            SELECT SINGLE zp~value1
+*              FROM zat_param_ctrl AS zp
+*              WHERE zp~param1 EQ 'IRN_DOC_LIST' AND zp~value1 EQ @lv_fkart
+*              INTO @DATA(lv_value1).
+*            IF sy-subrc NE 0.
+*              IF lv_fkart NE 'ZSCR' AND lv_fkart NE 'ZAST'.
+*                IF p_tcode IS INITIAL.
+*                  MESSAGE 'Please enter Transpoter.' TYPE 'S' DISPLAY LIKE 'E'.
+*                  LEAVE LIST-PROCESSING.
+*                ENDIF.
+*                IF p_tmod IS INITIAL.
+*                  MESSAGE 'Please enter Mode of Transport.' TYPE 'S' DISPLAY LIKE 'E'.
+*                  LEAVE LIST-PROCESSING.
+*                ENDIF.
+*                IF p_tdoc IS INITIAL.
+*                  MESSAGE 'Please enter Transporter Document Number.' TYPE 'S' DISPLAY LIKE 'E'.
+*                  LEAVE LIST-PROCESSING.
+*                ENDIF.
+*                IF p_tdat IS INITIAL.
+*                  MESSAGE 'Please enter Transporter Document Date.' TYPE 'S' DISPLAY LIKE 'E'.
+*                  LEAVE LIST-PROCESSING.
+*                ENDIF.
+*                IF p_tmod EQ '1'.
+*                  IF p_vhno IS INITIAL.
+*                    MESSAGE 'Please enter Vehicle No.' TYPE 'S' DISPLAY LIKE 'E'.
+*                    LEAVE LIST-PROCESSING.
+*                  ENDIF.
+*                  IF p_vhty IS INITIAL.
+*                    MESSAGE 'Please enter Vehicle Type' TYPE 'S' DISPLAY LIKE 'E'.
+*                    LEAVE LIST-PROCESSING.
+*                  ENDIF.
+*                ENDIF.
+*              ENDIF.
+*            ENDIF.
+*          ENDIF.
+
+          CALL METHOD gr_api_provider->get_irn_body_sd
+            EXPORTING
+              iv_bukrs    = gs_bkpf-bukrs
+              iv_belnr    = gs_bkpf-belnr
+              iv_gjahr    = gs_bkpf-gjahr
+              gs_bkpf     = gs_bkpf
+              gt_bseg     = gt_bseg[]
+              gt_bset     = gt_bset[]
+              iv_tcode    = p_tcode
+              iv_tmod     = p_tmod
+              iv_tdat     = p_tdat
+              iv_vhno     = p_vhno
+              iv_vhty     = p_vhty
+              iv_tdoc     = p_tdoc
+              iv_dist     = p_dist
+            IMPORTING
+              es_irn_body = gs_einvoice_body.
+        ENDIF.
+        "Get IRN No
+        CALL METHOD gr_api_provider->get_irn
+          EXPORTING
+            iv_gstin       = gv_gstin
+            is_body        = gs_einvoice_body
+          IMPORTING
+            es_ct_response = gt_response.
+        IF gt_response IS NOT INITIAL.
+          READ TABLE gt_response INTO gs_response INDEX 1.
+          IF gs_response-govt_response-success = 'N'.
+            MOVE-CORRESPONDING gs_response-govt_response-errordetails TO gt_error_log.
+            PERFORM disp_log.
+          ELSEIF gs_response-govt_response-success = 'Y'.
+            "Update Table ZAT_CT_IRN
+            gs_irn-blart = gs_bkpf-blart.
+            gs_irn-bukrs = gs_bkpf-bukrs.
+            gs_irn-belnr = gs_bkpf-belnr.
+            gs_irn-gjahr = gs_bkpf-gjahr.
+            IF rb7 EQ abap_true.
+              gs_irn-vbeln = gs_bkpf-awkey.
+            ENDIF.
+            gs_irn-xblnr = gs_bkpf-xblnr.
+            gs_irn-ack_no = gs_response-govt_response-ackno.
+            gs_irn-qr = gs_response-govt_response-signedqrcode.
+            gs_irn-gst_no = gs_einvoice_body-transaction-sellerdtls-gstin.
+            gs_irn-irn_cancel = ' '.
+            gs_irn-irn_cancel_dt = ' '.
+            IF gs_response-govt_response-ackdt IS NOT INITIAL.
+              gs_irn-ack_dt = |{ gs_response-govt_response-ackdt+0(4) }{ gs_response-govt_response-ackdt+5(2) }{ gs_response-govt_response-ackdt+8(2) }{ gs_response-govt_response-ackdt+11(2) }{ gs_response-govt_response-ackdt+14(2) }{
+     gs_response-govt_response-ackdt+17(2) }|.
+            ENDIF.
+            gs_irn-irn = gs_response-govt_response-irn.
+            gs_irn-eb_no = gs_response-govt_response-ewbno.
+            IF gs_response-govt_response-ewbdt IS NOT INITIAL.
+              gs_irn-eb_dt = |{ gs_response-govt_response-ewbdt+0(4) }{ gs_response-govt_response-ewbdt+5(2) }{ gs_response-govt_response-ewbdt+8(2) }{ gs_response-govt_response-ewbdt+11(2) }{ gs_response-govt_response-ewbdt+14(2) }{
+              gs_response-govt_response-ewbdt+17(2) }|.
+            ENDIF.
+            IF gs_response-govt_response-ewbvalidtill IS NOT INITIAL.
+              gs_irn-eb_valid_dt = |{ gs_response-govt_response-ewbvalidtill+0(4) }{ gs_response-govt_response-ewbvalidtill+5(2) }{ gs_response-govt_response-ewbvalidtill+8(2) }{ gs_response-govt_response-ewbvalidtill+11(2) }{
+              gs_response-govt_response-ewbvalidtill+14(2) }{ gs_response-govt_response-ewbvalidtill+17(2) }|.
+            ENDIF.
+            APPEND gs_irn TO gt_irn.
+            MODIFY zat_ct_irn FROM TABLE gt_irn.
+            CLEAR : p_vbeln, p_tcode, p_tmod, p_crmk, p_tdoc,
+                    p_tdat, p_vhno, p_vhty, p_crd,
+                    p_belnr, p_bukrs, p_gjahr, p_crsn, p_crem.
+            MODIFY SCREEN.
+
+            PERFORM update_billing_header_text USING '' '' '' '' ''.
+
+            MESSAGE 'IRN generated successfully. Please check table ZAT_CT_IRN.' TYPE 'S'.
+            CLEAR : gs_irn, gt_irn[].
+          ENDIF.
+        ENDIF.
+      ELSE.
+        MESSAGE 'No GSTIN found for selection paramters.' TYPE 'S' DISPLAY LIKE 'E'.
+        LEAVE LIST-PROCESSING.
+      ENDIF.
+    ELSE.
+      IF ls_irn_check-irn_cancel EQ 'X'.
+        MESSAGE 'Invoice has already been cancelled. Hence, cannot generate IRN.' TYPE 'S' DISPLAY LIKE 'E'.
+        LEAVE LIST-PROCESSING.
+      ELSE.
+        MESSAGE 'IRN has already been generated for this Accounting/Billing Document.' TYPE 'S' DISPLAY LIKE 'E'.
+        LEAVE LIST-PROCESSING.
+      ENDIF.
+    ENDIF.
+  ELSE.
+    MESSAGE 'IRN cannot be generated for B2C Invoices.' TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE LIST-PROCESSING.
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form extend_ewaybill
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM extend_ewaybill .
+  DATA : ls_ewb_ext_resp TYPE zewaybill_extend_response,
+         lv_tmod         TYPE ztransmode,
+         lv_vh_no(12)    TYPE c,
+         lv_tdoc(15)     TYPE c,
+         lv_vhty         TYPE zvehicle_type.
+
+  IF rb7 EQ abap_true.
+    lv_tmod = p_tmod.
+    IF p_tmod IS INITIAL.
+      MESSAGE 'Please enter Mode of Transport.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+    IF p_tmod EQ '1'. "Road
+      IF p_vhno IS INITIAL.
+        MESSAGE 'Vehicle No is madatory when Transport Mode is Road.' TYPE 'S' DISPLAY LIKE 'E'.
+        LEAVE LIST-PROCESSING.
+      ELSE.
+        "Vehicle No
+        lv_vh_no = p_vhno.
+      ENDIF.
+      IF p_vhty IS INITIAL.
+        MESSAGE 'Vehicle Type is madatory when Transport Mode is Road.' TYPE 'S' DISPLAY LIKE 'E'.
+        LEAVE LIST-PROCESSING.
+      ELSE.
+        "Vehicle Type
+        lv_vhty = p_vhty.
+      ENDIF.
+    ENDIF.
+    "Transporter Doc No
+    lv_tdoc = p_tdoc.
+  ELSEIF rb9 EQ abap_true.
+    lv_tmod = p_tmd_dc.
+    IF p_tmd_dc IS INITIAL.
+      MESSAGE 'Please enter Mode of Transport.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+    IF p_tmd_dc EQ '1'. "Road
+      IF p_vno_dc IS INITIAL.
+        MESSAGE 'Vehicle No is madatory when Transport Mode is Road.' TYPE 'S' DISPLAY LIKE 'E'.
+        LEAVE LIST-PROCESSING.
+      ELSE.
+        "Vehicle No
+        lv_vh_no = p_vno_dc.
+      ENDIF.
+      IF p_vty_dc IS INITIAL.
+        MESSAGE 'Vehicle Type is madatory when Transport Mode is Road.' TYPE 'S' DISPLAY LIKE 'E'.
+        LEAVE LIST-PROCESSING.
+      ELSE.
+        "Vehicle Type
+        lv_vhty = p_vty_dc.
+      ENDIF.
+    ENDIF.
+    "Transporter Doc No
+    lv_tdoc = p_tdocdc.
+  ENDIF.
+
+  IF p_fplc IS INITIAL.
+    MESSAGE 'Please enter From Place.' TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE LIST-PROCESSING.
+  ENDIF.
+  IF p_fstat IS INITIAL.
+    MESSAGE 'Please enter From State.' TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE LIST-PROCESSING.
+  ENDIF.
+  IF p_xrsn IS INITIAL.
+    MESSAGE 'Please enter Reason Code.' TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE LIST-PROCESSING.
+  ENDIF.
+  IF p_xrmk IS INITIAL.
+    MESSAGE 'Please enter Reason Remark.' TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE LIST-PROCESSING.
+  ENDIF.
+  IF p_rdist IS INITIAL.
+    MESSAGE 'Please enter Remaining Distance.' TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE LIST-PROCESSING.
+  ENDIF.
+  IF p_fpin IS INITIAL.
+    MESSAGE 'Please enter From Pincode.' TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE LIST-PROCESSING.
+  ENDIF.
+  IF p_cstat IS INITIAL.
+    MESSAGE 'Please enter Consignment Status.' TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE LIST-PROCESSING.
+  ENDIF.
+
+  IF rb9 NE 'X'. "Other Than DC Challan
+    SELECT SINGLE *
+      FROM zat_ct_irn
+      WHERE eb_no EQ @p_xewbno
+      INTO @gs_irn.
+    IF sy-subrc EQ 0.
+      CALL METHOD gr_api_provider->extend_ewaybill_validity
+        EXPORTING
+          iv_gstin        = gs_irn-gst_no
+          iv_ewbillno     = gs_irn-eb_no
+          iv_vehno        = lv_vh_no
+          iv_fromplace    = p_fplc
+          iv_fromstate    = p_fstat
+          iv_reasoncode   = p_xrsn
+          iv_reasonremark = p_xrmk
+          iv_transdocno   = lv_tdoc
+*         iv_transdocdt   =
+          iv_frompin      = p_fpin
+          iv_distrem      = p_rdist
+          iv_cstat        = p_cstat
+          iv_vehtyp       = lv_vhty
+          iv_transmode    = lv_tmod
+        IMPORTING
+          es_response     = ls_ewb_ext_resp.
+      IF ls_ewb_ext_resp IS NOT INITIAL.
+        IF ls_ewb_ext_resp-errors[] IS INITIAL.
+*        gs_irn-eb_valid_dt = ls_ewb_ext_resp-validupto.
+          IF ls_ewb_ext_resp-validupto IS NOT INITIAL.
+*            gs_irn-eb_valid_dt = |{ ls_ewb_ext_resp-validupto+0(4) }{ ls_ewb_ext_resp-validupto+5(2) }{ ls_ewb_ext_resp-validupto+8(2) }{ ls_ewb_ext_resp-validupto+11(2) }{ ls_ewb_ext_resp-validupto+14(2) }{ ls_ewb_ext_resp-validupto+17(2) }|.
+            gs_irn-eb_valid_dt = |{ ls_ewb_ext_resp-validupto+6(4) }{ ls_ewb_ext_resp-validupto+3(2) }{ ls_ewb_ext_resp-validupto+0(2) }{ ls_ewb_ext_resp-validupto+11(2) }{ ls_ewb_ext_resp-validupto+14(2) }{ ls_ewb_ext_resp-validupto+17(2) }|.
+          ENDIF.
+          MODIFY zat_ct_irn FROM gs_irn.
+          CLEAR : p_vbeln, p_tcode, p_tmod, p_crmk, p_tdoc,
+                  p_tdat, p_vhno, p_vhty, p_crd,
+                  p_belnr, p_bukrs, p_gjahr, p_crsn, p_crem.
+          MESSAGE 'EWay Bill Validity Details has been updated' TYPE 'S'.
+        ELSE.
+          MOVE-CORRESPONDING ls_ewb_ext_resp-errors TO gt_error_log.
+*          APPEND gs_error_log TO gt_error_log.
+          PERFORM disp_log.
+        ENDIF.
+      ENDIF.
+    ELSE.
+      MESSAGE 'No EWay Bill Number found for Billing Document.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+  ELSE. "DC Challan
+    SELECT SINGLE *
+      FROM zat_dc_header
+      WHERE dc_no EQ @p_dcno AND eway_bill IS NOT INITIAL
+      INTO @gs_dc_header.
+    IF sy-subrc EQ 0.
+      CALL METHOD gr_api_provider->extend_ewaybill_validity
+        EXPORTING
+          iv_gstin        = gs_dc_header-seller_gst
+          iv_ewbillno     = gs_dc_header-eway_bill
+          iv_vehno        = lv_vh_no
+          iv_fromplace    = p_fplc
+          iv_fromstate    = p_fstat
+          iv_reasoncode   = p_xrsn
+          iv_reasonremark = p_xrmk
+          iv_transdocno   = lv_tdoc
+*         iv_transdocdt   =
+          iv_frompin      = p_fpin
+          iv_distrem      = p_rdist
+          iv_cstat        = p_cstat
+          iv_vehtyp       = lv_vhty
+          iv_transmode    = lv_tmod
+        IMPORTING
+          es_response     = ls_ewb_ext_resp.
+      IF ls_ewb_ext_resp IS NOT INITIAL.
+        IF ls_ewb_ext_resp-errors[] IS INITIAL.
+*        gs_irn-eb_valid_dt = ls_ewb_ext_resp-validupto.
+*          gs_dc_header-eb_valid_dt = |{ ls_ewb_ext_resp-validupto+0(4) }{ ls_ewb_ext_resp-validupto+5(2) }{ ls_ewb_ext_resp-validupto+8(2) }{ ls_ewb_ext_resp-validupto+11(2) }{ ls_ewb_ext_resp-validupto+14(2) }{ ls_ewb_ext_resp-validupto+17(2) }|.
+
+          IF ls_ewb_ext_resp-validupto IS NOT INITIAL.
+            gs_dc_header-eb_valid_dt = |{ ls_ewb_ext_resp-validupto+6(4) }{ ls_ewb_ext_resp-validupto+3(2) }{ ls_ewb_ext_resp-validupto+0(2) }{ ls_ewb_ext_resp-validupto+11(2) }{ ls_ewb_ext_resp-validupto+14(2) }{ ls_ewb_ext_resp-validupto+17(2) }|.
+          ENDIF.
+          MODIFY zat_dc_header FROM gs_dc_header.
+          CLEAR : p_vbeln, p_tcode, p_tmod, p_crmk, p_tdoc,
+                  p_tdat, p_vhno, p_vhty, p_crd,
+                  p_belnr, p_bukrs, p_gjahr, p_crsn, p_crem.
+          MESSAGE 'EWay Bill Validity Details has been updated' TYPE 'S'.
+        ELSE.
+*          MOVE-CORRESPONDING ls_ewb_ext_resp-errors TO gs_error_log.
+*          APPEND gs_error_log TO gt_error_log.
+          MOVE-CORRESPONDING ls_ewb_ext_resp-errors TO gt_error_log.
+          PERFORM disp_log.
+        ENDIF.
+      ENDIF.
+    ELSE.
+      MESSAGE 'No EWay Bill Number found for Delivery Challan Number.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form generate_ewaybill_irn
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM generate_ewaybill_irn .
+  DATA : ls_ewaybill_irn_body     TYPE zewaybill_irn_body,
+         lt_ewaybill_irn_response TYPE STANDARD TABLE OF zewaybill_irn_response,
+         ls_ewaybill_irn_response TYPE zewaybill_irn_response.
+
+  CLEAR : gs_irn.
+  IF rb7 EQ abap_true.
+    "SD Logic :- Fetch Data based on Billing Document
+    SELECT SINGLE *
+      FROM zat_ct_irn
+      WHERE vbeln EQ @p_vbeln
+      INTO @gs_irn.
+    IF sy-subrc NE 0.
+      MESSAGE 'No entry found in ZAT_CT_IRN table for given Billing Document.' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ELSE.
+      SELECT SINGLE *
+        FROM vbrk
+        INTO @DATA(ls_vbrk)
+        WHERE vbeln EQ @p_vbeln.
+      IF sy-subrc EQ 0.
+        SELECT SINGLE zp~value1
+          FROM zat_param_ctrl AS zp
+          WHERE zp~param1 EQ 'IRN_DOC_LIST' AND zp~value1 EQ @ls_vbrk-fkart
+          INTO @DATA(lv_value1).
+        IF sy-subrc NE 0.
+          IF p_tcode IS INITIAL.
+            MESSAGE 'Please enter Transpoter.' TYPE 'S' DISPLAY LIKE 'E'.
+            LEAVE LIST-PROCESSING.
+          ENDIF.
+          IF p_tmod IS INITIAL.
+            MESSAGE 'Please enter Mode of Transport.' TYPE 'S' DISPLAY LIKE 'E'.
+            LEAVE LIST-PROCESSING.
+          ENDIF.
+          IF p_tdoc IS INITIAL.
+            MESSAGE 'Please enter Transporter Document Number.' TYPE 'S' DISPLAY LIKE 'E'.
+            LEAVE LIST-PROCESSING.
+          ENDIF.
+          IF p_tdat IS INITIAL.
+            MESSAGE 'Please enter Transporter Document Date.' TYPE 'S' DISPLAY LIKE 'E'.
+            LEAVE LIST-PROCESSING.
+          ENDIF.
+          IF p_tmod EQ '1'.
+            IF p_vhno IS INITIAL.
+              MESSAGE 'Please enter Vehicle No.' TYPE 'S' DISPLAY LIKE 'E'.
+              LEAVE LIST-PROCESSING.
+            ENDIF.
+            IF p_vhty IS INITIAL.
+              MESSAGE 'Please enter Vehicle Type' TYPE 'S' DISPLAY LIKE 'E'.
+              LEAVE LIST-PROCESSING.
+            ENDIF.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+
+      CALL METHOD gr_api_provider->generate_ewaybill_by_irn_body
+        EXPORTING
+          iv_vbeln       = p_vbeln
+          iv_tcode       = p_tcode
+          iv_tmod        = p_tmod
+          iv_tdat        = p_tdat
+          iv_vhno        = p_vhno
+          iv_vhty        = p_vhty
+          iv_tdoc        = p_tdoc
+          iv_dist        = p_dist
+        IMPORTING
+          es_ewbill_body = ls_ewaybill_irn_body.
+
+      CALL METHOD gr_api_provider->generate_ewaybill_by_irn
+        EXPORTING
+          iv_gstin                  = gs_irn-gst_no
+          is_ewbill_body            = ls_ewaybill_irn_body
+        IMPORTING
+          es_ewbill_by_irn_response = lt_ewaybill_irn_response.
+
+      READ TABLE lt_ewaybill_irn_response INTO ls_ewaybill_irn_response INDEX 1.
+      IF sy-subrc EQ 0.
+        IF ls_ewaybill_irn_response-govt_response-success = 'Y'.
+          gs_irn-eb_no = ls_ewaybill_irn_response-govt_response-ewbno.
+          "EWaybill Date
+          IF ls_ewaybill_irn_response-govt_response-ewbdt IS NOT INITIAL.
+            gs_irn-eb_dt = |{ ls_ewaybill_irn_response-govt_response-ewbdt+0(4) }{ ls_ewaybill_irn_response-govt_response-ewbdt+5(2) }{ ls_ewaybill_irn_response-govt_response-ewbdt+8(2) }{ ls_ewaybill_irn_response-govt_response-ewbdt+11(2) }{
+            ls_ewaybill_irn_response-govt_response-ewbdt+14(2) }{ ls_ewaybill_irn_response-govt_response-ewbdt+17(2) }|.
+          ENDIF.
+          "EWaybill Validtill Date
+          IF ls_ewaybill_irn_response-govt_response-ewbvalidtill IS NOT INITIAL.
+            gs_irn-eb_valid_dt = |{ ls_ewaybill_irn_response-govt_response-ewbvalidtill+0(4) }{ ls_ewaybill_irn_response-govt_response-ewbvalidtill+5(2) }{ ls_ewaybill_irn_response-govt_response-ewbvalidtill+8(2) }{
+            ls_ewaybill_irn_response-govt_response-ewbvalidtill+11(2) }{ ls_ewaybill_irn_response-govt_response-ewbvalidtill+14(2) }{ ls_ewaybill_irn_response-govt_response-ewbvalidtill+17(2) }|.
+          ENDIF.
+
+          MODIFY zat_ct_irn FROM gs_irn.
+          PERFORM update_bill_doc_text.
+
+        ELSEIF ls_ewaybill_irn_response-govt_response-success = 'N'.
+          MOVE-CORRESPONDING ls_ewaybill_irn_response-govt_response-errordetails TO gt_error_log.
+          PERFORM disp_log.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form update_bill_doc_text
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM update_bill_doc_text .
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form update_ewaybill_part_b
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM update_ewaybill_part_b .
+  DATA : ls_ewb_prtb TYPE zewaybill_extend_response.
+  "SD
+  IF rb7 EQ abap_true.
+    SELECT SINGLE *
+      FROM zat_ct_irn
+      WHERE eb_no EQ @p_bewbno
+      INTO @DATA(ls_irn).
+    IF sy-subrc EQ 0.
+      CALL METHOD gr_api_provider->update_part_b_ewbill
+        EXPORTING
+          iv_gstin        = ls_irn-gst_no
+          iv_ewbillno     = p_bewbno
+*         iv_tcode        = p_btcode
+          iv_vehno        = p_bvehno
+          iv_fromplace    = p_bfplc
+          iv_fromstate    = p_bfst
+          iv_reasoncode   = p_brcod
+          iv_reasonremark = p_brem
+          iv_transdocno   = p_btdoc
+          iv_transmode    = p_btmod
+          iv_doc_no       = p_bdocno
+          iv_docdt        = p_bdocdt
+        IMPORTING
+          es_response     = ls_ewb_prtb.
+      IF ls_ewb_prtb-errors IS INITIAL. "03/09/2021
+*      ls_irn-eb_valid_dt = |{ ls_ewb_prtb-validupto+0(4) }{ ls_ewb_prtb-validupto+5(2) }{ ls_ewb_prtb-validupto+8(2) }{ ls_ewb_prtb-validupto+11(2) }{ ls_ewb_prtb-validupto+14(2) }{ ls_ewb_prtb-validupto+17(2) }|.
+        IF ls_ewb_prtb-validupto IS NOT INITIAL.
+          ls_irn-eb_valid_dt = |{ ls_ewb_prtb-validupto+6(4) }{ ls_ewb_prtb-validupto+3(2) }{ ls_ewb_prtb-validupto+0(2) }{ ls_ewb_prtb-validupto+11(2) }{ ls_ewb_prtb-validupto+14(2) }{ ls_ewb_prtb-validupto+17(2) }|.
+        ENDIF.
+        MODIFY zat_ct_irn FROM ls_irn.
+        MESSAGE 'EWay Bill Details has been updated' TYPE 'S'.
+      ELSE.
+        MOVE-CORRESPONDING ls_ewb_prtb-errors TO gt_error_log.
+*      APPEND gs_error_log TO gt_error_log.
+        PERFORM disp_log.
+      ENDIF.
+    ELSE.
+      MESSAGE 'No EWaybill Details found for given EWaybill Number' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+  ELSEIF rb9 EQ abap_true.
+    "DC
+    SELECT SINGLE *
+      FROM zat_dc_header
+      WHERE eway_bill EQ @p_bewbno
+      INTO @DATA(ls_dc).
+    IF sy-subrc EQ 0.
+      CALL METHOD gr_api_provider->update_part_b_ewbill
+        EXPORTING
+          iv_gstin        = ls_dc-seller_gst
+          iv_ewbillno     = p_bewbno
+*         iv_tcode        = p_btcode
+          iv_vehno        = p_bvehno
+          iv_fromplace    = p_bfplc
+          iv_fromstate    = p_bfst
+          iv_reasoncode   = p_brcod
+          iv_reasonremark = p_brem
+          iv_transdocno   = p_btdoc
+          iv_transmode    = p_btmod
+          iv_doc_no       = p_bdocno
+          iv_docdt        = p_bdocdt
+        IMPORTING
+          es_response     = ls_ewb_prtb.
+      IF ls_ewb_prtb-errors IS INITIAL. "03/09/2021
+*      ls_irn-eb_valid_dt = |{ ls_ewb_prtb-validupto+0(4) }{ ls_ewb_prtb-validupto+5(2) }{ ls_ewb_prtb-validupto+8(2) }{ ls_ewb_prtb-validupto+11(2) }{ ls_ewb_prtb-validupto+14(2) }{ ls_ewb_prtb-validupto+17(2) }|.
+        IF ls_ewb_prtb-validupto IS NOT INITIAL.
+          ls_dc-eb_valid_dt = |{ ls_ewb_prtb-validupto+6(4) }{ ls_ewb_prtb-validupto+3(2) }{ ls_ewb_prtb-validupto+0(2) }{ ls_ewb_prtb-validupto+11(2) }{ ls_ewb_prtb-validupto+14(2) }{ ls_ewb_prtb-validupto+17(2) }|.
+        ENDIF.
+        MODIFY zat_dc_header FROM ls_dc.
+        MESSAGE 'EWay Bill Details has been updated' TYPE 'S'.
+      ELSE.
+        MOVE-CORRESPONDING ls_ewb_prtb-errors TO gt_error_log.
+*      APPEND gs_error_log TO gt_error_log.
+        PERFORM disp_log.
+      ENDIF.
+    ELSE.
+      MESSAGE 'No EWaybill Details found for given EWaybill Number' TYPE 'S' DISPLAY LIKE 'E'.
+      LEAVE LIST-PROCESSING.
+    ENDIF.
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form download_ewbill
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM download_ewbill .
+  TYPES : BEGIN OF ty_binary,
+            binary_field(1000) TYPE c,
+          END OF ty_binary.
+  DATA : lv_content  TYPE xstring,
+         lt_hex_tab  TYPE STANDARD TABLE OF ty_binary,
+         lv_path     TYPE string,
+         lv_fname    TYPE string,
+         lv_filename TYPE string,
+         lv_filepath TYPE string,
+         lv_gstin    TYPE string.
+
+  SELECT SINGLE gst_no
+    FROM zat_ct_irn
+    WHERE eb_no EQ @p_dewbno
+    INTO @lv_gstin.
+
+  CALL METHOD gr_api_provider->download_ewbill_pdf
+    EXPORTING
+      iv_gstin    = lv_gstin
+      iv_ewbillno = p_dewbno
+      iv_ptype    = p_dptype
+    IMPORTING
+      es_content  = lv_content.
+
+  IF lv_content IS NOT INITIAL.
+    CALL FUNCTION 'SCMS_XSTRING_TO_BINARY'
+      EXPORTING
+        buffer     = lv_content
+      TABLES
+        binary_tab = lt_hex_tab.
+
+
+    lv_filename = |{ p_dewbno }_{ sy-datum }_{ sy-uzeit }.pdf|.
+
+
+    CALL METHOD cl_gui_frontend_services=>file_save_dialog
+      EXPORTING
+        default_extension         = 'PDF'
+        default_file_name         = lv_filename
+      CHANGING
+        filename                  = lv_fname
+        path                      = lv_path
+        fullpath                  = lv_filepath
+      EXCEPTIONS
+        cntl_error                = 1
+        error_no_gui              = 2
+        not_supported_by_gui      = 3
+        invalid_default_file_name = 4
+        OTHERS                    = 5.
+    IF sy-subrc <> 0.
+* Implement suitable error handling here
+    ENDIF.
+
+    CALL METHOD cl_gui_frontend_services=>gui_download
+      EXPORTING
+        filename                = lv_filepath
+        filetype                = 'BIN'
+      CHANGING
+        data_tab                = lt_hex_tab
+      EXCEPTIONS
+        file_write_error        = 1
+        no_batch                = 2
+        gui_refuse_filetransfer = 3
+        invalid_type            = 4
+        no_authority            = 5
+        unknown_error           = 6
+        header_not_allowed      = 7
+        separator_not_allowed   = 8
+        filesize_not_allowed    = 9
+        header_too_long         = 10
+        dp_error_create         = 11
+        dp_error_send           = 12
+        dp_error_write          = 13
+        unknown_dp_error        = 14
+        access_denied           = 15
+        dp_out_of_memory        = 16
+        disk_full               = 17
+        dp_timeout              = 18
+        file_not_found          = 19
+        dataprovider_exception  = 20
+        control_flush_error     = 21
+        not_supported_by_gui    = 22
+        error_no_gui            = 23
+        OTHERS                  = 24.
+    IF sy-subrc <> 0.
+* Implement suitable error handling here
+    ENDIF.
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form update_billing_header_text
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM update_billing_header_text USING p_tdid p_tdspras p_tdobj p_tdname p_line.
+  DATA : ls_header TYPE thead,
+         lt_lines  TYPE TABLE OF tline,
+         ls_lines  TYPE tline.
+
+  ls_header-tdid = p_tdid.
+  ls_header-tdspras = p_tdspras.
+  ls_header-tdobject = p_tdobj.
+  ls_header-tdname = p_tdname.
+
+  ls_lines-tdline = p_line.
+  APPEND ls_lines TO lt_lines.
+  CLEAR : ls_lines.
+
+  CALL FUNCTION 'SAVE_TEXT'
+    EXPORTING
+      header   = ls_header
+    TABLES
+      lines    = lt_lines
+    EXCEPTIONS
+      id       = 1
+      language = 2
+      name     = 3
+      object   = 4
+      OTHERS   = 5.
+  IF sy-subrc <> 0.
+* Implement suitable error handling here
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form update_transporter_id
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM update_transporter_id .
+  DATA : ls_resposne TYPE zewaybill_extend_response.
+
+  SELECT SINGLE *
+    FROM zat_ct_irn
+    WHERE eb_no EQ @p_bewbno
+    INTO @DATA(ls_irn).
+  IF sy-subrc EQ 0.
+    CALL METHOD gr_api_provider->update_ewbill_tid
+      EXPORTING
+        iv_gstin    = ls_irn-gst_no
+        iv_ewbillno = p_utewb
+        iv_tid      = p_uttcod
+      IMPORTING
+        es_response = ls_resposne.
+    IF ls_resposne-errors IS INITIAL. "03/09/2021
+*      ls_irn-eb_valid_dt = |{ ls_resposne-validupto+6(4) }{ ls_resposne-validupto+3(2) }{ ls_resposne-validupto+0(2) }{ ls_resposne-validupto+11(2) }{ ls_resposne-validupto+14(2) }{ ls_resposne-validupto+17(2) }|.
+*      MODIFY zat_ct_irn FROM ls_irn.
+      MESSAGE 'Transporter ID has been updated' TYPE 'S'.
+    ELSE.
+      MOVE-CORRESPONDING ls_resposne-errors TO gt_error_log.
+*      APPEND gs_error_log TO gt_error_log.
+      PERFORM disp_log.
+    ENDIF.
+  ELSE.
+    MESSAGE 'No EWaybill Details found for given EWaybill Number in Database Table' TYPE 'S' DISPLAY LIKE 'E'.
+    LEAVE LIST-PROCESSING.
+  ENDIF.
+ENDFORM.
+
+
+  
+       
