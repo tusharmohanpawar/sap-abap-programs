@@ -1,0 +1,1503 @@
+*&---------------------------------------------------------------------*
+*& Report  ZBOL0006_N                                                    *
+*& Listado de Bonos: Materiales Fabricados                             *
+*& Copia del ZBOL6 con cambio en la pantalla de selección              *
+*&---------------------------------------------------------------------*
+*& Abril 2001. Para los totales de producción tomamos los datos de     *
+*& bonos si el material no es de lectura automática + datos de         *
+*& pistolas de la tabla I_REPARTO si lectura automática (pistolas)     *
+*&---------------------------------------------------------------------*
+*& modificado el 5/03/02 para formato ALV                              *
+*& modificado el 18/11/2004 cabecera ALV                               *
+*&                                                                     *
+*&**********************************************************************
+REPORT  zbol0006_n LINE-SIZE 160 LINE-COUNT 60(0) MESSAGE-ID zb
+              NO STANDARD PAGE HEADING.
+
+INCLUDE zbol0006_top_n.
+
+SELECTION-SCREEN FUNCTION KEY 1.
+
+***SELECTION-SCREEN BEGIN OF BLOCK general_params WITH FRAME TITLE TEXT-t01.
+***PARAMETER: pg_werks MEMORY ID wrk LIKE zbono-zwerks OBLIGATORY. " Centro
+***SELECT-OPTIONS: sg_budat FOR blpk-budat OBLIGATORY DEFAULT sy-datum NO-EXTENSION, " Fecha "
+***                sg_matnr FOR mara-matnr, " Material
+***                sg_prdha FOR mara-prdha, " Jerarquía de producto
+***                sg_prgrp FOR pgmi-prgrp MATCHCODE OBJECT mat2, " nombre del grupo de productos
+***                sg_arbpl FOR rc68a-arbpl,
+***                sg_shift FOR tc37a-kaptprog
+***                        MATCHCODE OBJECT ztur,    " Turno
+***                sg_uet FOR zuets-znuuet.
+***SELECTION-SCREEN END OF BLOCK general_params.
+
+SELECTION-SCREEN BEGIN OF TABBED BLOCK zselect FOR 16 LINES.
+
+  SELECTION-SCREEN TAB (20)       z9001
+    USER-COMMAND   z9001
+    DEFAULT SCREEN 9001.
+
+  SELECTION-SCREEN TAB (20)       z9002
+    USER-COMMAND   z9002
+    DEFAULT SCREEN 9002.
+
+  SELECTION-SCREEN TAB (20)       z9003
+    USER-COMMAND   z9003
+    DEFAULT SCREEN 9003.
+
+  SELECTION-SCREEN TAB (28)       z9004
+    USER-COMMAND   z9004
+    DEFAULT SCREEN 9004.
+
+  SELECTION-SCREEN TAB (20)       z9000
+    USER-COMMAND   z9000
+    DEFAULT SCREEN 9000.
+
+  SELECTION-SCREEN TAB (20)       z9006
+    USER-COMMAND   z9006
+    DEFAULT SCREEN 9006.
+
+  SELECTION-SCREEN TAB (20)       z9007
+    USER-COMMAND   z9007
+    DEFAULT SCREEN 9007.
+
+SELECTION-SCREEN END OF BLOCK zselect.
+
+"Pestaña 9001 --> LISTADO PRODUCCIÓN
+SELECTION-SCREEN BEGIN OF SCREEN 9001 AS SUBSCREEN.
+  SELECTION-SCREEN BEGIN OF BLOCK blsel WITH FRAME TITLE TEXT-076.
+    "Parámetros de selección / Selection parameters
+    PARAMETERS: pp_werks MEMORY ID wrk LIKE zbono-zwerks OBLIGATORY. " Centro
+    SELECT-OPTIONS: sp_budat FOR blpk-budat OBLIGATORY DEFAULT sy-datum NO-EXTENSION, " Fecha "
+                    sp_bldat FOR mkpf-bldat,
+                    sp_cputm FOR i_reparto-cputm,
+                    sp_matnr FOR mara-matnr, " Material
+                    sp_prdha FOR mara-prdha, " Jerarquía de producto
+                    sp_cust FOR zfipnclientes-cliente, "Cliente
+                    sp_prgrp FOR pgmi-prgrp MATCHCODE OBJECT mat2, " nombre del grupo de productos
+                    sp_arbpl FOR rc68a-arbpl,
+                    sp_shift FOR tc37a-kaptprog
+                            MATCHCODE OBJECT ztur,    " Turno
+                    sp_uet FOR zuets-znuuet,
+                    sp_code FOR sy-tcode.
+    "SELECTION-SCREEN: BEGIN OF LINE.
+    PARAMETERS: pp_pp03 AS CHECKBOX DEFAULT 'X'.
+    "SELECTION-SCREEN: END OF LINE.
+    PARAMETERS: pp_layou LIKE disvariant-variant.
+  SELECTION-SCREEN END OF BLOCK blsel.
+
+SELECTION-SCREEN END OF SCREEN 9001.
+
+"Pestaña 9002 --> LISTADO EFICIENCIAS
+SELECTION-SCREEN BEGIN OF SCREEN 9002 AS SUBSCREEN.
+  SELECTION-SCREEN BEGIN OF BLOCK blsel2 WITH FRAME TITLE TEXT-076.
+    "Parámetros de selección / Selection parameters
+    PARAMETERS: pe_werks MEMORY ID wrk LIKE zbono-zwerks OBLIGATORY. " Centro
+    SELECT-OPTIONS: se_budat FOR blpk-budat OBLIGATORY DEFAULT sy-datum NO-EXTENSION, " Fecha
+                    se_matnr FOR mara-matnr, " Material
+                    se_prdha FOR mara-prdha, " Jerarquía de producto
+                    se_cust FOR zfipnclientes-cliente, "Cliente
+                    se_prgrp FOR pgmi-prgrp MATCHCODE OBJECT mat2, " nombre del grupo de productos
+                    se_arbpl FOR crhd-arbpl, " Puesto de trabajo
+                    se_shift FOR tc37a-kaptprog
+                             MATCHCODE OBJECT ztur, " Turno
+                    se_uet FOR zuets-znuuet. " UET
+    PARAMETERS: pe_pp03 AS CHECKBOX DEFAULT 'X'.
+    PARAMETERS: pe_layou LIKE disvariant-variant.
+  SELECTION-SCREEN END OF BLOCK blsel2.
+
+*PARAMETERS: alv_e   LIKE disvariant-variant.
+
+SELECTION-SCREEN END OF SCREEN 9002.
+
+"Pestaña 9003 --> LISTADO TIEMPOS
+SELECTION-SCREEN BEGIN OF SCREEN 9003 AS SUBSCREEN.
+  SELECTION-SCREEN BEGIN OF BLOCK blsel3 WITH FRAME TITLE TEXT-076.
+    "Parámetros de selección / Selection parameters
+    PARAMETERS: pt_werks MEMORY ID wrk LIKE zbono-zwerks OBLIGATORY. " Centro
+    SELECT-OPTIONS: st_budat FOR blpk-budat OBLIGATORY DEFAULT sy-datum NO-EXTENSION, " Fecha
+                    st_arbpl FOR crhd-arbpl, " Puesto de trabajo
+                    st_shift FOR tc37a-kaptprog
+                             MATCHCODE OBJECT ztur, " Turno
+                    st_uet FOR zuets-znuuet, " UET
+                    st_pernr FOR ztpbon-zpernr. "Empleado
+    PARAMETERS: pt_layou LIKE disvariant-variant.
+  SELECTION-SCREEN END OF BLOCK blsel3.
+
+  SELECTION-SCREEN BEGIN OF BLOCK blratio3 WITH FRAME TITLE TEXT-079.
+    PARAMETERS: pt_hours RADIOBUTTON GROUP gt2 DEFAULT 'X' , "Mostrar horas
+                pt_pc    RADIOBUTTON GROUP gt2, "Mostrar %Horas
+                pt_ho_pc RADIOBUTTON GROUP gt2. "Mostrar Horas y %
+  SELECTION-SCREEN END OF BLOCK blratio3.
+
+SELECTION-SCREEN END OF SCREEN 9003.
+
+"Pestaña 9004 --> LISTADO CUADRE PRESENCIA
+SELECTION-SCREEN BEGIN OF SCREEN 9004 AS SUBSCREEN.
+  SELECTION-SCREEN BEGIN OF BLOCK blsel4 WITH FRAME TITLE TEXT-076.
+    "Parámetros de selección / Selection parameters
+    PARAMETERS: ph_werks MEMORY ID wrk LIKE zbono-zwerks OBLIGATORY. " Centro
+    SELECT-OPTIONS: sh_zisdd FOR zbono-zisdd OBLIGATORY DEFAULT sy-datlo NO-EXTENSION, " Fecha
+                    sh_uet FOR zbono-znuuet, " UET
+                    sh_pernr FOR ztpbon-zpernr. "Empleado
+
+    PARAMETERS: ph_tdiff TYPE i DEFAULT 4. " Tiempo diferencia
+    PARAMETERS: p_exclud TYPE c DEFAULT space NO-DISPLAY. "AS CHECKBOX DEFAULT space.
+  SELECTION-SCREEN END OF BLOCK blsel4.
+
+  SELECTION-SCREEN BEGIN OF BLOCK blgroup4 WITH FRAME TITLE TEXT-077.
+    "Niveles de Agrupación / Grouping levels
+    SELECTION-SCREEN: BEGIN OF LINE,
+    PUSHBUTTON 1(8)  ph_all USER-COMMAND ph_all,
+    PUSHBUTTON 9(8)  ph_empty USER-COMMAND ph_empty.
+    SELECTION-SCREEN END OF LINE.
+    PARAMETERS: ph_uet   AS CHECKBOX DEFAULT 'X', " UET / UET
+                ph_pernr AS CHECKBOX DEFAULT 'X'. " Nº Empleado
+    PARAMETERS: ph_layou LIKE disvariant-variant.
+  SELECTION-SCREEN END OF BLOCK blgroup4.
+
+SELECTION-SCREEN END OF SCREEN 9004.
+
+"Pestaña 9006 --> LISTADO CONTROL DE ERRORES
+SELECTION-SCREEN BEGIN OF SCREEN 9006 AS SUBSCREEN.
+  SELECTION-SCREEN BEGIN OF BLOCK blsel6 WITH FRAME TITLE TEXT-076.
+    "Parámetros de selección / Selection parameters
+    PARAMETERS: pc_werks MEMORY ID wrk LIKE zbono-zwerks OBLIGATORY. " Centro
+    SELECT-OPTIONS: sc_ersda FOR affw-ersda OBLIGATORY NO-EXTENSION.
+
+  SELECTION-SCREEN END OF BLOCK blsel6.
+
+  SELECTION-SCREEN BEGIN OF BLOCK blgroup6 WITH FRAME TITLE TEXT-104.
+    SELECTION-SCREEN SKIP.
+    SELECTION-SCREEN: BEGIN OF LINE.
+      PARAMETERS p_cogi LIKE affw-rmzhl.
+      SELECTION-SCREEN: COMMENT 10(40) TEXT-e01,
+      PUSHBUTTON 50(15)  pc_cogi USER-COMMAND pc_cogi.
+    SELECTION-SCREEN END OF LINE.
+    SELECTION-SCREEN SKIP.
+    SELECTION-SCREEN SKIP.
+    SELECTION-SCREEN: COMMENT 1(60) TEXT-e08.
+    SELECTION-SCREEN: BEGIN OF LINE.
+      PARAMETERS p_idoc_p LIKE affw-rmzhl.
+      SELECTION-SCREEN: COMMENT 10(40) TEXT-e02,
+      PUSHBUTTON 50(15) pc_prod USER-COMMAND pc_prod.
+    SELECTION-SCREEN END OF LINE.
+    SELECTION-SCREEN: BEGIN OF LINE.
+      PARAMETERS p_idoc_h LIKE affw-rmzhl.
+      SELECTION-SCREEN: COMMENT 10(40) TEXT-e03,
+      PUSHBUTTON 50(15)  pc_prhu USER-COMMAND pc_prhu.
+    SELECTION-SCREEN END OF LINE.
+    SELECTION-SCREEN: BEGIN OF LINE.
+      PARAMETERS p_idoc_t LIKE affw-rmzhl.
+      SELECTION-SCREEN: COMMENT 10(40) TEXT-e04,
+      PUSHBUTTON 50(15)  pc_bont USER-COMMAND pc_bont.
+    SELECTION-SCREEN END OF LINE.
+    SELECTION-SCREEN: BEGIN OF LINE.
+      PARAMETERS p_idoc_m LIKE affw-rmzhl.
+      SELECTION-SCREEN: COMMENT 10(40) TEXT-e07,
+      PUSHBUTTON 50(15)  pc_bonm USER-COMMAND pc_bonm.
+    SELECTION-SCREEN END OF LINE.
+    SELECTION-SCREEN SKIP.
+    SELECTION-SCREEN: BEGIN OF LINE.
+
+      SELECTION-SCREEN: COMMENT 10(40) TEXT-e05,
+      PUSHBUTTON 50(15)  pc_check USER-COMMAND pc_check.
+    SELECTION-SCREEN END OF LINE.
+  SELECTION-SCREEN END OF BLOCK blgroup6.
+
+SELECTION-SCREEN END OF SCREEN 9006.
+
+"Pestaña 9007 --> LISTADO MEJORA BOM/MÉTODO
+SELECTION-SCREEN BEGIN OF SCREEN 9007 AS SUBSCREEN.
+  SELECTION-SCREEN BEGIN OF BLOCK blsel7 WITH FRAME TITLE TEXT-076.
+    "Parámetros de selección / Selection parameters
+    PARAMETERS: pi_werks MEMORY ID wrk LIKE zbono-zwerks OBLIGATORY. " Centro
+    SELECT-OPTIONS: si_budat FOR blpk-budat OBLIGATORY DEFAULT sy-datum NO-EXTENSION, " Fecha
+                    si_matnr FOR mara-matnr, " Material
+                    si_prdha FOR mara-prdha, " Jerarquía de producto
+                    si_cust FOR zfipnclientes-cliente, "Cliente
+                    si_prgrp FOR pgmi-prgrp MATCHCODE OBJECT mat2, " nombre del grupo de productos
+                    si_arbpl FOR crhd-arbpl, " Puesto de trabajo
+                    si_shift FOR tc37a-kaptprog
+                             MATCHCODE OBJECT ztur, " Turno
+                    si_uet FOR zuets-znuuet. " UET
+    "PARAMETERS: pe_pp03 AS CHECKBOX DEFAULT 'X'.
+    PARAMETERS: pi_layou LIKE disvariant-variant.
+  SELECTION-SCREEN END OF BLOCK blsel7.
+  SELECTION-SCREEN BEGIN OF BLOCK blse18 WITH FRAME.
+*PARAMETERS: p_metimp AS CHECKBOX DEFAULT 'X',
+*            p_bomimp AS CHECKBOX DEFAULT 'X'.
+    PARAMETERS: p_metimp RADIOBUTTON GROUP grui DEFAULT 'X',
+                p_bomimp RADIOBUTTON GROUP grui.
+  SELECTION-SCREEN END OF BLOCK blse18.
+SELECTION-SCREEN END OF SCREEN 9007.
+
+SELECTION-SCREEN BEGIN OF SCREEN 9000 AS SUBSCREEN.
+************************************************************************
+* PARAMETROS
+************************************************************************
+  PARAMETERS p_centro MEMORY ID wrk LIKE zbono-zwerks OBLIGATORY.
+  SELECT-OPTIONS s_fecha  FOR mkpf-budat OBLIGATORY DEFAULT sy-datum NO-EXTENSION.
+  SELECT-OPTIONS s_matnr  FOR mara-matnr." Material
+  SELECT-OPTIONS s_jerar  FOR mara-prdha." Jerarquía de producto
+  SELECT-OPTIONS s_uet    FOR zuets-znuuet.         " U.E.T.
+  SELECT-OPTIONS s_turno  FOR tc37a-kaptprog
+                          MATCHCODE OBJECT ztur.    " Turno
+  SELECT-OPTIONS s_bldat  FOR mkpf-bldat.
+  SELECT-OPTIONS s_cputm  FOR i_reparto-cputm.      " Hora
+*Mod.Javi Arce.Nov09.SDR407-Unificación de Causas de Calidad
+  SELECT-OPTIONS s_motivo FOR trug-grund
+*                        matchcode object zscr    " Motivo de defecto
+                          .
+*End Mod.Javi Arce.Nov09.
+  SELECT-OPTIONS s_cetra  FOR rc68a-arbpl.          " Centro de trabajo
+  SELECT-OPTIONS s_secci  FOR rc68h-hname.          " Sección
+  SELECT-OPTIONS s_cali   FOR zqbono-zcalid.        " Calidad
+  SELECT-OPTIONS s_opera  FOR rkechar-rkechar07
+                          MATCHCODE OBJECT zope.    " Operación
+  SELECT-OPTIONS s_grupo  FOR pgmi-prgrp
+                          MATCHCODE OBJECT mat2.    " Operación
+  SELECT-OPTIONS s_pernr FOR rmrp-pernr.
+  PARAMETERS: bonos(1) .
+
+  PARAMETERS p_todas RADIOBUTTON GROUP gru1.        " Todas operaciones
+  PARAMETERS p_final RADIOBUTTON GROUP gru1 DEFAULT 'X'.        " Operaciones finales
+
+  PARAMETERS : p_ruta  LIKE rlgrap-filename  NO-DISPLAY.
+  PARAMETERS : p_minu  TYPE eecic_ch_minutes NO-DISPLAY.
+  PARAMETERS: pid(10) NO-DISPLAY.
+
+SELECTION-SCREEN END OF SCREEN 9000.
+
+
+
+"BLOQUES COMUNES A VARIAS PESTAÑAS
+
+"Agrupación de valores
+SELECTION-SCREEN BEGIN OF BLOCK group_by WITH FRAME TITLE TEXT-077.
+  SELECTION-SCREEN: BEGIN OF LINE,
+  PUSHBUTTON 1(8)  all USER-COMMAND all MODIF ID t13,
+  PUSHBUTTON 9(8)  empty USER-COMMAND empty MODIF ID t13.
+  SELECTION-SCREEN END OF LINE.
+  PARAMETERS: p_wkhie AS CHECKBOX DEFAULT 'X' MODIF ID t13, " Jerarquía Puesto de trabajo / Work center Hierarchy
+              p_grwkc AS CHECKBOX DEFAULT 'X' MODIF ID t13, " Puesto de trabajo / Work center
+              p_molde AS CHECKBOX DEFAULT 'X' MODIF ID t13, " Molde
+              p_grshf AS CHECKBOX DEFAULT 'X' MODIF ID t13, " Turno / Shift
+              p_gruet AS CHECKBOX DEFAULT 'X' MODIF ID t13, " UET / UET
+              p_grprg AS CHECKBOX DEFAULT 'X' MODIF ID t13, " Grupo de Productos
+              p_grhie AS CHECKBOX DEFAULT 'X' MODIF ID t13, " Jerarquía de produto / Product hierarchy
+              p_grcus AS CHECKBOX DEFAULT 'X' MODIF ID t13, " Cliente
+              p_grmat AS CHECKBOX DEFAULT 'X' MODIF ID t13, " Material / Material
+              p_opera AS CHECKBOX DEFAULT 'X' MODIF ID t13, " Operacion / Operation
+              p_grbat AS CHECKBOX DEFAULT 'X' MODIF ID t13, " Lote / Batch
+              p_grdoc AS CHECKBOX DEFAULT 'X' MODIF ID t13, " Documento Material / Material document
+              p_pernr AS CHECKBOX DEFAULT '' MODIF ID t13. " Empleado
+SELECTION-SCREEN END OF BLOCK group_by.
+
+"Detalle de Fechas
+SELECTION-SCREEN BEGIN OF BLOCK bldate WITH FRAME TITLE TEXT-078.
+  PARAMETERS: p_grmon RADIOBUTTON GROUP g1 MODIF ID t14,
+              p_grwee RADIOBUTTON GROUP g1 MODIF ID t14,
+              p_grday RADIOBUTTON GROUP g1 DEFAULT 'X' MODIF ID t14,
+              p_grnin RADIOBUTTON GROUP g1 MODIF ID t14.
+SELECTION-SCREEN END OF BLOCK bldate.
+
+
+SELECTION-SCREEN BEGIN OF BLOCK blratio WITH FRAME TITLE TEXT-079.
+  PARAMETERS: pp_price RADIOBUTTON GROUP g2 MODIF ID tb1, "Mes
+              pp_piece RADIOBUTTON GROUP g2 DEFAULT 'X' MODIF ID tb1.
+SELECTION-SCREEN END OF BLOCK blratio.
+
+SELECTION-SCREEN BEGIN OF BLOCK bldetail WITH FRAME TITLE TEXT-080.
+  PARAMETERS: pp_all   RADIOBUTTON GROUP g3 DEFAULT 'X' MODIF ID tb1,
+              pp_total RADIOBUTTON GROUP g3 MODIF ID tb1,
+*            p_punto RADIOBUTTON GROUP g3,
+              pp_auto  RADIOBUTTON GROUP g3 MODIF ID tb1,
+              pp_setup RADIOBUTTON GROUP g3 MODIF ID tb1,
+              pp_prove RADIOBUTTON GROUP g3 MODIF ID tb1,
+              pp_produ RADIOBUTTON GROUP g3 MODIF ID tb1.
+
+SELECTION-SCREEN END OF BLOCK bldetail.
+
+SELECTION-SCREEN BEGIN OF BLOCK blfile WITH FRAME TITLE TEXT-085.
+  PARAMETERS : p_ruta_1  LIKE rlgrap-filename MODIF ID tb1.
+  PARAMETERS: p_tipo TYPE zfile_pp DEFAULT 'CSV' MODIF ID tb1.
+  PARAMETERS : p_file_1 AS CHECKBOX MODIF ID tb1.
+  PARAMETERS : p_rep AS CHECKBOX MODIF ID tb1.
+  PARAMETERS : pp_minu  TYPE eecic_ch_minutes MODIF ID tb1.
+SELECTION-SCREEN END OF BLOCK blfile.
+
+
+SELECTION-SCREEN BEGIN OF BLOCK tchr WITH FRAME TITLE TEXT-tch.
+  SELECT-OPTIONS: s_prdty FOR cawn-atwrt MODIF ID t12,
+                  s_linty FOR cawn-atwrt MODIF ID t12,
+                  s_ton FOR cawn-atwrt MODIF ID t12,
+                  s_subtec FOR cawn-atwrt MODIF ID t12.
+  PARAMETERS: p_grprty AS CHECKBOX MODIF ID t12,
+              p_grlnty AS CHECKBOX MODIF ID t12,
+              p_grton  AS CHECKBOX MODIF ID t12,
+              p_grsubt AS CHECKBOX MODIF ID t12.
+  SELECTION-SCREEN SKIP.
+  SELECT-OPTIONS: s_prtoo FOR cawn-atwrt MODIF ID t12,
+                  s_nrsr FOR cawn-atwrt MODIF ID t12.
+  PARAMETERS: p_grtopr AS CHECKBOX MODIF ID t12,
+              p_grnrsr AS CHECKBOX MODIF ID t12.
+SELECTION-SCREEN END OF BLOCK tchr.
+
+SELECTION-SCREEN: BEGIN OF BLOCK marco1 WITH FRAME TITLE TEXT-061.
+  SELECTION-SCREEN: BEGIN OF LINE.
+    SELECTION-SCREEN COMMENT 1(45) TEXT-063 MODIF ID tb0.
+    PARAMETERS p_op1 RADIOBUTTON GROUP gru2 MODIF ID tb0. "Listado normal
+  SELECTION-SCREEN: END OF LINE.
+  SELECTION-SCREEN: BEGIN OF LINE.
+    SELECTION-SCREEN COMMENT 1(45) TEXT-062 MODIF ID tb0.
+    PARAMETERS p_op2 RADIOBUTTON GROUP gru2 DEFAULT 'X' MODIF ID tb0. "Lista ALV
+  SELECTION-SCREEN: END OF LINE.
+  PARAMETERS r_single RADIOBUTTON GROUP rad1 DEFAULT 'X' MODIF ID tb0.
+  PARAMETERS r_cumul  RADIOBUTTON GROUP rad1 MODIF ID tb0. "DEFAULT 'X'.
+  PARAMETERS: alv_def     LIKE disvariant-variant MODIF ID tb0.
+SELECTION-SCREEN: END OF BLOCK marco1.
+
+SELECTION-SCREEN: BEGIN OF BLOCK marco2 WITH FRAME TITLE TEXT-068.
+  PARAMETERS: p_expe AS CHECKBOX DEFAULT ' ' MODIF ID tb0.
+  SELECT-OPTIONS s_mfrgr FOR marc-mfrgr MODIF ID tb0.  "Grupo de porte (venta-no venta).
+  SELECT-OPTIONS s_sobsl FOR marc-sobsl MODIF ID tb0.  "Clase de aprovisionamiento.
+  PARAMETERS: datr AS CHECKBOX MODIF ID tb0.
+SELECTION-SCREEN: END OF BLOCK marco2.
+
+
+PARAMETERS: p_zgicap(1) DEFAULT ' ',
+            p_import    DEFAULT '' NO-DISPLAY,
+            p_seltab(5) DEFAULT space.
+
+************************************************************************
+* Rangos de selección
+************************************************************************
+RANGES:
+  s_arbpl FOR crhd-arbpl.              "Rango de puestos de trabajo
+DATA: lv_ucomm TYPE sy-ucomm. " UCOMM para pasar al evento AT SELECTION-SCREEN OUTPUT la dynpro que han seleccionado
+************************************************************************
+* Logica de Procesos
+************************************************************************
+*Mod.Javi Arce.Nov09.SDR407-Unificación de Causas de Calidad
+INITIALIZATION.
+  PERFORM captura.
+  PERFORM f_set_help_icon.
+  DATA: v_texto1(8).
+  v_texto1 = '@B_MRKA@'.
+  MOVE v_texto1 TO all.
+  MOVE v_texto1 TO ph_all.
+
+  v_texto1 = '@B_MRKD@'.
+  MOVE v_texto1 TO empty.
+  MOVE v_texto1 TO ph_empty.
+
+
+  z9000 = TEXT-070.
+  z9001 = TEXT-071.
+  z9002 = TEXT-072.
+  z9003 = TEXT-a07.
+  z9004 = TEXT-103.
+  z9006 = TEXT-104.
+  z9007 = TEXT-105.
+
+  DATA: ztab1 LIKE sy-ucomm.
+  IF sy-batch IS INITIAL.
+    GET PARAMETER ID 'ZBOL0006_N' FIELD ztab1.
+  ELSE.
+    ztab1 = 'Z9001'.
+  ENDIF.
+  IF ztab1 IS INITIAL.
+
+    SELECT SINGLE *
+    FROM zhu0003 INTO ls_zhu0003
+    WHERE repid = 'ZBOL0006_N'
+      AND tdato = 'OPT'
+      AND nivor = space
+      AND nivel = 3.
+    IF sy-subrc EQ 0.
+      ztab1 = ls_zhu0003-valor.
+    ELSE.
+      ztab1 = 'Z9001'.
+    ENDIF.
+    SET PARAMETER ID 'ZBOL0006_N' FIELD ztab1.
+  ENDIF.
+
+  CONCATENATE '@FC@' 'Check' INTO pc_check SEPARATED BY space.
+
+  GET PARAMETER ID 'WRK' FIELD pc_werks.
+  IF sc_ersda[] IS INITIAL.
+    DATA: d_date_low LIKE sy-datum.
+    d_date_low = sy-datlo.
+*    CALL FUNCTION 'MONTH_PLUS_DETERMINE' "Miramos datos desde el mes anterior
+*      EXPORTING
+*        months  = -1 "Restamos 1 meses
+*        olddate = sy-datlo
+*      IMPORTING
+*        newdate = d_date_low.
+    d_date_low+6(2) = '01'.
+    sc_ersda-option = 'BT'.
+    sc_ersda-sign = 'I'.
+    sc_ersda-low = d_date_low.
+    sc_ersda-high = sy-datlo.
+    COLLECT sc_ersda.
+  ENDIF.
+
+  IF ztab1 EQ 'Z9000'.
+*    MESSAGE I232(ZHU) WITH text-086 text-087 text-088 space DISPLAY LIKE 'E'.
+    zselect-prog = sy-repid.
+    zselect-dynnr = 9000.
+    zselect-activetab = 'Z9000'.
+  ELSEIF ztab1 EQ 'Z9001'.
+    zselect-prog = sy-repid.
+    zselect-dynnr = 9001.
+    zselect-activetab = 'Z9001'.
+  ELSEIF ztab1 EQ 'Z9002'.
+    zselect-prog = sy-repid.
+    zselect-dynnr = 9002.
+    zselect-activetab = 'Z9002'.
+  ELSEIF ztab1 EQ 'Z9003'.
+    zselect-prog = sy-repid.
+    zselect-dynnr = 9003.
+    zselect-activetab = 'Z9003'.
+  ELSEIF ztab1 EQ 'Z9004'.
+    zselect-prog = sy-repid.
+    zselect-dynnr = 9004.
+    zselect-activetab = 'Z9004'.
+  ELSEIF ztab1 EQ 'Z9006'.
+    zselect-prog = sy-repid.
+    zselect-dynnr = 9006.
+    zselect-activetab = 'Z9006'.
+    PERFORM f_get_errors.
+  ELSEIF ztab1 EQ 'Z9007'.
+    zselect-prog = sy-repid.
+    zselect-dynnr = 9007.
+    zselect-activetab = 'Z9007'.
+    "PERFORM f_get_improvement.
+  ENDIF.
+
+  PERFORM f_activate_parameters.
+
+
+  PERFORM captura.
+
+
+
+AT SELECTION-SCREEN ON VALUE-REQUEST FOR alv_def.
+  PERFORM alv_f4 USING ''.
+
+* INI CSDPASAPD-1026
+AT SELECTION-SCREEN ON VALUE-REQUEST FOR pp_layou.
+  PERFORM alv_f4_lay USING sy-cprog pp_layou.
+* FIN CSDPASAPD-1026
+
+* INI CSDPASAPD-1271
+AT SELECTION-SCREEN ON VALUE-REQUEST FOR pe_layou.
+  PERFORM alv_f4_lay USING sy-cprog pe_layou.
+
+AT SELECTION-SCREEN ON VALUE-REQUEST FOR pt_layou.
+  PERFORM alv_f4_lay USING sy-cprog pt_layou.
+
+AT SELECTION-SCREEN ON VALUE-REQUEST FOR ph_layou.
+  PERFORM alv_f4_lay USING sy-cprog ph_layou.
+* FIN CSDPASAPD-1271
+
+*AT SELECTION-SCREEN ON VALUE-REQUEST FOR alv_p.
+*  PERFORM alv_f4 USING 'P'.
+
+*AT SELECTION-SCREEN ON VALUE-REQUEST FOR alv_e.
+*  PERFORM alv_f4 USING 'E'.
+
+AT SELECTION-SCREEN ON VALUE-REQUEST FOR s_motivo-low.
+  PERFORM get_motivos.
+  PERFORM f4_help_motivos USING 'LOW'.
+
+AT SELECTION-SCREEN ON VALUE-REQUEST FOR s_motivo-high.
+  PERFORM get_motivos.
+  PERFORM f4_help_motivos USING 'HIGH'.
+*End Mod.Javi Arce.Nov09.
+
+AT SELECTION-SCREEN OUTPUT.
+  PERFORM f_activate_parameters.
+
+AT SELECTION-SCREEN.
+
+  CHECK sy-dynnr = 1000.
+*  PERFORM f_activate_parameters.
+  lv_ucomm = sy-ucomm.
+  ADD 1 TO lv_conta.
+  CASE sy-ucomm.
+    WHEN 'CARGAR'.
+*      SUBMIT zppmf12 AND RETURN.
+    WHEN 'Z9000'.
+      IF lv_conta = '1'.
+        MESSAGE i232(zhu) WITH TEXT-086 TEXT-087 TEXT-088 space." DISPLAY LIKE 'I'.
+      ELSE.
+        CLEAR lv_conta.
+      ENDIF.
+      SET PARAMETER ID 'ZBOL0006' FIELD sy-ucomm.
+      CLEAR: sy-ucomm.
+    WHEN 'Z9001' OR 'Z9002' OR 'Z9003' OR 'Z9004' OR 'Z9007'.
+      SET PARAMETER ID 'ZBOL0006_N' FIELD sy-ucomm.
+      CLEAR sy-ucomm.
+    WHEN 'Z9006'.
+      SET PARAMETER ID 'ZBOL0006_N' FIELD sy-ucomm.
+      PERFORM f_get_errors.
+      CLEAR sy-ucomm.
+    WHEN 'ALL'.
+      GET PARAMETER ID 'ZBOL0006_N' FIELD lv_seltab.
+      CLEAR sy-ucomm.
+      CASE lv_seltab.
+        WHEN 'Z9001' OR space.
+          p_wkhie = abap_true.
+          p_grwkc = abap_true.
+          p_grshf = abap_true.
+          p_gruet = abap_true.
+          p_molde = abap_true.
+          p_grprg = abap_true.
+          p_grhie = abap_true.
+          p_grcus = abap_true.
+          p_grmat = abap_true.
+          p_grbat = abap_true.
+          p_opera = abap_true.
+          p_grdoc = abap_true.
+          p_pernr = space.
+        WHEN 'Z9002'.
+          p_wkhie = abap_true.
+          p_grwkc = abap_true.
+          p_grshf = abap_true.
+          p_gruet = abap_true.
+          p_molde = abap_true.
+          p_grprg = abap_true.
+          p_grhie = abap_true.
+          p_grcus = abap_true.
+          p_grmat = abap_true.
+          p_grbat = abap_true.
+          p_opera = space.
+          p_grdoc = space.
+          p_pernr = space.
+        WHEN 'Z9003'.
+          p_wkhie = abap_true.
+          p_grwkc = abap_true.
+          p_grshf = abap_true.
+          p_gruet = abap_true.
+          p_molde = space.
+          p_grprg = space.
+          p_grhie = space.
+          p_grcus = space.
+          p_grmat = space.
+          p_grbat = space.
+          p_opera = space.
+          p_grdoc = space.
+          p_pernr = abap_true.
+        WHEN 'Z9007'.
+          p_wkhie = abap_true.
+          p_grwkc = abap_true.
+          p_grshf = space.
+          p_gruet = space.
+          p_molde = space.
+          p_grprg = space.
+          p_grhie = abap_true.
+          p_grcus = space.
+          p_grmat = abap_true.
+          p_grbat = space.
+          p_opera = abap_true.
+          p_grdoc = space.
+          p_pernr = space.
+      ENDCASE.
+
+    WHEN 'EMPTY'.
+      CLEAR: sy-ucomm,
+             p_wkhie,
+             p_grwkc,
+             p_grshf,
+             p_gruet,
+             p_molde,
+             p_grprg,
+             p_grhie,
+             p_grcus,
+             p_grmat,
+             p_grbat,
+             p_opera,
+             p_grdoc,
+             p_pernr.
+    WHEN 'PH_ALL'.
+      CLEAR sy-ucomm.
+      ph_uet = 'X'.
+      ph_pernr = 'X'.
+    WHEN 'PH_EMPTY'.
+      CLEAR sy-ucomm.
+      ph_uet = ''.
+      ph_pernr = ''.
+    WHEN 'PC_COGI'.
+*      Begin of modification, DEVELOP05, 04/03/2025, WSBUP-450
+      AUTHORITY-CHECK OBJECT 'S_TCODE'
+                  ID 'TCD' FIELD 'COGI'.
+*      IF sy-subrc EQ 0.
+*        SUBMIT coruaffw AND RETURN
+*          WITH s_werks EQ pc_werks
+*          WITH p_datuv EQ sc_ersda-low
+*          WITH p_datub EQ sc_ersda-high.
+*      ELSE.
+*        MESSAGE e632(53) WITH 'COGI'. "53  632 You have no authorization for transaction &
+*      ENDIF.
+    WHEN 'PC_PROD' OR 'PC_PRHU' OR 'PC_BONT' OR 'PC_BONM'.
+      DATA: lv_mestyp TYPE edi_mestyp.
+      CASE sy-ucomm.
+        WHEN 'PC_PROD'.
+          lv_mestyp = 'ZPRODUC'.
+        WHEN 'PC_PRHU'.
+          lv_mestyp = 'ZPRODHU'.
+        WHEN 'PC_BONT'.
+          lv_mestyp = 'ZBONOST'.
+        WHEN 'PC_BONM'.
+          lv_mestyp = 'ZBONOSM'.
+      ENDCASE.
+      AUTHORITY-CHECK OBJECT 'S_TCODE'
+                  ID 'TCD' FIELD 'ZSDLPP'.
+
+*      IF sy-subrc EQ 0.
+*        RANGES rg_status  FOR edidc-status.
+*        REFRESH rg_status.
+*        rg_status-option = 'EQ'.
+*        rg_status-sign = 'I'.
+*        rg_status-low = '51'.
+*        APPEND rg_status.
+*        rg_status-low = '56'.
+*        APPEND rg_status.
+*        SUBMIT zsdlied1 AND RETURN
+*          WITH vkorg EQ pc_werks
+*          WITH credat  IN sc_ersda
+*          WITH status  IN rg_status
+*          WITH mestyp = lv_mestyp.
+*      ELSE.
+*        MESSAGE e632(53) WITH 'ZSDLPP'. "53  632 You have no authorization for transaction &
+*      ENDIF.
+*      End of modification, DEVELOP05, 04/03/2025, WSBUP-450
+    WHEN 'PC_CHECK'.
+      RANGES: rg_matnr_clear FOR mara-matnr,
+              rg_prdha_clear FOR mara-prdha,
+              rg_prgrp_clear FOR pgmi-prgrp,
+              rg_arbpl_clear FOR rc68a-arbpl,
+              rg_shift_clear FOR tc37a-kaptprog,
+              rg_uet_clear FOR zuets-znuuet.
+      SUBMIT zbol0006_n
+        "Parámetros
+        "--Producción
+        WITH pp_werks EQ pp_werks
+        WITH sp_budat IN sp_budat
+        WITH sp_bldat IN sp_bldat
+        WITH sp_cputm IN sp_cputm
+        WITH sp_matnr IN sp_matnr
+        WITH sp_prdha IN sp_prdha
+        WITH sp_prgrp IN sp_prgrp
+        WITH sp_arbpl IN sp_arbpl
+        WITH sp_shift IN sp_shift
+        WITH sp_uet IN sp_uet
+        WITH sp_code IN sp_code
+        WITH pp_pp03 EQ pp_pp03
+        WITH pp_price EQ pp_price
+        WITH pp_piece EQ pp_piece
+        WITH pp_all EQ pp_all
+        WITH pp_total EQ pp_total
+        WITH pp_auto EQ pp_auto
+        WITH pp_setup EQ pp_setup
+        WITH pp_prove EQ pp_prove
+        WITH pp_produ EQ pp_produ
+        "-- Eficiencia
+        WITH pe_werks EQ pc_werks
+        WITH se_budat IN sc_ersda
+        WITH se_matnr IN rg_matnr_clear
+        WITH se_prdha IN rg_prdha_clear
+        WITH se_prgrp IN rg_prgrp_clear
+        WITH se_arbpl IN rg_arbpl_clear
+        WITH se_shift IN rg_shift_clear
+        WITH se_uet IN rg_uet_clear
+        WITH pe_pp03 EQ pe_pp03
+        "--Tiempos
+        WITH pt_werks EQ pp_werks
+        WITH st_budat IN sp_budat
+        WITH st_arbpl IN sp_arbpl
+        WITH st_shift IN sp_shift
+        WITH st_uet IN sp_uet
+        WITH st_pernr IN st_pernr
+        WITH pt_hours EQ pt_hours
+        WITH pt_pc EQ pt_pc
+        WITH pt_ho_pc EQ pt_ho_pc
+
+        "Agrupación
+        WITH p_wkhie EQ abap_false
+        WITH p_grwkc EQ abap_true
+        WITH p_molde EQ abap_false
+        WITH p_grshf EQ abap_true
+        WITH p_gruet EQ abap_false
+        WITH p_grprg EQ abap_false
+        WITH p_grhie EQ abap_false
+        WITH p_grcus EQ abap_false
+        WITH p_grmat EQ abap_true
+        WITH p_opera EQ abap_false
+        WITH p_grbat EQ abap_false
+        WITH p_grdoc EQ abap_true
+        WITH p_pernr EQ abap_false
+        "Detalle fecha
+        WITH p_grmon EQ abap_false
+        WITH p_grwee EQ abap_false
+        WITH p_grday EQ abap_true
+        WITH p_grnin EQ abap_false
+
+        "Características
+        WITH s_prdty IN s_prdty
+        WITH s_linty IN s_linty
+        WITH s_ton IN s_ton
+        WITH s_subtec IN s_subtec
+        WITH p_grprty EQ p_grprty
+        WITH p_grlnty EQ p_grlnty
+        WITH p_grton EQ p_grton
+        WITH p_grsubt EQ p_grsubt
+        WITH s_prtoo IN s_prtoo
+        WITH s_nrsr IN s_nrsr
+        WITH p_grtopr EQ p_grtopr
+        WITH p_grnrsr EQ p_grnrsr
+
+        "Otros
+        WITH p_import EQ abap_true
+        WITH p_seltab EQ 'Z9002'
+        WITH pe_layou EQ '/CHECK_PROD'
+        AND RETURN.
+    WHEN space.
+      GET PARAMETER ID 'ZBOL0006_N' FIELD ztab1.
+      IF ztab1 EQ 'Z9006'.
+        PERFORM f_get_errors.
+      ENDIF.
+  ENDCASE.
+
+  CASE sscrfields-ucomm.
+    WHEN 'FC01'. "Ayuda
+      CALL FUNCTION 'ZSHOW_HELP'
+        EXPORTING
+          p_tcode = sy-tcode.
+  ENDCASE.
+
+* Comprobar la autorización para el centro
+  PERFORM f_check_autorizacion_centro.
+* Validar que el centro existe
+  PERFORM validar_centro.
+* Validar la existencia del material
+*  PERFORM validar_material.
+* Validar el motivo de calidad no ok contra la tabla TRUG campo GRUND
+  PERFORM validar_motivo_calidad.
+* MOD 26/04/2002 Validar el grupo de productos contra la tabla PMGI
+* campo PRGRP
+  PERFORM validar_grupo.
+
+
+
+************************************************************************
+
+*AT SELECTION-SCREEN OUTPUT.
+* SET PF-STATUS 'ZPRINCIPAL'.
+
+START-OF-SELECTION.
+* Begin of material wildcard enhancement - Tushar
+  PERFORM f_expand_matnr_wildcards CHANGING sp_matnr[].
+  PERFORM f_expand_matnr_wildcards CHANGING se_matnr[].
+  PERFORM f_expand_matnr_wildcards CHANGING si_matnr[].
+  PERFORM f_expand_matnr_wildcards CHANGING s_matnr[].
+* End of material wildcard enhancement - Tushar
+  lv_date_h41 = '99991231'.
+  SELECT SINGLE *
+    FROM zhu0003 INTO ls_zhu0003
+*    WHERE repid = 'ZBOL0006_EFF_N'
+    WHERE repid = 'ZBOL0006'
+      AND tdato = 'OPT'
+      AND nivor = space
+      AND nivel = 1.
+  IF sy-subrc EQ 0.
+    WRITE ls_zhu0003-valor TO lv_date_h41.
+  ENDIF.
+
+  DATA: ztab LIKE sy-ucomm.
+  IF p_seltab IS NOT INITIAL.
+    ztab = p_seltab.
+  ELSE.
+    IF sy-batch IS INITIAL.
+      GET PARAMETER ID 'ZBOL0006_N' FIELD ztab.
+* 23/06/2022 INC0574667 AD - ZB06 CSV en fondo ini
+    ELSE.
+      ztab = 'Z9001'.
+      SET PARAMETER ID 'ZBOL0006_N' FIELD ztab.
+* 23/06/2022 INC0574667 AD - ZB06 CSV en fondo fin
+    ENDIF.
+  ENDIF.
+  IF ztab IS INITIAL.
+    ztab = 'Z9001'.
+
+  ENDIF.
+  PERFORM detalle_bw.
+
+  CASE ztab.
+    WHEN 'Z9000'.
+      PERFORM process.
+    WHEN 'Z9001'.
+      PERFORM nuevo_listado_producccion.
+    WHEN 'Z9002'.
+      PERFORM listado_eficiencias.
+    WHEN 'Z9003'.
+      PERFORM listado_times.
+    WHEN 'Z9004'.
+      PERFORM listado_cuadre_tiempos.
+    WHEN 'Z9007'.
+      PERFORM f_show_improvements_list.
+    WHEN 'Z9006'.
+
+  ENDCASE.
+
+
+
+************************************************************************
+* Cabecera de Pagina
+************************************************************************
+TOP-OF-PAGE.
+
+* Escribir la cabecera del listado
+  PERFORM cabecera_listado.
+* Criterios de selección del listado
+  PERFORM criterios_seleccion.
+* Escribil la cabecera de las líneas de detalle
+  PERFORM cabecera_lineas_detalle.
+
+TOP-OF-PAGE DURING LINE-SELECTION.
+
+* Escribir la cabecera del listado
+  PERFORM cabecera_listado.
+* Criterios de selección del listado
+  PERFORM criterios_seleccion.
+* Escribil la cabecera de las líneas de detalle
+  PERFORM cabecera_lineas_detalle.
+
+************************************************************************
+*Definición y control de acciones a tomar según entrada del usuario
+************************************************************************
+AT USER-COMMAND.
+
+  CASE sy-ucomm.
+    WHEN 'ASCE'.
+      sy-lsind = 0.
+      PERFORM ordenar_ascendente.
+      PERFORM mostrar_listado.
+
+    WHEN 'DESC'.
+      sy-lsind = 0.
+      PERFORM ordenar_descendente.
+      PERFORM mostrar_listado.
+
+    WHEN 'SUMA'.
+      sy-lsind = 0.
+      PERFORM sumarizar.
+
+    WHEN 'SCRAP'.
+      IF sy-lilli GT 16.
+        gv_index = sy-lilli - 17.
+        READ TABLE i_datos INDEX gv_index.
+        IF sy-subrc EQ 0.
+          PERFORM scrap.
+        ENDIF.
+      ELSE.
+        MESSAGE e328(26).
+      ENDIF.
+  ENDCASE.
+
+FORM captura .
+  DATA: BEGIN OF ls_para OCCURS 30.
+          INCLUDE    STRUCTURE usparam.
+  DATA: END OF  ls_para.
+  CALL FUNCTION 'SUSR_USER_PARAMETERS_GET'
+    EXPORTING
+      user_name       = sy-uname
+    TABLES
+      user_parameters = ls_para.
+  IF sy-subrc = 0.
+    READ TABLE  ls_para WITH KEY parid = 'ZTI'.
+    IF sy-subrc <>  0 OR ls_para-parva = space.
+      LOOP AT SCREEN.
+        IF screen-name CS 'P_ZGICAP' OR screen-name CS 'P_SELTAB'.
+          screen-invisible = 1.
+          screen-input = 0.
+          screen-active = 0.
+          MODIFY SCREEN.
+        ENDIF.
+      ENDLOOP.
+    ENDIF.
+    "Poder modificar layout ALV
+    lv_i_save = 'U'.
+    READ TABLE  ls_para WITH KEY parid = 'ZALV_SAVE'.
+    IF sy-subrc EQ 0.
+      IF ls_para-parva IS NOT INITIAL.
+        lv_i_save = ls_para-parva.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+
+
+ENDFORM.
+
+
+INCLUDE: icons,
+         zbol0006_zbo6_n,
+         zbol0006_produccion_n,
+         zbol0006_eff_n,
+         zbol0006_impr_n,
+         zbol0006_times_n,
+         zbol0006_cuadre_n,
+         zin00001_n,
+         zinautoriz_n.
+
+FORM f_set_help_icon.
+  r_dyntxt-text      = 'User guide'.
+  r_dyntxt-icon_id   = '@0S@'."  Information
+  MOVE r_dyntxt TO sscrfields-functxt_01.
+  CLEAR r_dyntxt.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  FICHERO
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM fichero_9000.
+  DATA: it_tabla2 TYPE truxs_t_text_data.
+  DATA: p_file TYPE string.
+
+  CALL FUNCTION 'REUSE_ALV_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_program_name     = 'ZBOL0006_N'
+      i_internal_tabname = 'I_DATOS'
+      i_structure_name   = 'ZDATOS_ZBO6' "'ZDATOS'
+*     I_CLIENT_NEVER_DISPLAY       = 'X'
+*     I_BYPASSING_BUFFER =
+*     I_BUFFER_ACTIVE    =
+    CHANGING
+      ct_fieldcat        = i_fieldcat[].
+
+
+  CALL FUNCTION 'SAP_CONVERT_TO_CSV_FORMAT'
+    EXPORTING
+      i_field_seperator    = ';'
+*     I_LINE_HEADER        =
+*     i_filename           = ruta
+*     I_APPL_KEEP          = ' '
+    TABLES
+      i_tab_sap_data       = i_datos
+    CHANGING
+      i_tab_converted_data = it_tabla2
+    EXCEPTIONS
+      conversion_failed    = 1
+      OTHERS               = 2.
+  IF sy-subrc <> 0.
+* MESSAGE ID SY-MSGID TYPE SY-MSGTY NUMBER SY-MSGNO
+*         WITH SY-MSGV1 SY-MSGV2 SY-MSGV3 SY-MSGV4.
+  ELSE.
+    CONCATENATE p_ruta 'ZBO6_' sy-datum sy-uzeit '.CSV' INTO p_file.
+    DATA wa_export LIKE LINE OF it_tabla2.
+    OPEN DATASET p_file FOR OUTPUT IN TEXT MODE ENCODING DEFAULT.
+
+    IF sy-subrc EQ 0.
+*cabecera del fichero
+      LOOP AT i_fieldcat.
+        IF sy-tabix = 1.
+          wa_export = i_fieldcat-seltext_m.
+        ELSE.
+          CONCATENATE wa_export i_fieldcat-seltext_m  INTO wa_export SEPARATED BY ';'.
+        ENDIF.
+      ENDLOOP.
+      TRANSFER wa_export TO p_file.
+
+
+
+
+      LOOP AT it_tabla2 INTO wa_export.
+        TRANSFER wa_export TO p_file.
+      ENDLOOP.
+
+      CLOSE DATASET p_file.
+
+    ENDIF.
+  ENDIF.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  FICHERO_90001
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*&      Form  FICHERO_90001
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM fichero_90001 .
+
+  DATA: it_tabla2 TYPE truxs_t_text_data.
+  DATA: p_file TYPE string.
+  DATA wa_export LIKE LINE OF it_tabla2.
+  DATA: i_mkpf TYPE TABLE OF mkpf WITH HEADER LINE.
+  DATA: w_mkpf TYPE mkpf.
+
+  IF i_final[] IS NOT INITIAL.
+    SELECT * FROM mkpf INTO TABLE i_mkpf FOR ALL ENTRIES IN i_final WHERE mjahr = i_final-mjahr AND mblnr = i_final-mblnr.
+  ENDIF.
+
+  LOOP AT i_final WHERE piezas_ok > 0 .
+    READ TABLE i_mkpf WITH KEY  mjahr = i_final-mjahr mblnr = i_final-mblnr.
+    IF i_mkpf-xabln = ' ' OR p_rep = 'X'.
+      MOVE-CORRESPONDING i_final TO i_final2.
+      APPEND i_final2.
+    ENDIF.
+  ENDLOOP.
+  PERFORM ajustes_varios_fichero.
+  REFRESH i_fieldcat[].
+  CALL FUNCTION 'REUSE_ALV_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_program_name     = 'ZBOL0006_N'
+      i_internal_tabname = 'I_FINAL2'
+      i_structure_name   = 'ZLIST_PRODUCCION_CSV'
+*     I_CLIENT_NEVER_DISPLAY       = 'X'
+*     I_BYPASSING_BUFFER =
+*     I_BUFFER_ACTIVE    = '
+    CHANGING
+      ct_fieldcat        = i_fieldcat[].
+
+*un fichero con todo
+  IF p_file_1 IS INITIAL.
+
+    CALL FUNCTION 'SAP_CONVERT_TO_CSV_FORMAT'
+      EXPORTING
+        i_field_seperator    = ';'
+*       i_line_header        = 'X'
+*       i_filename           = ruta
+*       I_APPL_KEEP          = ' '
+      TABLES
+        i_tab_sap_data       = i_final2
+      CHANGING
+        i_tab_converted_data = it_tabla2
+      EXCEPTIONS
+        conversion_failed    = 1
+        OTHERS               = 2.
+    CONCATENATE p_ruta_1 'ZBO6_' sp_budat-low sy-uzeit '.CSV' INTO p_file.
+
+
+    OPEN DATASET p_file FOR OUTPUT IN TEXT MODE ENCODING NON-UNICODE.
+    IF sy-subrc EQ 0.
+*cabecera del fichero
+      LOOP AT i_fieldcat.
+        IF sy-tabix = 1.
+          wa_export = i_fieldcat-seltext_m.
+        ELSE.
+          CONCATENATE wa_export i_fieldcat-seltext_m  INTO wa_export SEPARATED BY ';'.
+        ENDIF.
+      ENDLOOP.
+      TRANSFER wa_export TO p_file.
+
+      LOOP AT it_tabla2 INTO wa_export.
+        TRANSFER wa_export TO p_file.
+      ENDLOOP.
+      CLOSE DATASET p_file.
+    ENDIF.
+  ELSE.
+    LOOP AT i_final2.
+      REFRESH i_final3.
+      MOVE-CORRESPONDING i_final2 TO i_final3.
+      APPEND  i_final3.
+      CALL FUNCTION 'SAP_CONVERT_TO_CSV_FORMAT'
+        EXPORTING
+          i_field_seperator    = ';'
+*         i_line_header        = 'X'
+*         i_filename           = ruta
+*         I_APPL_KEEP          = ' '
+        TABLES
+          i_tab_sap_data       = i_final3
+        CHANGING
+          i_tab_converted_data = it_tabla2
+        EXCEPTIONS
+          conversion_failed    = 1
+          OTHERS               = 2.
+
+      CONCATENATE p_ruta_1  i_final3-exidv '.CSV' INTO p_file.
+
+      OPEN DATASET p_file FOR OUTPUT IN TEXT MODE ENCODING NON-UNICODE.
+
+      IF sy-subrc EQ 0.
+*cabecera del fichero
+        LOOP AT i_fieldcat.
+          IF sy-tabix = 1.
+            wa_export = i_fieldcat-seltext_m.
+          ELSE.
+            CONCATENATE wa_export i_fieldcat-seltext_m  INTO wa_export SEPARATED BY ';'.
+          ENDIF.
+        ENDLOOP.
+        TRANSFER wa_export TO p_file.
+        LOOP AT it_tabla2 INTO wa_export.
+          TRANSFER wa_export TO p_file.
+        ENDLOOP.
+
+        CLOSE DATASET p_file.
+
+
+      ENDIF.
+      READ TABLE i_mkpf INTO w_mkpf WITH KEY  mjahr = i_final3-mjahr mblnr = i_final3-mblnr.
+      IF sy-subrc = 0.
+        WRITE sy-uzeit TO w_mkpf-xabln+2(8).
+        w_mkpf-xabln(1) = 'X'.
+        MODIFY mkpf FROM w_mkpf.
+        WRITE : / i_final3-exidv, i_final3-mblnr.
+      ENDIF.
+    ENDLOOP.
+  ENDIF.
+
+
+
+
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  AJUSTES_VARIOS_FICHERO
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM ajustes_varios_fichero .
+  LOOP AT i_final2.
+    IF  i_final2-exidv IS INITIAL OR i_final2-exidv = 'BAPI'.
+      i_final2-exidv = i_final2-mblnr.
+      MODIFY i_final2 INDEX sy-tabix.
+    ENDIF.
+  ENDLOOP.
+
+ENDFORM.
+
+FORM f_activate_parameters.
+  GET PARAMETER ID 'ZBOL0006_N' FIELD lv_ucomm.
+  IF lv_ucomm(4) = 'Z900'.
+    lv_seltab = lv_ucomm.
+  ELSE.
+    lv_seltab = ztab1.
+  ENDIF.
+  DATA: lt_zhu0003     TYPE TABLE OF zhu0003,
+        lt_zhu0003_usr TYPE TABLE OF zhu0003,
+        ls_zhu0003     LIKE zhu0003.
+  REFRESH: lt_zhu0003,
+           lt_zhu0003_usr.
+  "SELECT SINGLE * INTO ls_zhu0003
+  SELECT * INTO TABLE lt_zhu0003
+    FROM zhu0003
+    WHERE repid = 'ZBOL0006_N'
+      AND tdato = 'OPT'
+      AND nivor = space
+      AND nivel = 1
+      AND sign = 'E'
+      "AND valor = 'Z9000'
+    .
+  SELECT * INTO TABLE lt_zhu0003_usr
+  FROM zhu0003
+  WHERE repid = 'ZBOL0006_N'
+    AND tdato = 'USR'
+    AND nivor LIKE '900%'
+    AND nivel = 1.
+  .
+  LOOP AT SCREEN.
+    IF screen-group1 = 'TB1' AND lv_seltab EQ 'Z9001'.
+      screen-active = 1.
+      MODIFY SCREEN.
+      CONTINUE.
+    ELSEIF screen-group1 = 'TB1'.
+      screen-active = 0.
+      MODIFY SCREEN.
+      CONTINUE.
+    ELSEIF screen-group1 = 'T13' AND ( lv_seltab EQ 'Z9004' OR lv_seltab EQ 'Z9000' OR lv_seltab EQ 'Z9006' ).
+      screen-active = 0.
+      MODIFY SCREEN.
+      CONTINUE.
+    ELSEIF screen-group1 = 'T13'.
+      screen-active = 1.
+      MODIFY SCREEN.
+      CONTINUE.
+    ELSEIF screen-group1 = 'T12' AND ( lv_seltab EQ 'Z9001' OR lv_seltab EQ 'Z9002' ).
+      screen-active = 1.
+      MODIFY SCREEN.
+      CONTINUE.
+    ELSEIF screen-group1 = 'T12'.
+      screen-active = 0.
+      MODIFY SCREEN.
+      CONTINUE.
+    ELSEIF screen-group1 = 'TB0' AND lv_seltab EQ 'Z9000'.
+      screen-active = 1.
+      MODIFY SCREEN.
+      CONTINUE.
+    ELSEIF screen-group1 = 'TB0'.
+      screen-active = 0.
+      MODIFY SCREEN.
+      CONTINUE.
+    ELSEIF screen-group1 = 'T14' AND ( lv_seltab EQ 'Z9000' OR lv_seltab EQ 'Z9006' ).
+      screen-active = 0.
+      MODIFY SCREEN.
+      CONTINUE.
+    ELSEIF screen-group1 = 'T14'.
+      screen-active = 1.
+      MODIFY SCREEN.
+      CONTINUE.
+    ENDIF.
+
+    IF screen-name CS 'Z900'. "Controlamos si hay que mostrar/ocultar las diferentes pestañas
+      READ TABLE lt_zhu0003 TRANSPORTING NO FIELDS
+      WITH KEY valor = screen-name.
+      IF sy-subrc EQ 0.
+        screen-input = 0. "Inactivo
+        screen-active = 0.
+      ENDIF.
+
+      READ TABLE lt_zhu0003_usr INTO ls_zhu0003
+      WITH KEY valor = sy-uname
+               nivor = screen-name+1(4).
+      IF sy-subrc EQ 0.
+        IF ls_zhu0003-sign = 'E'.
+          screen-input = 0. "Inactivo
+          screen-active = 0.
+        ELSE.
+          screen-input = 1. "Activo
+          screen-active = 1.
+        ENDIF.
+      ENDIF.
+      MODIFY SCREEN.
+      CONTINUE.
+    ENDIF.
+    IF screen-name CS 'P_COGI' OR screen-name CS 'P_IDOC' .
+      screen-input = 0. "Inactivo
+      MODIFY SCREEN.
+      CONTINUE.
+    ENDIF.
+  ENDLOOP.
+
+  IF lv_seltab NE 'Z9000' AND lv_seltab NE 'Z9004' AND lv_seltab NE 'Z9006'.
+    LOOP AT SCREEN.
+      IF screen-name CS 'P_WKHIE'
+        OR screen-name CS 'P_GRWKC'
+        OR screen-name CS 'P_GRSHF'
+        OR screen-name CS 'P_GRUET'.
+        IF lv_seltab EQ 'Z9001' OR lv_seltab EQ 'Z9002' OR lv_seltab EQ 'Z9003' OR lv_seltab EQ 'Z9007'.
+          screen-input = 1. "Activo
+        ELSE.
+          screen-input = 0. "Inactivo
+        ENDIF.
+        MODIFY SCREEN.
+      ELSEIF screen-name CS 'P_MOLDE'
+        OR screen-name CS 'P_GRPRG'
+        OR screen-name CS 'P_GRHIE'
+        OR screen-name CS 'P_GRCUS'
+        OR screen-name CS 'P_GRMAT'
+        OR screen-name CS 'P_GRBAT'.
+        IF lv_seltab EQ 'Z9001' OR lv_seltab EQ 'Z9002'.
+          screen-input = 1. "Activo
+        ELSE.
+          screen-input = 0. "Inactivo
+        ENDIF.
+        MODIFY SCREEN.
+      ELSEIF screen-name CS 'P_OPERA'
+        OR screen-name CS 'P_GRDOC'.
+        IF lv_seltab EQ 'Z9001'.
+          screen-input = 1. "Activo
+        ELSE.
+          screen-input = 0. "Inactivo
+        ENDIF.
+        MODIFY SCREEN.
+      ELSEIF screen-name CS 'P_PERNR'.
+        IF lv_seltab EQ 'Z9003'.
+          screen-input = 1. "Activo
+        ELSE.
+          screen-input = 0. "Inactivo
+        ENDIF.
+        MODIFY SCREEN.
+      ENDIF.
+      "Excepciones Z9007
+      IF screen-name CS 'P_GRUET' OR screen-name  CS 'P_GRSHF'.
+        IF lv_seltab EQ 'Z9007'.
+          screen-input = 0. "Inactivo
+        ENDIF.
+        MODIFY SCREEN.
+      ENDIF.
+      IF screen-name CS 'P_GRHIE'
+        OR screen-name CS 'P_OPERA'
+        OR screen-name CS 'P_GRMAT'.
+        IF lv_seltab EQ 'Z9007'.
+          screen-input = 1. "Activo
+        ENDIF.
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+  ELSE.
+    "Desactivamos todos los parámetros de agrupación
+    LOOP AT SCREEN.
+      IF screen-name CS 'P_WKHIE'
+        OR screen-name CS 'P_GRWKC'
+        OR screen-name CS 'P_GRSHF'
+        OR screen-name CS 'P_GRUET'
+        OR screen-name CS 'P_MOLDE'
+        OR screen-name CS 'P_GRPRG'
+        OR screen-name CS 'P_GRHIE'
+        OR screen-name CS 'P_GRCUS'
+        OR screen-name CS 'P_GRMAT'
+        OR screen-name CS 'P_GRBAT'
+        OR screen-name CS 'P_OPERA'
+        OR screen-name CS 'P_GRDOC'
+        OR screen-name CS 'P_PERNR'.
+        screen-input = 0. "Inactivo
+        MODIFY SCREEN.
+      ENDIF.
+    ENDLOOP.
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  FICHERO_DTW
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM fichero_dtw .
+
+
+  DATA: it_tabla2 TYPE truxs_t_text_data.
+  DATA: p_file TYPE string.
+  DATA wa_export LIKE LINE OF it_tabla2.
+  REFRESH i_fieldcat[].
+
+  LOOP AT i_final.
+    MOVE-CORRESPONDING i_final TO i_final5.
+
+    WRITE i_final-datum TO i_final5-timestamp(10).
+    WRITE i_final-uzeit TO i_final5-timestamp+11(10).
+    APPEND i_final5.
+  ENDLOOP.
+
+  CALL FUNCTION 'REUSE_ALV_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_program_name     = 'ZBOL0006_N'
+      i_internal_tabname = 'I_FINAL5'
+      i_structure_name   = 'ZLIST_PRODUCCION_DTW'
+*     I_CLIENT_NEVER_DISPLAY       = 'X'
+*     I_BYPASSING_BUFFER =
+*     I_BUFFER_ACTIVE    = '
+    CHANGING
+      ct_fieldcat        = i_fieldcat[].
+
+*un fichero con todo
+  IF p_file_1 IS INITIAL.
+
+    CALL FUNCTION 'SAP_CONVERT_TO_CSV_FORMAT'
+      EXPORTING
+        i_field_seperator    = ';'
+*       i_line_header        = 'X'
+*       i_filename           = ruta
+*       I_APPL_KEEP          = ' '
+      TABLES
+        i_tab_sap_data       = i_final5
+      CHANGING
+        i_tab_converted_data = it_tabla2
+      EXCEPTIONS
+        conversion_failed    = 1
+        OTHERS               = 2.
+    CONCATENATE p_ruta_1 'ZBO6_DTW' sp_budat-low sy-uzeit '.CSV' INTO p_file.
+
+
+    OPEN DATASET p_file FOR OUTPUT IN TEXT MODE ENCODING NON-UNICODE.
+    IF sy-subrc EQ 0.
+*cabecera del fichero
+      LOOP AT i_fieldcat.
+        IF sy-tabix = 1.
+          wa_export = i_fieldcat-seltext_m.
+        ELSE.
+          CONCATENATE wa_export i_fieldcat-seltext_m  INTO wa_export SEPARATED BY ';'.
+        ENDIF.
+      ENDLOOP.
+      TRANSFER wa_export TO p_file.
+
+      LOOP AT it_tabla2 INTO wa_export.
+        TRANSFER wa_export TO p_file.
+      ENDLOOP.
+      CLOSE DATASET p_file.
+    ENDIF.
+
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form F_EXPAND_MATNR_WILDCARDS
+*&---------------------------------------------------------------------*
+* Added by Tushar - Material wildcard enhancement
+*&---------------------------------------------------------------------*
+FORM f_expand_matnr_wildcards
+  CHANGING ct_matnr TYPE STANDARD TABLE.
+DATA: lt_new    LIKE STANDARD TABLE OF sp_matnr,
+      ls_matnr  LIKE LINE OF sp_matnr,
+        lv_len    TYPE i,
+        lv_off    TYPE i,
+        lv_times  TYPE i,
+        lv_zeros  TYPE i,
+        lv_value  TYPE string,
+        lv_prefix TYPE string,
+        lv_zstr   TYPE string.
+
+  DESCRIBE FIELD ls_matnr-low
+    LENGTH lv_len IN CHARACTER MODE.
+
+  LOOP AT ct_matnr INTO ls_matnr.
+
+    lv_value = ls_matnr-low.
+
+    IF ls_matnr-option = 'CP'.
+
+      FIND FIRST OCCURRENCE OF '*'
+        IN lv_value MATCH OFFSET lv_off.
+
+      IF sy-subrc = 0 AND lv_off > 0.
+
+        lv_prefix = lv_value(lv_off).
+
+        IF lv_prefix CO '0123456789'.
+
+          lv_times = lv_len - strlen( lv_value ) + 2.
+
+          DO lv_times TIMES.
+
+            lv_zeros = sy-index - 1.
+
+            lv_zstr = repeat( val = '0'
+                              occ = lv_zeros ).
+
+            ls_matnr-low = lv_zstr && lv_value.
+
+            APPEND ls_matnr TO lt_new.
+
+          ENDDO.
+
+          CONTINUE.
+
+        ENDIF.
+      ENDIF.
+    ENDIF.
+
+    APPEND ls_matnr TO lt_new.
+
+  ENDLOOP.
+
+  ct_matnr = lt_new.
+
+ENDFORM.
