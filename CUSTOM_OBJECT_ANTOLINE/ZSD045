@@ -1,0 +1,3445 @@
+*&    (C)   P R I M U S  TECHSYSTEMS PVT. LTD.
+*&*--------------------------------------------------------------------*
+*& CLIENT           : SHRIRAM PISTON
+*& REPORT           : ZSDC000071
+*& DESCRIPTION      : Sales Price Evol Historic report
+*& DEVLOPER NAME    : Deepak Wable .
+*& FUNCTIONAL NAME  : Sonali Chavale
+*& DATE             : 24/06/2026
+*& TCODE            :  ZSD045
+*&*--------------------------------------------------------------------*
+
+*&---------------------------------------------------------------------*
+*& Report  ZSDC000071
+*&
+*&
+*&
+*&---------------------------------------------------------------------*
+
+REPORT  zsdc000071.
+
+INCLUDE: zinbatch.
+TYPE-POOLS: slis.
+
+
+INCLUDE zsdc000071_top.
+*Start modification ECOIS23-59 by I08005 at 4 abr 2023
+INCLUDE zsdc000071_cl_utils.
+*End modification ECOIS23-59 by I08005 at 4 abr 2023
+************************************************************************
+*     Parámetros de entrada (SELECTION-SCREEN)
+************************************************************************
+
+
+
+
+INCLUDE zsd0000071_select.
+
+
+
+
+************************************************************************
+*Validaciones de los parámetros de entrada
+************************************************************************
+*AT SELECTION-SCREEN.
+* Validar los meses seleccionados
+*  PERFORM f_check_months.
+
+*  CASE sy-ucomm.
+*    WHEN 'CHCOM'.
+*      IF p_change IS NOT INITIAL.
+*        CLEAR: p_accumu.
+*      ENDIF.
+*    WHEN 'CHACC'.
+*      IF p_accumu IS NOT INITIAL.
+*        CLEAR: p_change.
+*      ENDIF.
+*  ENDCASE.
+
+START-OF-SELECTION.
+
+  SELECT * FROM zgahierwkbu INTO TABLE t_zgahierwkbu.
+  SELECT * FROM zgahierbu INTO TABLE t_zgahierbu.
+  SELECT * FROM zgahierwkte INTO TABLE t_zgahierwkte.
+  SELECT * FROM zgahierte INTO TABLE t_zgahierte.
+
+  IF sy-batch IS INITIAL.
+
+*  IF p_impac = ' '.
+    CASE zselect-activetab.
+      WHEN 'Z9001'.
+
+        p_z9001 = 'X'.
+* Leemos toda la zvestal para obtener tres campos:
+* Cantidad facturada total, importe total facturado , otros ingresos.
+* de momento solo acumulado ...
+
+*        PERFORM f_select_data_precios USING mm_ini mm_fin.
+*        PERFORM f_set_alv_data_precios.
+*        PERFORM f_print_report_alv_precios.
+
+
+      WHEN 'Z9000'.
+
+        CLEAR  p_z9001.
+*  ELSE.
+*        IF p_accumu = 'X'.
+*          PERFORM f_select_data USING p_mm_ini p_mm_fin.
+*        ELSE.  "tomar el mes anterior/fecha
+*          PERFORM f_select_data USING d_mm_ant1 p_mm_fin..
+*        ENDIF.
+*
+**  PERFORM f_look_for_changes.
+*        PERFORM f_set_alv_data.
+**  ELSE.
+**    PERFORM f_select_data2.
+**  ENDIF.
+*        PERFORM f_fill_catalog_alv.
+**  IF p_change IS NOT INITIAL.
+**    PERFORM f_set_sort_table.
+**  ENDIF.
+*        PERFORM f_print_report_alv.
+    ENDCASE.
+*  ENDIF.
+  ENDIF.
+
+
+*  IF p_z9001 = 'X'.                                                   START OF   COMMNETD BY DEEPAK
+*    " nos sirve para lanzar un job mensual..
+*    IF p_fecjob IS NOT INITIAL AND  p_zgicap = 'A'.
+*      gjahr = p_fecjob(4).
+*      mm_fin = p_fecjob+4(2).
+*      IF mm_fin = 1.  "ano anterior.
+**        gjahr = p_fecjob(4).
+*        SUBTRACT 1 FROM gjahr.
+*        mm_fin = 12.
+*      ELSE.
+*        SUBTRACT 1 FROM mm_fin.
+*      ENDIF.
+*
+*    ENDIF.
+*    IF sy-batch = 'X'.
+*      PERFORM f_check_month_z9001.
+*    ENDIF.                                                                END OF COMMENTED BY DEEPAK
+
+  IF p_z9001 = 'X'.
+
+    "Must run in foreground and background
+    PERFORM f_check_month_z9001.
+
+    IF p_fecjob IS NOT INITIAL AND p_zgicap = 'A'.
+      gjahr = p_fecjob(4).
+      mm_fin = p_fecjob+4(2).
+
+      IF mm_fin = 1.
+        SUBTRACT 1 FROM gjahr.
+        mm_fin = 12.
+      ELSE.
+        SUBTRACT 1 FROM mm_fin.
+      ENDIF.
+    ENDIF.
+
+    PERFORM f_select_data_precios USING mm_ini mm_fin.
+
+
+    PERFORM f_select_data_precios USING mm_ini mm_fin.
+    PERFORM f_set_alv_data_precios USING gjahr mm_ini mm_fin.
+*Start modification ECOIS23-59 by I08005 at 4 abr 2023
+    IF p_zgicap = 'A'.
+      IF i_alv_precios[] IS NOT INITIAL.
+        PERFORM f_historico_bw TABLES i_alv_precios USING gjahr mm_fin.
+        MESSAGE i003(idfi).
+*   Fichero grabado con éxito
+      ELSE.
+        MESSAGE i002(wrf_ref).
+        " No existen registros de datos a procesar para esta selección
+      ENDIF.
+    ENDIF.
+*    ELSE.
+    PERFORM f_print_report_alv_precios.
+
+*    ENDIF.
+
+*End modification ECOIS23-59 by I08005 at 4 abr 2023
+*  ELSE.                                                                             START OF  COMMENTED BY DEEPAK WABLE
+*    IF sy-batch = 'X'.
+*      PERFORM f_check_months.
+*    ENDIF.
+*
+*    IF p_accumu = 'X'.
+*      PERFORM f_select_data USING p_mm_ini p_mm_fin.
+*    ELSE.  "tomar el mes anterior/fecha
+*      PERFORM f_select_data USING d_mm_ant1 p_mm_fin..
+*    ENDIF.                                                                           START OF  COMMENTED BY DEEPAK WABLE
+  ELSE.                                                              "START OF ADDED  BY DEEPAK WABLE
+
+    "Must run in foreground and background
+    PERFORM f_check_months.
+
+    IF p_accumu = 'X'.
+      PERFORM f_select_data USING p_mm_ini p_mm_fin.
+    ELSE.
+      PERFORM f_select_data USING d_mm_ant1 p_mm_fin.
+    ENDIF.                                                             "END  OF ADDED  BY DEEPAK WABLE
+
+*  PERFORM f_look_for_changes.
+    PERFORM f_set_alv_data.
+*  ELSE.
+*    PERFORM f_select_data2.
+*  ENDIF.
+    PERFORM f_fill_catalog_alv.
+*  IF p_change IS NOT INITIAL.
+*    PERFORM f_set_sort_table.
+*  ENDIF.
+    PERFORM f_print_report_alv.
+  ENDIF.
+
+
+*&---------------------------------------------------------------------*
+*&      Form  f_check_months
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_check_months.
+  IF p_mm_ini > p_mm_fin.
+    MESSAGE ID 'ZH' TYPE 'E' NUMBER '022'.
+  ENDIF.
+
+  IF p_mm_ini = p_mm_fin AND p_accumu = 'X'. "solo un mes...
+    CLEAR p_accumu .
+  ENDIF.
+
+  d_mm_ant = p_mm_fin - 1.
+
+  IF p_mm_ini = '1'.
+    d_mm_ant1 = p_mm_ini.
+  ELSE.
+    d_mm_ant1 = p_mm_ini - 1.
+  ENDIF.
+
+  d_fecha_3112 = '20011231'.
+  d_fecha_3112(4) = p_gjahr - 1.
+
+
+ENDFORM.                    "f_check_months
+*&---------------------------------------------------------------------*
+*&      Form  f_select_data
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_select_data USING pl_mm_ini
+                         pl_mm_fin.
+  DATA:indice LIKE sy-tabix.
+  CLEAR:   i_zvestal.
+  REFRESH: i_zvestal.
+
+*  SELECT zv~vkorg zv~werks zv~matnr zv~kunag zv~fktyp                                        ""START OF COMMENTED  BY DEEPAK WABLE
+*         zv~ano zv~mes zv~version zv~prdha zv~vtext zv~wwdit
+*         zv~netwr_sp zv~netwr_un zv~netwr_ot zv~fkimg
+*         zv~netwr zv~netwr_vol_ey zv~netwr_vol_bg
+*         zv~netwr_obj zv~netwr_obj_pc
+*         zv~netwr_act zv~netwr_act_pc zv~netwr_act_ano zv~netwr_act_ano_pc
+*         zv~datab zv~datbi zv~netwr_new
+*         zv~kurrf zv~waerk zv~hkunnr zv~kzust
+*         zv~netwr_pre zv~meins_pre zv~menge_pre zv~prgrp_pre
+*         kn~name1 kh~name1 AS namesup
+**    t3~bezek AS descudn
+**         t2~bezek
+**     zv~netwr_pre_pc
+**         tw~wwdip "ts~vtext AS descudn
+*         zv~netwr_ultimo zv~netwr_zpre ma~maktx zv~mmsta
+*
+* FROM zvestal AS zv
+*    INNER JOIN kna1 AS kn
+*    ON zv~kunag = kn~kunnr
+*    INNER JOIN kna1 AS kh
+*    ON zv~hkunnr = kh~kunnr
+*    INNER JOIN t001w AS tw
+*    ON zv~werks = tw~werks
+**    INNER JOIN t25a3 AS t3
+**    ON tw~wwdip = t3~wwdip
+**    INNER JOIN t25a2 AS t2
+**    ON zv~wwdit = t2~wwdit
+*    INNER JOIN makt AS ma
+*    ON zv~matnr = ma~matnr
+*      AND ma~spras = sy-langu
+*    LEFT OUTER JOIN tspat AS ts
+*    ON tw~spart = ts~spart
+*      AND ts~spras = sy-langu
+*
+*
+*
+*  INTO CORRESPONDING FIELDS OF TABLE i_zvestal
+*  WHERE zv~vkorg  IN s_vkorg
+*    AND zv~kunag  IN s_kunag
+*    AND zv~werks  IN s_werks
+*    AND zv~wwdit  IN s_wwdit
+*    AND zv~prdha  IN s_prdha
+*    AND zv~matnr  IN s_matnr
+*    AND zv~hkunnr IN s_hkunnr
+*    AND zv~ano = p_gjahr
+*    AND zv~mes BETWEEN pl_mm_ini AND pl_mm_fin
+*    AND zv~version = 0 "Leemos sólo las versiones 0 (precio actual)
+*    AND zv~mmsta IN s_mmsta.
+**    AND t2~spras = sy-langu
+**    AND t3~spras = sy-langu
+**    AND tw~nation = space.                                                   END OF  COMMENTED BY DEEPAK WABLE
+
+  DATA: lv_count_total   TYPE i,                                           "START  OF ADDED BY DEEPAK WABLE
+        lv_count_werks   TYPE i,
+        lv_count_vkorg   TYPE i,
+        lv_count_year    TYPE i,
+        lv_count_month   TYPE i,
+        lv_count_version TYPE i.
+
+*---------------------------------------------------------------------*
+* Diagnostic check - determine which WHERE condition removes the data
+*---------------------------------------------------------------------*
+
+  SELECT COUNT( * )
+    INTO lv_count_total
+    FROM zvestal.
+
+  SELECT COUNT( * )
+    INTO lv_count_werks
+    FROM zvestal
+   WHERE werks IN s_werks.
+
+  SELECT COUNT( * )
+    INTO lv_count_vkorg
+    FROM zvestal
+   WHERE werks IN s_werks
+     AND vkorg IN s_vkorg.
+
+  SELECT COUNT( * )
+    INTO lv_count_year
+    FROM zvestal
+   WHERE werks IN s_werks
+     AND vkorg IN s_vkorg
+     AND ano = p_gjahr.
+
+  SELECT COUNT( * )
+    INTO lv_count_month
+    FROM zvestal
+   WHERE werks IN s_werks
+     AND vkorg IN s_vkorg
+     AND ano = p_gjahr
+     AND mes BETWEEN pl_mm_ini AND pl_mm_fin.
+
+  SELECT COUNT( * )
+    INTO lv_count_version
+    FROM zvestal
+   WHERE werks IN s_werks
+     AND vkorg IN s_vkorg
+     AND ano = p_gjahr
+     AND mes BETWEEN pl_mm_ini AND pl_mm_fin
+     AND version = 0.
+
+  BREAK-POINT.                                                                         "END   OF ADDED BY DEEPAK WABLE
+
+****************  SELECT zv~vkorg
+****************         zv~werks
+****************         zv~matnr
+****************         zv~kunag
+****************         zv~fktyp
+****************         zv~ano
+****************         zv~mes
+****************         zv~version
+****************         zv~prdha
+****************         zv~vtext
+****************         zv~wwdit
+****************         zv~netwr_sp
+****************         zv~netwr_un
+****************         zv~netwr_ot
+****************         zv~fkimg
+****************         zv~netwr
+****************         zv~netwr_vol_ey
+****************         zv~netwr_vol_bg
+****************         zv~netwr_obj
+****************         zv~netwr_obj_pc
+****************         zv~netwr_act
+****************         zv~netwr_act_pc
+****************         zv~netwr_act_ano
+****************         zv~netwr_act_ano_pc
+****************         zv~datab
+****************         zv~datbi
+****************         zv~netwr_new
+****************         zv~kurrf
+****************         zv~waerk
+****************         zv~hkunnr
+****************         zv~kzust
+****************         zv~netwr_pre
+****************         zv~meins_pre
+****************         zv~menge_pre
+****************         zv~prgrp_pre
+****************         kn~name1
+****************         kh~name1 AS namesup
+****************         zv~netwr_ultimo
+****************         zv~netwr_zpre
+****************         ma~maktx
+****************         zv~mmsta
+****************
+****************    FROM zvestal AS zv
+****************
+****************    LEFT OUTER JOIN kna1 AS kn
+****************      ON kn~kunnr = zv~kunag
+****************
+****************    LEFT OUTER JOIN kna1 AS kh
+****************      ON kh~kunnr = zv~hkunnr
+****************
+****************    LEFT OUTER JOIN makt AS ma
+****************      ON ma~matnr = zv~matnr
+****************     AND ma~spras = sy-langu
+****************
+****************    INTO CORRESPONDING FIELDS OF TABLE i_zvestal
+****************
+****************   WHERE zv~vkorg  IN s_vkorg
+****************     AND zv~kunag  IN s_kunag
+****************     AND zv~werks  IN s_werks
+****************     AND zv~wwdit  IN s_wwdit
+****************     AND zv~prdha  IN s_prdha
+****************     AND zv~matnr  IN s_matnr
+****************     AND zv~hkunnr IN s_hkunnr
+****************     AND zv~ano     = p_gjahr
+****************     AND zv~mes BETWEEN pl_mm_ini AND pl_mm_fin
+****************     AND zv~version = 0
+****************     AND zv~mmsta IN s_mmsta.
+
+*-----------------------------------------------------------------------------------------------------------------------------
+
+  SELECT zv~vkorg zv~werks zv~matnr zv~kunag zv~fktyp
+
+         zv~ano zv~mes zv~version zv~prdha zv~vtext zv~wwdit
+
+         zv~netwr_sp zv~netwr_un zv~netwr_ot zv~fkimg
+
+         zv~netwr zv~netwr_vol_ey zv~netwr_vol_bg
+
+         zv~netwr_obj zv~netwr_obj_pc
+
+         zv~netwr_act zv~netwr_act_pc zv~netwr_act_ano zv~netwr_act_ano_pc
+
+         zv~datab zv~datbi zv~netwr_new
+
+         zv~kurrf zv~waerk zv~hkunnr zv~kzust
+
+         zv~netwr_pre zv~meins_pre zv~menge_pre zv~prgrp_pre
+
+         kn~name1 kh~name1 AS namesup
+
+*    t3~bezek AS descudn
+
+*         t2~bezek
+
+*     zv~netwr_pre_pc
+
+*         tw~wwdip "ts~vtext AS descudn
+
+         zv~netwr_ultimo zv~netwr_zpre ma~maktx zv~mmsta
+
+ FROM zvestal AS zv
+
+    INNER JOIN kna1 AS kn
+
+    ON zv~kunag = kn~kunnr
+
+    INNER JOIN kna1 AS kh
+
+    ON zv~hkunnr = kh~kunnr
+
+    INNER JOIN t001w AS tw
+
+    ON zv~werks = tw~werks
+
+*    INNER JOIN t25a3 AS t3
+
+*    ON tw~wwdip = t3~wwdip
+
+*    INNER JOIN t25a2 AS t2
+
+*    ON zv~wwdit = t2~wwdit
+
+    INNER JOIN makt AS ma
+
+    ON zv~matnr = ma~matnr
+
+      AND ma~spras = sy-langu
+
+    LEFT OUTER JOIN tspat AS ts
+
+    ON tw~spart = ts~spart
+
+      AND ts~spras = sy-langu
+
+
+  INTO CORRESPONDING FIELDS OF TABLE i_zvestal
+
+  WHERE zv~vkorg  IN s_vkorg
+
+    AND zv~kunag  IN s_kunag
+
+    AND zv~werks  IN s_werks
+
+    AND zv~wwdit  IN s_wwdit
+
+    AND zv~prdha  IN s_prdha
+
+    AND zv~matnr  IN s_matnr
+
+    AND zv~hkunnr IN s_hkunnr
+
+    AND zv~ano = p_gjahr
+
+    AND zv~mes BETWEEN pl_mm_ini AND pl_mm_fin
+
+    AND zv~version = 0 "Leemos sólo las versiones 0 (precio actual)
+
+    AND zv~mmsta IN s_mmsta.
+
+*    AND t2~spras = sy-langu
+
+*    AND t3~spras = sy-langu
+
+*    AND tw~nation = space.
+*-------------------------------------------------------------------------------------------------------------------------
+
+  IF i_zvestal[] IS INITIAL.
+    MESSAGE 'No ZVESTAL records found for the selected criteria'
+       TYPE 'I'.
+    RETURN.
+  ENDIF.                                                                      "END OF ADDED BY DEEPAK WABLE
+
+  LOOP AT i_zvestal.
+    indice = sy-tabix.
+    READ TABLE t_zgahierwkbu WITH KEY werks = i_zvestal-werks.
+    IF sy-subrc = 0.
+      i_zvestal-wwdip = t_zgahierwkbu-business_unit.
+      READ TABLE t_zgahierbu WITH KEY business_unit = t_zgahierwkbu-business_unit.
+      i_zvestal-descudn = t_zgahierbu-bu_text.
+    ENDIF.
+    READ TABLE t_zgahierwkte WITH KEY werks = i_zvestal-werks.
+    IF sy-subrc = 0.
+      READ TABLE t_zgahierte WITH KEY territory =  t_zgahierwkte-territory.
+      i_zvestal-wwdit   = t_zgahierwkte-territory.
+      i_zvestal-bezek = t_zgahierte-te_text.
+    ENDIF.
+    MODIFY i_zvestal INDEX indice.
+  ENDLOOP.
+  IF i_zvestal[] IS NOT INITIAL.
+    REFRESH it_mvke.
+    SELECT * FROM mvke INTO TABLE it_mvke FOR ALL ENTRIES IN i_zvestal WHERE
+       vkorg = i_zvestal-vkorg AND
+       matnr = i_zvestal-matnr.
+
+    IF p_presu = 'X' .
+      SELECT *  FROM zco003 INTO i_zco003 FOR ALL ENTRIES IN i_zvestal WHERE
+          werks =  i_zvestal-werks AND gjahr = i_zvestal-ano  AND matnr = i_zvestal-matnr AND kunnr = i_zvestal-kunag  AND menge <> 0.
+        i_zco003-monat = 0.
+        COLLECT i_zco003 .
+      ENDSELECT.
+    ENDIF.
+  ENDIF.
+*  IF p_accumu NE 'X'.
+*    PERFORM f_look_for_changes.
+*  ENDIF.
+
+ENDFORM.                    "f_select_data
+
+
+*&---------------------------------------------------------------------*
+*&      Form  f_select_data_precios
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_select_data_precios USING pl_mm_ini
+                             pl_mm_fin.
+  DATA: indice LIKE sy-tabix.
+  CLEAR:   i_zvestal.
+  REFRESH: i_zvestal.
+
+  SELECT zv~vkorg zv~werks zv~matnr zv~kunag zv~fktyp
+         zv~ano zv~mes zv~version zv~prdha zv~vtext zv~wwdit
+         zv~netwr_sp zv~netwr_un zv~netwr_ot zv~fkimg
+         zv~netwr zv~netwr_vol_ey zv~netwr_vol_bg
+         zv~netwr_obj zv~netwr_obj_pc
+         zv~netwr_act zv~netwr_act_pc zv~netwr_act_ano zv~netwr_act_ano_pc
+         zv~datab zv~datbi zv~netwr_new
+         zv~kurrf zv~waerk zv~hkunnr zv~kzust
+         zv~netwr_pre zv~meins_pre zv~menge_pre zv~prgrp_pre
+         kn~name1 kh~name1 AS namesup
+*    t3~bezek AS descudn
+*         t2~bezek
+    zv~netwr_pre_pc
+*         tw~wwdip "ts~vtext AS descudn
+         zv~netwr_ultimo zv~netwr_zpre ma~maktx zv~mmsta zv~kdmat
+         zv~pr_kunnr zv~pr_name
+
+  FROM zvestal AS zv
+    INNER JOIN kna1 AS kn
+    ON zv~kunag = kn~kunnr
+    INNER JOIN kna1 AS kh
+    ON zv~hkunnr = kh~kunnr
+    INNER JOIN t001w AS tw
+    ON zv~werks = tw~werks
+*    INNER JOIN t25a3 AS t3
+*    ON tw~wwdip = t3~wwdip
+*    INNER JOIN t25a2 AS t2
+*    ON zv~wwdit = t2~wwdit
+    INNER JOIN makt AS ma
+    ON zv~matnr = ma~matnr
+      AND ma~spras = sy-langu
+    LEFT OUTER JOIN tspat AS ts
+    ON tw~spart = ts~spart
+      AND ts~spras = sy-langu
+  INTO CORRESPONDING FIELDS OF TABLE i_zvestal
+  WHERE zv~vkorg  IN vkorg
+    AND zv~kunag  IN kunag
+    AND zv~werks  IN werks
+    AND zv~wwdit  IN wwdit
+    AND zv~prdha  IN prdha
+    AND zv~matnr  IN matnr
+    AND zv~hkunnr IN hkunnr
+*    AND tw~spart  IN s_spart
+    AND zv~ano = gjahr
+    AND zv~mes BETWEEN pl_mm_ini AND pl_mm_fin
+    AND zv~version = 0. "Leemos sólo las versiones 0 (precio actual)
+*    AND t2~spras = sy-langu
+*    AND t3~spras = sy-langu
+
+*    AND tw~nation = space.
+
+  LOOP AT i_zvestal.
+    indice = sy-tabix.
+    READ TABLE t_zgahierwkbu WITH KEY werks = i_zvestal-werks.
+    IF sy-subrc = 0.
+      i_zvestal-wwdip = t_zgahierwkbu-business_unit.
+      READ TABLE t_zgahierbu WITH KEY business_unit = t_zgahierwkbu-business_unit.
+      i_zvestal-descudn = t_zgahierbu-bu_text.
+    ENDIF.
+    READ TABLE t_zgahierwkte WITH KEY werks = i_zvestal-werks.
+    IF sy-subrc = 0.
+      READ TABLE t_zgahierte WITH KEY territory =  t_zgahierwkte-territory.
+      i_zvestal-wwdit   = t_zgahierwkte-territory.
+      i_zvestal-bezek = t_zgahierte-te_text.
+
+    ENDIF.
+    MODIFY i_zvestal INDEX indice.
+  ENDLOOP.
+
+ENDFORM.                    "f_select_data_precios
+
+*&---------------------------------------------------------------------*
+*&      Form  f_look_for_changes
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_look_for_changes.
+  DATA: "d_mm_prev LIKE zpsi20-zpsimes,
+    "d_gjahr LIKE zvestal-ano,
+    d_idx LIKE sy-tabix,
+    d_dif TYPE p DECIMALS 2.
+  DATA: wa_zvestal LIKE i_zvestal.
+  LOOP AT i_zvestal
+    WHERE version = 0.
+    d_idx = sy-tabix.
+* PS 172160
+*    Evolución Interanual:
+*[Volumen mensual * último precio vigente en sap] – [Volumen mensual *precio a 31.12.N-1]
+    i_zvestal-evol_interanual = ( i_zvestal-netwr_ultimo * i_zvestal-fkimg ) -
+      ( i_zvestal-fkimg * i_zvestal-netwr_sp ).
+* % Interanual:
+    IF i_zvestal-netwr NE 0.
+      i_zvestal-%_evol_inter = 1 - ( ( i_zvestal-netwr - i_zvestal-evol_interanual )
+                        / i_zvestal-netwr ).
+    ENDIF.
+*Porcentaje del valor anterior contra la facturación real del mes.
+
+
+    CLEAR: i_zvestal-netwr_un_prev,
+           i_zvestal-netwr_evo.
+
+    SELECT *
+      FROM zvestal AS zv
+      WHERE vkorg   = i_zvestal-vkorg
+        AND werks   = i_zvestal-werks
+        AND matnr   = i_zvestal-matnr
+        AND hkunnr  = i_zvestal-hkunnr
+        AND kunag   = i_zvestal-kunag
+        AND fktyp   = i_zvestal-fktyp
+        AND ano    <= p_gjahr
+        AND mes     < i_zvestal-mes
+        AND version = i_zvestal-version
+      ORDER BY ano DESCENDING mes DESCENDING.
+* Modid nc precio fin validez anterior... NETWR_NEW
+*      i_zvestal-netwr_un_prev = zvestal-netwr_un.
+      i_zvestal-netwr_un_prev = zvestal-netwr_new  .
+      EXIT.
+    ENDSELECT.
+*    IF sy-subrc <> 0.
+    "Si no encuentra precios anteriores, ponemos el precio a fin de año anterior
+*      i_zvestal-netwr_un_prev = i_zvestal-netwr_sp.
+*    ENDIF.
+*    modif NC - 26/05/2022 - ultimo precio activo.
+*    i_zvestal-netwr_evo = i_zvestal-netwr_un - i_zvestal-netwr_un_prev.
+    IF i_zvestal-netwr_un_prev NE 0 AND i_zvestal-netwr_new NE 0.
+      i_zvestal-netwr_evo = i_zvestal-netwr_new - i_zvestal-netwr_un_prev.
+    ENDIF.
+    IF p_change IS NOT INITIAL.
+      "Comprobamos si hay diferencia (redondeando a 2 decimales)
+      MOVE i_zvestal-netwr_evo TO d_dif.
+      IF d_dif = 0.
+        DELETE i_zvestal INDEX d_idx.
+      ELSE.
+        MODIFY i_zvestal.
+      ENDIF.
+    ELSE.
+      MODIFY i_zvestal.
+    ENDIF.
+  ENDLOOP.
+
+  SORT i_zvestal BY vkorg werks matnr ano mes version DESCENDING.
+ENDFORM.                    "f_look_for_changes
+
+*&---------------------------------------------------------------------*
+*&      Form  f_set_alv_data
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_set_alv_data.
+  CLEAR:   i_alv.
+  REFRESH: i_alv.
+
+
+  DATA: ld_p_mm_fin LIKE p_mm_fin.
+  DATA: ld_subrc LIKE sy-subrc.
+  DATA: ld_zvestal TYPE zvestal.
+  DATA: d_idx LIKE sy-tabix.
+*  SORT i_zvestal BY werks matnr kunag fktyp ano mes ASCENDING.
+  LOOP AT i_zvestal WHERE mes >= p_mm_ini AND mes <= p_mm_fin.
+    CLEAR i_alv.
+
+    IF p_accumu IS INITIAL.
+      READ TABLE i_alv
+      WITH KEY
+        vkorg   = i_zvestal-vkorg
+        werks   = i_zvestal-werks
+        matnr   = i_zvestal-matnr
+        kunag   = i_zvestal-kunag
+        fktyp   = i_zvestal-fktyp
+        prdha   = i_zvestal-prdha
+        mes     = i_zvestal-mes
+        version = i_zvestal-version.
+    ELSE.
+      "Quitamos el desglose mensual
+      READ TABLE i_alv
+      WITH KEY
+        vkorg   = i_zvestal-vkorg
+        werks   = i_zvestal-werks
+        matnr   = i_zvestal-matnr
+        kunag   = i_zvestal-kunag
+        fktyp   = i_zvestal-fktyp
+        prdha   = i_zvestal-prdha
+        version = i_zvestal-version.
+    ENDIF.
+    IF sy-subrc = 0.
+      d_idx = sy-tabix.
+      i_alv-netwr         = i_alv-netwr         + i_zvestal-netwr.
+      i_alv-netwr_ot      = i_alv-netwr_ot      + i_zvestal-netwr_ot.
+      i_alv-netwr_vol_ey  = i_alv-netwr_vol_ey  + i_zvestal-netwr_vol_ey.
+      i_alv-netwr_vol_bg  = i_alv-netwr_vol_bg  + i_zvestal-netwr_vol_bg.
+      i_alv-netwr_obj     = i_alv-netwr_obj     + i_zvestal-netwr_obj.
+      i_alv-netwr_act     = i_alv-netwr_act     + i_zvestal-netwr_act.
+      i_alv-netwr_act_ano = i_alv-netwr_act_ano + i_zvestal-netwr_act_ano.
+      i_alv-fkimg         = i_alv-fkimg         + i_zvestal-fkimg.
+      i_alv-amount_zpre   = ( i_alv-fkimg * i_alv-netwr_zpre ) + i_zvestal-amount_zpre.
+* ultimo mes del informa..
+      i_alv-mes           = i_zvestal-mes.
+* Ultimo precio 23/02/2022
+      IF i_zvestal-netwr_new <> 0.
+        i_alv-netwr_new = i_zvestal-netwr_new.
+        i_alv-datab = i_zvestal-datab.
+        i_alv-datbi = i_zvestal-datbi.
+        i_alv-kzust = i_zvestal-kzust.
+      ENDIF.
+
+* precio presupuestaacion zpreo..
+      IF i_zvestal-netwr_zpre <> 0 AND i_alv-netwr_zpre NE i_zvestal-netwr_zpre.
+        i_alv-netwr_zpre = i_zvestal-netwr_zpre.
+      ENDIF.
+* precio presupuestaacion real..
+      IF i_zvestal-netwr_pre <> 0 AND i_alv-netwr_pre NE i_zvestal-netwr_pre.
+        i_alv-netwr_pre = i_zvestal-netwr_pre.
+      ENDIF.
+
+* precio ultimo factura.
+      IF i_zvestal-netwr_ultimo <> 0 AND i_alv-netwr_ultimo NE i_zvestal-netwr_ultimo.
+        i_alv-netwr_ultimo = i_zvestal-netwr_ultimo.
+      ENDIF.
+
+* Modif NC - 26/05/2022 sacamos el precio del mes anterior d_mm_ant
+      IF i_zvestal-mes = d_mm_ant.
+
+        i_alv-netwr_un_prev = i_zvestal-netwr_new.
+        i_alv-datbi_prev = i_zvestal-datbi.
+        i_alv-datab_prev = i_zvestal-datab.
+
+      ELSEIF i_zvestal-mes = p_mm_fin.
+        i_alv-netwr_new = i_zvestal-netwr_new.
+        i_alv-datab = i_zvestal-datab.
+        i_alv-datbi = i_zvestal-datbi.
+        i_alv-kzust = i_zvestal-kzust.
+        IF i_alv-netwr_un_prev NE 0.
+          i_alv-netwr_evo = i_alv-netwr_new - i_alv-netwr_un_prev.
+        ENDIF.
+
+      ENDIF.
+
+* endif.
+
+* Calulo interanual.. 02/04/13
+*      i_alv-netwr_ultimo  = i_zvestal-netwr_ultimo.
+* Modificacion NC - 25/06/2013.
+* para el interanual el precio utlimo es el des mes ultimo... y
+* no ultimo de cada mes.
+
+
+*      IF p_accumu IS NOT INITIAL.
+*        "Precio Unitario Actual
+*        IF i_alv-fkimg <> 0.
+*          i_alv-netwr_un = ( i_alv-netwr - i_alv-netwr_ot ) / i_alv-fkimg.
+*        ENDIF.
+*        IF d_mm_ant = i_zvestal-mes.  "comparativa mes anterior.
+*          PERFORM obt_precio_mes_ant USING ld_zvestal
+*                                        d_mm_ant
+*                                     CHANGING i_alv-netwr_un_prev
+*                                              i_alv-netwr_fact_prev
+*                                              i_alv-netwr_evo.
+*        ENDIF.
+*      ENDIF.
+      MODIFY i_alv INDEX d_idx.
+    ELSE.
+      MOVE-CORRESPONDING i_zvestal TO i_alv.
+
+      PERFORM f_get_last_price_3112 CHANGING i_alv-netwr_sp.
+      i_alv-netwr_vol_ey = i_alv-fkimg * i_alv-netwr_sp.
+* mostrar evolucion mensual..
+      DATA: ld_mes_ant LIKE zvestal-mes.
+      IF i_zvestal-mes = '1'.  "precio mes antrior el del año anterior.
+        i_alv-netwr_un_prev = i_zvestal-netwr_sp.  "fin e año.
+        i_alv-datbi_prev = d_fecha_3112. " i_zvestal-datbi.  "31/12/año anterior..
+        i_alv-datab_prev = d_fecha_3112. "i_zvestal-datab.
+        IF i_alv-netwr_un_prev NE 0.
+          i_alv-netwr_evo = i_alv-netwr_new - i_alv-netwr_un_prev.
+        ENDIF.
+      ELSE. "IF i_zvestal-mes = p_mm_ini.  "el del inicio debemos leer el mes anterior.
+        ld_mes_ant = i_zvestal-mes - 1.
+        READ TABLE i_zvestal WITH KEY         vkorg   = i_zvestal-vkorg
+                          werks   = i_zvestal-werks
+                          matnr   = i_zvestal-matnr
+                          kunag   = i_zvestal-kunag
+                          fktyp   = i_zvestal-fktyp
+                          prdha   = i_zvestal-prdha
+                          mes     = ld_mes_ant "d_mm_ant1 "i_zvestal-mes
+                          version = i_zvestal-version.
+        IF sy-subrc = 0 .
+          i_alv-netwr_un_prev = i_zvestal-netwr_new.
+          i_alv-datbi_prev = i_zvestal-datbi.  "31/12/año anterior..
+          i_alv-datab_prev = i_zvestal-datab.
+          IF i_alv-netwr_un_prev NE 0.
+            i_alv-netwr_evo = i_alv-netwr_new - i_alv-netwr_un_prev.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+
+      i_alv-amount_zpre   = ( i_alv-fkimg * i_alv-netwr_zpre ).
+** Modificacion NC - 25/06/2013.
+** para el interanual el precio utlimo es el des mes ultimo... y
+** no ultimo de cada mes.
+*      IF p_inter = 'X'.
+*        ld_zvestal = i_zvestal.
+*        ld_p_mm_fin = p_mm_fin.
+*        PERFORM obt_ultimo_precio USING ld_zvestal
+*                                        ld_p_mm_fin
+*                                CHANGING i_alv-netwr_ultimo
+*                                        ld_subrc.
+*
+*
+*      ENDIF.
+*      IF p_presu = 'X'.
+*        ld_zvestal = i_zvestal.
+*        PERFORM obt_presupuesto USING ld_zvestal
+*                                        ld_p_mm_fin
+*                                CHANGING i_alv-menge_p
+*                                        ld_subrc.
+*
+*      ENDIF.
+      CLEAR it_mvke.
+      READ TABLE it_mvke WITH KEY vkorg = i_alv-vkorg
+                                 matnr = i_alv-matnr.
+      i_alv-mvgr3 = it_mvke-mvgr3.
+      IF i_alv-mvgr3 NE '0' AND i_alv-mvgr3 NE space.
+        i_alv-znumvehic = i_alv-fkimg / i_alv-mvgr3.
+      ENDIF.
+      APPEND i_alv.
+    ENDIF.
+  ENDLOOP.
+  DATA: wa_cellcolor TYPE lvc_s_scol.
+  LOOP AT i_alv.
+    d_idx = sy-tabix.
+    CLEAR: i_alv-bezekpro,
+           i_alv-bezekcla,
+           i_alv-netwr_fact_prev,
+           i_alv-netwr_evo_fact,
+           i_alv-netwr_evo_fact_pc.
+
+    IF p_accumu IS NOT INITIAL.
+      IF i_alv-fkimg IS NOT INITIAL.
+        "Hacemos esto, porque en el informe acumulado, queremos que el precio ZPRE sea el precio medio
+        "si no, cogeríamos el último precio ZPRE y no sería correcto
+        i_alv-netwr_zpre = i_alv-amount_zpre / i_alv-fkimg .
+      ENDIF.
+    ENDIF.
+
+    "Cálculo Importes Presupuesto
+    IF i_alv-netwr_pre IS NOT INITIAL.
+      "Si hay precio “Presupuesto” --> Cantidad facturada (Billed qty) * Precio “Presupuesto”
+      i_alv-budget_source = 'ZPRE'.
+      i_alv-netwr_vol_bg = i_alv-netwr_pre * i_alv-fkimg.
+      i_alv-budget_price = i_alv-netwr_pre.
+    ELSEIF i_alv-netwr_sp IS NOT INITIAL.
+      "Si no, Cantidad facturada (Billed qty) * Precio “Real” (Precio 31/12 año ant.)
+      i_alv-budget_source = '31/12'.
+      i_alv-netwr_vol_bg = i_alv-netwr_sp * i_alv-fkimg.
+      i_alv-budget_price = i_alv-netwr_sp.
+    ELSE. "IF i_alv-netwr_zpre IS NOT INITIAL.
+      "Si no: Si hay precio ZPRE -> Cantidad facturada (Billed qty) * Precio ZPRE
+      i_alv-budget_source = 'ZPRE1'.
+      i_alv-netwr_vol_bg = i_alv-netwr_zpre * i_alv-fkimg.
+      i_alv-budget_price = i_alv-netwr_zpre.
+
+    ENDIF.
+
+    "Qty * Precio Presupuesto
+    i_alv-netwr_ppto_ini = i_alv-fkimg * i_alv-netwr_pre .
+    "Qty * Precio ZPRE
+    i_alv-netwr_ppto_zpre = i_alv-fkimg * i_alv-netwr_zpre.
+    "Qty * Precio Precio 31/12 año ant.
+    i_alv-netwr_vol_ey = i_alv-fkimg * i_alv-netwr_sp.
+    "Cantidad PPTO * Precio PPTO
+    i_alv-budget_amount = i_alv-menge_pre * i_alv-budget_price.
+
+    i_alv-netwr_real_budg = i_alv-netwr - i_alv-netwr_vol_bg.
+
+    CASE i_alv-budget_source.
+      WHEN 'ZPRE'.
+        wa_cellcolor-color-col = 3.
+        wa_cellcolor-color-int = '0'.
+        wa_cellcolor-color-inv = '0'.
+        wa_cellcolor-fname = 'NETWR_PRE'.
+        APPEND wa_cellcolor TO i_alv-cellcolor.
+        wa_cellcolor-color-col = 7.
+        wa_cellcolor-color-int = '0'.
+        wa_cellcolor-color-inv = '0'.
+        wa_cellcolor-fname = 'NETWR_PPTO_INI'.
+        APPEND wa_cellcolor TO i_alv-cellcolor.
+        wa_cellcolor-color-col = 5.
+        wa_cellcolor-color-int = '0'.
+        wa_cellcolor-color-inv = '0'.
+        wa_cellcolor-fname = 'NETWR_PPTO_INI_IMPACT'.
+        APPEND wa_cellcolor TO i_alv-cellcolor.
+
+        "Diferencia importe Facturación Real - PPTO Ini
+        i_alv-netwr_ppto_ini_impact = i_alv-netwr - i_alv-netwr_ppto_ini.
+        "Dejamos vacías las evoluciones ZPRE1 y 31/12
+        CLEAR: i_alv-netwr_ppto_zpre_impact,
+               i_alv-netwr_ey_impact.
+
+      WHEN 'ZPRE1'.
+        wa_cellcolor-color-col = 3.
+        wa_cellcolor-color-int = '0'.
+        wa_cellcolor-color-inv = '0'.
+        wa_cellcolor-fname = 'NETWR_ZPRE'.
+        APPEND wa_cellcolor TO i_alv-cellcolor.
+        wa_cellcolor-color-col = 7.
+        wa_cellcolor-color-int = '0'.
+        wa_cellcolor-color-inv = '0'.
+        wa_cellcolor-fname = 'NETWR_PPTO_ZPRE'.
+        APPEND wa_cellcolor TO i_alv-cellcolor.
+        wa_cellcolor-color-col = 5.
+        wa_cellcolor-color-int = '0'.
+        wa_cellcolor-color-inv = '0'.
+        wa_cellcolor-fname = 'NETWR_PPTO_ZPRE_IMPACT'.
+        APPEND wa_cellcolor TO i_alv-cellcolor.
+
+        "Diferencia importe Facturación Real - PPTO ZPRE
+        i_alv-netwr_ppto_zpre_impact = i_alv-netwr - i_alv-netwr_ppto_zpre.
+        "Dejamos vacías las evoluciones ZPRE y 31/12
+        CLEAR: i_alv-netwr_ppto_ini_impact,
+               i_alv-netwr_ey_impact.
+
+      WHEN '31/12'.
+        wa_cellcolor-color-col = 3.
+        wa_cellcolor-color-int = '0'.
+        wa_cellcolor-color-inv = '0'.
+        wa_cellcolor-fname = 'NETWR_SP'.
+        APPEND wa_cellcolor TO i_alv-cellcolor.
+        wa_cellcolor-color-col = 7.
+        wa_cellcolor-color-int = '0'.
+        wa_cellcolor-color-inv = '0'.
+        wa_cellcolor-fname = 'NETWR_VOL_EY'.
+        APPEND wa_cellcolor TO i_alv-cellcolor.
+        wa_cellcolor-color-col = 5.
+        wa_cellcolor-color-int = '0'.
+        wa_cellcolor-color-inv = '0'.
+        wa_cellcolor-fname = 'NETWR_EY_IMPACT'.
+        APPEND wa_cellcolor TO i_alv-cellcolor.
+
+        "Diferencia importe Facturación Real - Precio 31/12 año ant.
+        i_alv-netwr_ey_impact = i_alv-netwr - i_alv-netwr_vol_ey.
+        "Dejamos vacías las evoluciones ZPRE y ZPRE1
+        CLEAR: i_alv-netwr_ppto_ini_impact,
+               i_alv-netwr_ppto_zpre_impact.
+
+    ENDCASE.
+
+    DATA: d_wwpro LIKE t25a3-wwpro,
+          d_wwcla LIKE  t25b0-wwcla.
+
+    d_wwpro = i_alv-prdha+5(1).
+    SELECT SINGLE bezek INTO i_alv-bezekpro
+      FROM t25a3
+      WHERE wwpro = d_wwpro
+      AND spras = sy-langu.
+    d_wwcla = i_alv-prdha+6(2).
+    SELECT SINGLE bezek INTO i_alv-bezekcla
+      FROM t25b0
+      WHERE wwcla = d_wwcla
+      AND spras = sy-langu.
+
+    CONCATENATE TEXT-ttl ' (ZS02)' INTO i_alv-txtval.
+
+    i_alv-netwr_fact_prev = i_alv-fkimg * i_alv-netwr_un_prev.
+    i_alv-netwr_evo_fact  = i_alv-netwr - i_alv-netwr_fact_prev.
+    IF i_alv-netwr_fact_prev <> 0.
+      i_alv-netwr_evo_fact_pc = ( i_alv-netwr_evo_fact / i_alv-netwr_fact_prev ) * 100.
+    ENDIF.
+
+*   Calculamos los valores porcentuales.
+*--------------------------------------
+    DATA: d_percent TYPE p DECIMALS 4.
+
+*   Calculamos el Objetivo %.
+*--------------------------------------
+*     Objetivo % = (Vol.Ppto.-Vol.f.año)/Vol.f.año
+
+    PERFORM f_calculate_percent USING
+       i_alv-netwr_vol_bg
+       i_alv-netwr_vol_ey
+       d_percent.
+
+    i_alv-netwr_obj_pc = d_percent.
+
+*   Calculamos el Actual %.
+*--------------------------------------
+*     Actual % = (Vol.Real-Vol.Ppto)/Vol.Ppto.
+
+    PERFORM f_calculate_percent USING
+       i_alv-netwr
+       i_alv-netwr_vol_bg
+       d_percent.
+
+    i_alv-netwr_act_pc = d_percent.
+
+*   Calculamos el Actual s/fin de año %.
+*--------------------------------------
+*     Actual f.año % = (Vol.Real-Vol.f.año)/Vol.f.año
+
+    PERFORM f_calculate_percent USING
+       i_alv-netwr
+       i_alv-netwr_vol_ey
+       d_percent.
+
+    i_alv-netwr_act_ano_pc = d_percent.
+
+* PS 172160
+*    Evolución Interanual:
+*[Volumen mensual * último precio vigente en sap] – [Volumen mensual *precio a 31.12.N-1]
+    i_alv-evol_interanual = ( i_alv-netwr_ultimo * i_alv-fkimg ) -
+      ( i_alv-fkimg * i_alv-netwr_sp ).
+* % Interanual:
+    IF i_alv-netwr NE 0.
+      i_alv-%_evol_inter = 1 - ( ( i_alv-netwr - i_alv-evol_interanual )
+                        / i_alv-netwr ).
+    ENDIF.
+
+
+    MODIFY i_alv INDEX d_idx.
+  ENDLOOP.
+
+  "ENDIF.
+
+ENDFORM.                    "f_set_alv_data
+
+*&---------------------------------------------------------------------*
+*&      Form  f_calculate_percent
+*&---------------------------------------------------------------------*
+FORM f_calculate_percent
+     USING f_t1
+           f_t2
+           f_out_percent.
+
+  CLEAR f_out_percent.
+
+  IF f_t2 = 0.
+    f_out_percent = 0.
+  ELSE.
+    f_out_percent = ( f_t1 - f_t2 ) * 100 / f_t2.
+  ENDIF.
+ENDFORM.                    "f_calculate_percent
+
+*&---------------------------------------------------------------------*
+*&      Form  f_fill_catalog_alv
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_fill_catalog_alv.
+
+  DATA: d_str_name LIKE dd02l-tabname VALUE 'ZSD045_ALV'. "VALUE 'ZVESTAL'.
+  REFRESH: it_fieldcat.
+  CALL FUNCTION 'REUSE_ALV_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_program_name         = sy-repid
+*     i_internal_tabname     = ''
+      i_structure_name       = d_str_name
+      i_inclname             = sy-repid
+    CHANGING
+      ct_fieldcat            = it_fieldcat[]
+    EXCEPTIONS
+      inconsistent_interface = 1
+      program_error          = 2
+      OTHERS                 = 3.
+
+  DELETE it_fieldcat
+    WHERE fieldname EQ 'VERSION'
+       OR fieldname EQ 'FKTYP'
+       OR fieldname EQ 'NETWR_INTERA_PC'.
+
+* Modif NC - 23/05/2022
+  IF p_accumu IS NOT INITIAL.
+* Camibamos el MES por ultimo MES.
+
+    DELETE it_fieldcat
+    WHERE fieldname EQ 'MES'.
+
+    is_fieldcat-fieldname = 'MES'.
+    is_fieldcat-ref_tabname = 'LOGBUCH'.
+    is_fieldcat-ref_fieldname = 'LASTMONTH'.
+
+    APPEND is_fieldcat TO it_fieldcat.
+    CLEAR is_fieldcat.
+
+  ENDIF.
+
+*  IF p_change IS NOT INITIAL.
+
+*  DELETE it_fieldcat
+**      WHERE fieldname EQ 'NETWR'
+*    WHERE fieldname EQ 'NETWR_OT'
+*       OR fieldname EQ 'NETWR_VOL_EY'
+*       OR fieldname EQ 'NETWR_VOL_BG'
+*       OR fieldname EQ 'NETWR_OBJ'
+*       OR fieldname EQ 'NETWR_OBJ_PC'
+*       OR fieldname EQ 'NETWR_ACT'
+*       OR fieldname EQ 'NETWR_ACT_PC'
+*       OR fieldname EQ 'NETWR_ACT_ANO'
+*       OR fieldname EQ 'NETWR_ACT_ANO_PC'
+*       OR fieldname EQ 'NETWR_REAL_PC'
+*       OR fieldname EQ 'NETWR_BUDG_PC'
+*       OR fieldname EQ 'KURRF'
+*       OR fieldname EQ 'NETWR_PRE_PC'.
+
+*  ELSE.
+  "Añadimos los campos que muestran la comparativa
+
+
+* Evolución precio (facturación)
+  is_fieldcat-fieldname = 'NETWR_EVO_FACT'.
+  is_fieldcat-ref_tabname = 'ZVESTAL'.
+  is_fieldcat-ref_fieldname = 'NETWR'.
+*   is_fieldcat-col_pos = 27.
+  is_fieldcat-seltext_l = TEXT-txl.
+  is_fieldcat-seltext_m = TEXT-txm.
+  is_fieldcat-seltext_s = TEXT-txs.
+  is_fieldcat-reptext_ddic = TEXT-txl.
+  APPEND is_fieldcat TO it_fieldcat.
+  CLEAR is_fieldcat.
+
+* Evolución precio Een % (facturación)
+  is_fieldcat-fieldname = 'NETWR_EVO_FACT_PC'.
+  is_fieldcat-ref_tabname = 'ZVESTAL'.
+  is_fieldcat-ref_fieldname = 'NETWR_UN'.
+*    is_fieldcat-col_pos = 28.
+  is_fieldcat-seltext_l = TEXT-tyl.
+  is_fieldcat-seltext_m = TEXT-tym.
+  is_fieldcat-seltext_s = TEXT-tys.
+  is_fieldcat-reptext_ddic = TEXT-tyl.
+  APPEND is_fieldcat TO it_fieldcat.
+  CLEAR is_fieldcat.
+
+*  ENDIF.
+
+  is_fieldcat-fieldname = 'MENGE_P'.
+  is_fieldcat-ref_tabname = 'ZCO003'.
+  is_fieldcat-ref_fieldname = 'MENGE'.
+*    is_fieldcat-col_pos = 28.
+  is_fieldcat-seltext_l = TEXT-600.
+  is_fieldcat-seltext_m = TEXT-600.
+  is_fieldcat-seltext_s = TEXT-600.
+  is_fieldcat-reptext_ddic = TEXT-600.
+  APPEND is_fieldcat TO it_fieldcat.
+  CLEAR is_fieldcat.
+
+
+* Cod UdN
+  is_fieldcat-fieldname = 'WWDIP'."'SPART'.
+  is_fieldcat-ref_tabname = 'ZMT001W'."'T001W'.
+  is_fieldcat-ref_fieldname = 'WWDIP'."'SPART'.
+  is_fieldcat-col_pos = 2.
+*  is_fieldcat-key = 'X'.
+  is_fieldcat-seltext_l = TEXT-tll.
+  is_fieldcat-seltext_m = TEXT-tlm.
+  is_fieldcat-seltext_s = TEXT-tls.
+  is_fieldcat-reptext_ddic = TEXT-tll.
+  APPEND is_fieldcat TO it_fieldcat.
+  CLEAR is_fieldcat.
+
+* UdN
+  is_fieldcat-fieldname = 'DESCUDN'.
+  is_fieldcat-ref_tabname = 'TSPAT'.
+  is_fieldcat-ref_fieldname = 'VTEXT'.
+  is_fieldcat-col_pos = 3.
+*  is_fieldcat-key = 'X'.
+  is_fieldcat-seltext_l = TEXT-tkl.
+  is_fieldcat-seltext_m = TEXT-tkm.
+  is_fieldcat-seltext_s = TEXT-tks.
+  is_fieldcat-reptext_ddic = TEXT-tkl.
+  APPEND is_fieldcat TO it_fieldcat.
+  CLEAR is_fieldcat.
+
+* Producto
+  is_fieldcat-fieldname = 'BEZEKPRO'.
+  is_fieldcat-ref_tabname = 'T25A5'.
+  is_fieldcat-ref_fieldname = 'BEZEK'.
+  is_fieldcat-col_pos = 10.
+  is_fieldcat-seltext_l = TEXT-tul.
+  is_fieldcat-seltext_m = TEXT-tum.
+  is_fieldcat-seltext_s = TEXT-tus.
+  is_fieldcat-reptext_ddic = TEXT-tul.
+  APPEND is_fieldcat TO it_fieldcat.
+  CLEAR is_fieldcat.
+
+* Clase
+  is_fieldcat-fieldname = 'BEZEKCLA'.
+  is_fieldcat-ref_tabname = 'T25A4'.
+  is_fieldcat-ref_fieldname = 'BEZEK'.
+  is_fieldcat-col_pos = 11.
+  is_fieldcat-seltext_l = TEXT-tvl.
+  is_fieldcat-seltext_m = TEXT-tvm.
+  is_fieldcat-seltext_s = TEXT-tvs.
+  is_fieldcat-reptext_ddic = TEXT-tvl.
+  APPEND is_fieldcat TO it_fieldcat.
+  CLEAR is_fieldcat.
+
+* Validez Precio
+  is_fieldcat-fieldname = 'TXTVAL'.
+  is_fieldcat-ref_tabname = 'ZVESTAL'.
+  is_fieldcat-ref_fieldname = 'VTEXT'.
+  is_fieldcat-hotspot = 'X'.
+  is_fieldcat-col_pos = 22.
+  is_fieldcat-seltext_l = TEXT-ttl.
+  is_fieldcat-seltext_m = TEXT-ttm.
+  is_fieldcat-seltext_s = TEXT-tts.
+  is_fieldcat-reptext_ddic = TEXT-ttl.
+  APPEND is_fieldcat TO it_fieldcat.
+  CLEAR is_fieldcat.
+
+* Cliente (superior Jerarquía)
+  is_fieldcat-fieldname = 'NAMESUP'.
+  is_fieldcat-ref_tabname = 'KNA1'.
+  is_fieldcat-ref_fieldname = 'NAME1'.
+  is_fieldcat-col_pos = 13.
+*  is_fieldcat-key = 'X'.
+  is_fieldcat-seltext_l = TEXT-til.
+  is_fieldcat-seltext_m = TEXT-tim.
+  is_fieldcat-seltext_s = TEXT-tis.
+  is_fieldcat-reptext_ddic = TEXT-til.
+  APPEND is_fieldcat TO it_fieldcat.
+  CLEAR is_fieldcat.
+
+* Cliente
+  is_fieldcat-fieldname = 'NAME1'.
+  is_fieldcat-ref_tabname = 'KNA1'.
+  is_fieldcat-ref_fieldname = 'NAME1'.
+  is_fieldcat-col_pos = 14.
+*  is_fieldcat-key = 'X'.
+  is_fieldcat-seltext_l = TEXT-thl.
+  is_fieldcat-seltext_m = TEXT-thm.
+  is_fieldcat-seltext_s = TEXT-ths.
+  is_fieldcat-reptext_ddic = TEXT-thl.
+  APPEND is_fieldcat TO it_fieldcat.
+  CLEAR is_fieldcat.
+
+* Dirección Territorio
+  is_fieldcat-fieldname = 'BEZEK'.
+  is_fieldcat-ref_tabname = 'T25A2'.
+  is_fieldcat-ref_fieldname = 'BEZEK'.
+  is_fieldcat-col_pos = 6.
+  is_fieldcat-seltext_l = TEXT-tjl.
+  is_fieldcat-seltext_m = TEXT-tjm.
+  is_fieldcat-seltext_s = TEXT-tjs.
+  is_fieldcat-reptext_ddic = TEXT-tjl.
+  APPEND is_fieldcat TO it_fieldcat.
+  CLEAR is_fieldcat.
+  IF p_inter = 'X'.
+* EVOLUCION INTERANUL
+    is_fieldcat-fieldname = 'EVOL_INTERANUAL'.
+    is_fieldcat-ref_tabname = 'ZVESTAL'.
+    is_fieldcat-ref_fieldname = 'NETWR_UN'.
+    is_fieldcat-col_pos = 6.
+    is_fieldcat-seltext_l = TEXT-tzl.
+    is_fieldcat-seltext_m = TEXT-tzm.
+    is_fieldcat-seltext_s = TEXT-tzs.
+    is_fieldcat-reptext_ddic = TEXT-tzl.
+    APPEND is_fieldcat TO it_fieldcat.
+    CLEAR is_fieldcat.
+
+* % INTERANUAL
+    is_fieldcat-fieldname = '%_EVOL_INTER'.
+    is_fieldcat-ref_tabname = 'ZVESTAL'.
+    is_fieldcat-ref_fieldname = 'NETWR_ACT'.
+    is_fieldcat-col_pos = 6.
+    is_fieldcat-seltext_l = TEXT-uzl.
+    is_fieldcat-seltext_m = TEXT-uzm.
+    is_fieldcat-seltext_s = TEXT-uzs.
+    is_fieldcat-reptext_ddic = TEXT-uzl.
+    APPEND is_fieldcat TO it_fieldcat.
+    CLEAR is_fieldcat.
+  ENDIF.
+* modif NC - 23/05/2022 -- comparativa del ultimo mes con el anterior..
+*  IF p_accumu NE 'X'.
+  "Añadimos los campos que muestran la comparativa
+* Precio unitario mes anterior
+  is_fieldcat-fieldname = 'NETWR_UN_PREV'.
+  is_fieldcat-ref_tabname = 'ZVESTAL'.
+  is_fieldcat-ref_fieldname = 'NETWR_UN'.
+*    is_fieldcat-col_pos = 20.
+  is_fieldcat-seltext_l = TEXT-trl.
+  is_fieldcat-seltext_m = TEXT-trm.
+  is_fieldcat-seltext_s = TEXT-trs.
+  is_fieldcat-reptext_ddic = TEXT-trl.
+  APPEND is_fieldcat TO it_fieldcat.
+  CLEAR is_fieldcat.
+
+
+* Facturación según Precio unitario mes anterior
+  is_fieldcat-fieldname = 'NETWR_FACT_PREV'.
+  is_fieldcat-ref_tabname = 'ZVESTAL'.
+  is_fieldcat-ref_fieldname = 'NETWR'.
+*    is_fieldcat-col_pos = 25.
+  is_fieldcat-seltext_l = TEXT-twl.
+  is_fieldcat-seltext_m = TEXT-twm.
+  is_fieldcat-seltext_s = TEXT-tws.
+  is_fieldcat-reptext_ddic = TEXT-twl.
+  APPEND is_fieldcat TO it_fieldcat.
+  CLEAR is_fieldcat.
+
+* Evolución Precio mes anterior
+  is_fieldcat-fieldname = 'NETWR_EVO'.
+  is_fieldcat-ref_tabname = 'ZVESTAL'.
+  is_fieldcat-ref_fieldname = 'NETWR_UN'.
+*    is_fieldcat-col_pos = 21.
+  is_fieldcat-seltext_l = TEXT-tsl.
+  is_fieldcat-seltext_m = TEXT-tsm.
+  is_fieldcat-seltext_s = TEXT-tss.
+  is_fieldcat-reptext_ddic = TEXT-tsl.
+  APPEND is_fieldcat TO it_fieldcat.
+  CLEAR is_fieldcat.
+
+* F.inicio validez mes ant.
+  is_fieldcat-fieldname = 'DATAB_PREV'.
+  is_fieldcat-ref_tabname = 'A005'.
+  is_fieldcat-ref_fieldname = 'DATAB'.
+*    is_fieldcat-col_pos = 21.
+  is_fieldcat-seltext_l = TEXT-xal.
+  is_fieldcat-seltext_m = TEXT-xam.
+  is_fieldcat-seltext_s = TEXT-xas.
+  is_fieldcat-reptext_ddic = TEXT-xal.
+  APPEND is_fieldcat TO it_fieldcat.
+  CLEAR is_fieldcat.
+
+* F.fin validez mes ant.
+  is_fieldcat-fieldname = 'DATBI_PREV'.
+  is_fieldcat-ref_tabname = 'A005'.
+  is_fieldcat-ref_fieldname = 'DATBI'.
+*    is_fieldcat-col_pos = 21.
+  is_fieldcat-seltext_l = TEXT-xbl.
+  is_fieldcat-seltext_m = TEXT-xbm.
+  is_fieldcat-seltext_s = TEXT-xbs.
+  is_fieldcat-reptext_ddic = TEXT-xbl.
+  APPEND is_fieldcat TO it_fieldcat.
+  CLEAR is_fieldcat.
+
+*  ENDIF.
+  DATA: d_idx LIKE sy-tabix.
+  LOOP AT it_fieldcat INTO is_fieldcat.
+    d_idx = sy-tabix.
+    IF is_fieldcat-seltext_l IS INITIAL.
+      SELECT SINGLE ddtext INTO is_fieldcat-seltext_l
+        FROM dd03t
+        WHERE tabname = d_str_name
+          AND ddlanguage = sy-langu
+          AND fieldname = is_fieldcat-fieldname.
+    ENDIF.
+
+    CLEAR is_fieldcat-key.
+
+    CASE is_fieldcat-fieldname.
+
+      WHEN 'VKORG'.
+        is_fieldcat-col_pos = 1.
+
+      WHEN 'WERKS'.
+        is_fieldcat-col_pos = 4.
+
+      WHEN 'WWDIT'. "Dir. Territorio
+        is_fieldcat-col_pos = 5.
+
+      WHEN 'MATNR'.
+        is_fieldcat-col_pos = 7.
+
+      WHEN 'PRDHA'. "Jerarquía de Producto
+        is_fieldcat-col_pos = 8.
+
+      WHEN 'VTEXT'. "Desc. Jerarquía de Producto
+        is_fieldcat-col_pos = 9.
+
+      WHEN 'HKUNNR'. "Cliente Jerarquía superior
+        is_fieldcat-col_pos = 12.
+
+      WHEN 'KUNAG'. "Solicitante
+        is_fieldcat-col_pos = 14.
+
+      WHEN 'WAERK'.
+        is_fieldcat-col_pos = 16.
+
+      WHEN 'ANO'.
+        is_fieldcat-col_pos = 17.
+
+      WHEN 'MES'.
+        is_fieldcat-col_pos = 18.
+
+      WHEN 'FKIMG'.
+        is_fieldcat-col_pos = 19.
+      WHEN 'BUDGET_PRICE'.
+        "Precio Ppto
+        is_fieldcat-emphasize = 'C311'.
+        is_fieldcat-no_zero = abap_true.
+      WHEN 'NETWR_VOL_BG'.
+        "Importe Ppto.
+        is_fieldcat-emphasize = 'C711'.
+        is_fieldcat-no_zero = abap_true.
+      WHEN 'NETWR_REAL_BUDG'.
+        is_fieldcat-emphasize = 'C511'.
+        is_fieldcat-no_zero = abap_true.
+      WHEN 'NETWR_PRE'.
+        is_fieldcat-no_zero = abap_true.
+      WHEN 'NETWR_PPTO_INI'.
+        is_fieldcat-no_zero = abap_true.
+      WHEN 'NETWR_PPTO_INI_IMPACT'.
+        is_fieldcat-no_zero = abap_true.
+      WHEN 'NETWR_ZPRE'.
+        is_fieldcat-no_zero = abap_true.
+      WHEN 'NETWR_PPTO_ZPRE'.
+        is_fieldcat-no_zero = abap_true.
+      WHEN 'NETWR_PPTO_ZPRE_IMPACT'..
+        is_fieldcat-no_zero = abap_true.
+      WHEN 'NETWR_SP'.
+        is_fieldcat-no_zero = abap_true.
+      WHEN 'NETWR_VOL_EY'.
+        is_fieldcat-no_zero = abap_true.
+      WHEN 'NETWR_EY_IMPACT'.
+        is_fieldcat-no_zero = abap_true.
+      WHEN 'BUDGET_AMOUNT'.
+        is_fieldcat-no_zero = abap_true.
+        "Evolución Real - Ppto
+** Precio de venta fin de año.
+*      WHEN 'NETWR_SP'.
+*        is_fieldcat-col_pos = 20.
+*        is_fieldcat-seltext_l = TEXT-xml.
+*        is_fieldcat-seltext_m = TEXT-xmm.
+*        is_fieldcat-seltext_s = TEXT-xms.
+*        is_fieldcat-reptext_ddic = TEXT-xml.
+** Precio unitario actual
+*      WHEN 'NETWR_UN'.
+*        is_fieldcat-col_pos = 21.
+*        is_fieldcat-seltext_l = TEXT-x5l.
+*        is_fieldcat-seltext_m = TEXT-x5m.
+*        is_fieldcat-seltext_s = TEXT-x5s.
+*        is_fieldcat-reptext_ddic = TEXT-x5l.
+*
+*      WHEN 'DATAB'.
+*        is_fieldcat-col_pos = 23.
+**Precio nuevo periodo validez
+*      WHEN 'NETWR_NEW'.
+*        is_fieldcat-col_pos = 24.
+*        is_fieldcat-seltext_l = TEXT-x3l.
+*        is_fieldcat-seltext_m = TEXT-x3m.
+*        is_fieldcat-seltext_s = TEXT-x3s.
+*        is_fieldcat-reptext_ddic = TEXT-x3l.
+** Volumen Real
+*      WHEN 'NETWR'.
+*        is_fieldcat-col_pos = 26.
+*        is_fieldcat-seltext_l = TEXT-t8l.
+*        is_fieldcat-seltext_m = TEXT-t8m.
+*        is_fieldcat-seltext_s = TEXT-t8s.
+*        is_fieldcat-reptext_ddic = TEXT-t8l.
+*
+** Otros importes
+*      WHEN 'NETWR_OT'.
+*        is_fieldcat-col_pos = 31.
+*        is_fieldcat-seltext_l = TEXT-tql.
+*        is_fieldcat-seltext_m = TEXT-tqm.
+*        is_fieldcat-seltext_s = TEXT-tqs.
+*        is_fieldcat-reptext_ddic = TEXT-tql.
+*
+** Volumen fin de año
+*      WHEN 'NETWR_VOL_EY'.
+*        is_fieldcat-col_pos = 32.
+*        is_fieldcat-seltext_l = TEXT-t6l.
+*        is_fieldcat-seltext_m = TEXT-t6m.
+*        is_fieldcat-seltext_s = TEXT-t6s.
+*        is_fieldcat-reptext_ddic = TEXT-t6l.
+*
+** Volumen Presupuestado
+*      WHEN 'NETWR_VOL_BG'.
+*        is_fieldcat-col_pos = 33.
+*        is_fieldcat-seltext_l = TEXT-t7l.
+*        is_fieldcat-seltext_m = TEXT-t7m.
+*        is_fieldcat-seltext_s = TEXT-t7s.
+*        is_fieldcat-reptext_ddic = TEXT-t7l.
+*
+** Objetivo
+*      WHEN 'NETWR_OBJ'.
+*        is_fieldcat-col_pos = 34.
+*        is_fieldcat-seltext_l = TEXT-t9l.
+*        is_fieldcat-seltext_m = TEXT-t9m.
+*        is_fieldcat-seltext_s = TEXT-t9s.
+*        is_fieldcat-reptext_ddic = TEXT-t9l.
+*
+** Objetivo %
+*      WHEN 'NETWR_OBJ_PC'.
+*        is_fieldcat-col_pos = 35.
+*        is_fieldcat-seltext_l = TEXT-tal.
+*        is_fieldcat-seltext_m = TEXT-tam.
+*        is_fieldcat-seltext_s = TEXT-tas.
+*        is_fieldcat-reptext_ddic = TEXT-tal.
+*
+** Actual
+*      WHEN 'NETWR_ACT'.
+*        is_fieldcat-col_pos = 36.
+*        is_fieldcat-seltext_l = TEXT-tbl.
+*        is_fieldcat-seltext_m = TEXT-tbm.
+*        is_fieldcat-seltext_s = TEXT-tbs.
+*        is_fieldcat-reptext_ddic = TEXT-tbl.
+*
+** Actual %
+*      WHEN 'NETWR_ACT_PC'.
+*        is_fieldcat-col_pos = 37.
+*        is_fieldcat-seltext_l = TEXT-tcl.
+*        is_fieldcat-seltext_m = TEXT-tcm.
+*        is_fieldcat-seltext_s = TEXT-tcs.
+*        is_fieldcat-reptext_ddic = TEXT-tcl.
+*
+** Actual Fin de Año
+*      WHEN 'NETWR_ACT_ANO'.
+*        is_fieldcat-col_pos = 38.
+*        is_fieldcat-seltext_l = TEXT-tdl.
+*        is_fieldcat-seltext_m = TEXT-tdm.
+*        is_fieldcat-seltext_s = TEXT-tds.
+*        is_fieldcat-reptext_ddic = TEXT-tdl.
+*
+** Actual Fin de Año %
+*      WHEN 'NETWR_ACT_ANO_PC'.
+*        is_fieldcat-col_pos = 39.
+*        is_fieldcat-seltext_l = TEXT-tel.
+*        is_fieldcat-seltext_m = TEXT-tem.
+*        is_fieldcat-seltext_s = TEXT-tes.
+*        is_fieldcat-reptext_ddic = TEXT-tel.
+*
+** Ventas Reales
+**      WHEN 'NETWR_REAL_PC'.
+**        is_fieldcat-col_pos = 40.
+**        is_fieldcat-seltext_l = TEXT-tml.
+**        is_fieldcat-seltext_m = TEXT-tmm.
+**        is_fieldcat-seltext_s = TEXT-tms.
+**        is_fieldcat-reptext_ddic = TEXT-tml.
+*
+*** Ventas Presupuesto
+**      WHEN 'NETWR_BUDG_PC'.
+**        is_fieldcat-col_pos = 41.
+**        is_fieldcat-seltext_l = TEXT-tol.
+**        is_fieldcat-seltext_m = TEXT-tom.
+**        is_fieldcat-seltext_s = TEXT-tos.
+**        is_fieldcat-reptext_ddic = TEXT-tol.
+*
+*      WHEN 'KURRF'.
+*        is_fieldcat-col_pos = 42.
+*
+*      WHEN 'KZUST'.
+*        is_fieldcat-ref_tabname = 'KONH'.
+*        is_fieldcat-col_pos = 43.
+**Precio presupuesto
+*      WHEN 'NETWR_PRE'.
+*        is_fieldcat-col_pos = 44.
+*        is_fieldcat-seltext_l = TEXT-x1l.
+*        is_fieldcat-seltext_m = TEXT-x1m.
+*        is_fieldcat-seltext_s = TEXT-x1s.
+*        is_fieldcat-reptext_ddic = TEXT-x1l.
+*
+*      WHEN 'MEINS_PRE'.
+*        is_fieldcat-col_pos = 45.
+*
+*      WHEN 'MENGE_PRE'.
+*        is_fieldcat-col_pos = 46.
+*
+*      WHEN 'PRGRP_PRE'.
+*        is_fieldcat-col_pos = 47.
+*
+*      WHEN 'NETWR_PRE_PC'.
+*        is_fieldcat-col_pos = 48.
+**Precio presupuesto real
+*      WHEN 'NETWR_ZPRE'.
+*        is_fieldcat-col_pos = 49.
+*        is_fieldcat-seltext_l = TEXT-x2l.
+*        is_fieldcat-seltext_m = TEXT-x2m.
+*        is_fieldcat-seltext_s = TEXT-x2s.
+*        is_fieldcat-reptext_ddic = TEXT-x2l.
+** Ultimo precio fra.
+*      WHEN 'NETWR_ULTIMO'.
+*        is_fieldcat-col_pos = 50.
+*        is_fieldcat-seltext_l = TEXT-x4l.
+*        is_fieldcat-seltext_m = TEXT-x4m.
+*        is_fieldcat-seltext_s = TEXT-x4s.
+*        is_fieldcat-reptext_ddic = TEXT-x4l.
+*
+*      WHEN 'EVOL_INTERANUAL'.
+*        is_fieldcat-col_pos = 51.
+*
+*      WHEN '%_EVOL_INTER'.
+*        is_fieldcat-col_pos = 52.
+*
+*
+*      WHEN 'NETWR_UN_PREV'.
+*        is_fieldcat-col_pos = 53.
+*      WHEN 'NETWR_EVO'.
+*        is_fieldcat-col_pos = 53.
+
+    ENDCASE.
+
+    MODIFY it_fieldcat INDEX d_idx FROM is_fieldcat.
+  ENDLOOP.
+
+ENDFORM.                    "f_fill_catalog_alv
+
+*&---------------------------------------------------------------------*
+*&      Form  f_print_report_alv
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_print_report_alv.
+
+  PERFORM f_set_layout.
+  is_variant-handle = '0003'.
+  IF alv_def IS NOT INITIAL.
+    is_variant-variant = alv_def.
+  ENDIF.
+
+  CALL FUNCTION 'REUSE_ALV_GRID_DISPLAY'
+    EXPORTING
+*     I_INTERFACE_CHECK       = ' '
+*     I_BYPASSING_BUFFER      = ' '
+*     I_BUFFER_ACTIVE         = ' '
+      i_callback_program      = sy-repid
+*     I_CALLBACK_PF_STATUS_SET          = ' '
+      i_callback_user_command = 'F_SHOW_DETAILS'
+*     i_callback_top_of_page  = 'TOP_OF_PAGE'
+*     I_CALLBACK_HTML_TOP_OF_PAGE       = ' '
+*     I_CALLBACK_HTML_END_OF_LIST       = ' '
+*     I_STRUCTURE_NAME        =
+*     I_BACKGROUND_ID         = ' '
+*     I_GRID_TITLE            =
+*     I_GRID_SETTINGS         =
+      is_layout               = is_layout
+      it_fieldcat             = it_fieldcat
+*     IT_EXCLUDING            =
+*     IT_SPECIAL_GROUPS       =
+      it_sort                 = it_sort
+*     IT_FILTER               =
+*     IS_SEL_HIDE             =
+      i_default               = 'X'
+      i_save                  = 'A'
+      is_variant              = is_variant
+*     IT_EVENTS               =
+*     IT_EVENT_EXIT           =
+*     IS_PRINT                =
+*     IS_REPREP_ID            =
+*     I_SCREEN_START_COLUMN   = 0
+*     I_SCREEN_START_LINE     = 0
+*     I_SCREEN_END_COLUMN     = 0
+*     I_SCREEN_END_LINE       = 0
+*     I_HTML_HEIGHT_TOP       = 0
+*     I_HTML_HEIGHT_END       = 0
+*     IT_ALV_GRAPHICS         =
+*     IT_HYPERLINK            =
+*     IT_ADD_FIELDCAT         =
+*     IT_EXCEPT_QINFO         =
+*     IR_SALV_FULLSCREEN_ADAPTER        =
+*    IMPORTING
+*     E_EXIT_CAUSED_BY_CALLER =
+*     ES_EXIT_CAUSED_BY_USER  =
+    TABLES
+      t_outtab                = i_alv
+    EXCEPTIONS
+      program_error           = 1
+      OTHERS                  = 2.
+
+  IF sy-subrc <> 0.
+    MESSAGE ID sy-msgid TYPE sy-msgty NUMBER sy-msgno
+            WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+  ENDIF.
+
+ENDFORM.                    "f_print_report_alv
+
+*&---------------------------------------------------------------------*
+*&      Form  f_set_layout
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_set_layout.
+  CLEAR is_layout.
+  is_layout-zebra = 'X'.
+  is_layout-colwidth_optimize = 'X'.
+  is_layout-coltab_fieldname = 'CELLCOLOR'.
+ENDFORM.                    "f_set_layout
+
+*&---------------------------------------------------------------------*
+*&      Form  f_set_sort_table
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_set_sort_table.
+
+  REFRESH it_sort.
+
+  LOOP AT it_fieldcat INTO is_fieldcat
+    WHERE fieldname = 'VKORG'
+       OR fieldname = 'WWDIP' "'SPART'
+       OR fieldname = 'DESCUDN'
+       OR fieldname = 'WERKS'
+       OR fieldname = 'WWDIT'
+       OR fieldname = 'BEZEK'
+       OR fieldname = 'MATNR'
+    .
+
+    CLEAR ls_sort.
+    ls_sort-fieldname = is_fieldcat-fieldname.
+    ls_sort-up = 'X'.
+    ls_sort-subtot    = 'X'.
+    APPEND ls_sort TO it_sort.
+  ENDLOOP.
+
+
+ENDFORM.                    "f_set_sort_table
+
+
+
+
+*&---------------------------------------------------------------------*
+*&      Form  f_desglose_precios
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_desglose_precios.
+
+  DATA: BEGIN OF i_a005 OCCURS 0,
+          knumh LIKE konp-knumh,
+          kschl LIKE konp-kschl,     "Clase de condición
+          datbi LIKE konh-datbi,      "fecha fin validez  "Precio de venta a fin de año
+          datab LIKE konh-datab,      "Fecha inicio validez.
+          inco1 LIKE vbrk-inco1,      "incoterms.
+        END OF i_a005.
+
+  DATA: d_datab LIKE sy-datum.
+* Recuperar todo el desglose de precios.
+*   Accedemos a la tabla A995 o A005.
+  LOOP AT i_alv.
+
+    DATA: d_mm_bdate LIKE sy-datum,
+          d_mm_edate LIKE sy-datum.
+*  Primer día del MES
+    CONCATENATE p_gjahr i_alv-mes '01' INTO d_mm_bdate.
+
+    CALL FUNCTION 'LAST_DAY_OF_MONTHS'
+      EXPORTING
+        day_in            = d_mm_bdate
+      IMPORTING
+        last_day_of_month = d_mm_edate.
+
+    CLEAR: d_datab.
+    REFRESH i_a005.
+    SELECT knumh kschl datbi datab inco1 FROM a995
+      INTO TABLE i_a005
+      WHERE kunnr = i_alv-kunag
+       AND vkorg = i_alv-vkorg
+       AND matnr = i_alv-matnr
+       AND kschl IN ('PR00','ZPR0')
+       AND datab <= d_mm_edate
+       AND datbi >= d_mm_bdate
+       AND kappl = 'V'.
+    IF sy-subrc NE 0.
+      SELECT knumh kschl datbi datab FROM a005
+         INTO TABLE i_a005
+        WHERE kunnr = i_alv-kunag
+         AND vkorg = i_alv-vkorg
+         AND matnr = i_alv-matnr
+         AND kschl IN ('PR00','ZPR0')
+         AND datab <= d_mm_edate
+         AND datbi >= d_mm_bdate
+         AND vtweg = 'ZA'
+         AND kappl = 'V'.
+    ENDIF.
+    IF sy-subrc = 0.
+      LOOP AT i_a005.
+        SELECT SINGLE konh~kzust konp~kbetr konp~kpein konp~kmein konp~konwa
+         INTO (konh-kzust, konp-kbetr, konp-kpein, konp-kmein, konp-konwa)
+         FROM konh
+         JOIN konp
+           ON konh~knumh = konp~knumh
+        WHERE konh~knumh = i_a005-knumh
+          AND konh~kappl = 'V'
+          AND kvewe      = 'A'
+          AND kotabnr    IN ('5','995')
+          AND loevm_ko   =  space.  "sin marca de borrado
+        d_datab = i_a005-datab.
+        IF d_datab > i_alv-datab.
+          i_alv-datab = d_datab.
+        ENDIF.
+      ENDLOOP.
+    ENDIF.
+    MODIFY i_alv.
+  ENDLOOP.
+ENDFORM.                    "f_desglose_precios
+
+
+*&---------------------------------------------------------------------*
+*&      Form  f_show_zs02
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->R_UCOMM      text
+*      -->RS_SELFIELD  text
+*----------------------------------------------------------------------*
+FORM f_show_zs02
+  USING r_ucomm LIKE sy-ucomm
+        rs_selfield TYPE slis_selfield.
+
+  READ TABLE i_alv INDEX rs_selfield-tabindex.
+
+  IF sy-subrc = 0.
+
+    DATA: d_mm_bdate       LIKE sy-datum,
+          d_mm_edate       LIKE sy-datum,
+          d_mm_bdate10(10),
+          d_mm_edate10(10).
+*  Primer día del MES
+    CONCATENATE p_gjahr i_alv-mes '01' INTO d_mm_bdate.
+
+    CALL FUNCTION 'LAST_DAY_OF_MONTHS'
+      EXPORTING
+        day_in            = d_mm_bdate
+      IMPORTING
+        last_day_of_month = d_mm_edate.
+
+    DATA: user_defaults LIKE usdefaults.
+    CALL FUNCTION 'SUSR_USER_DEFAULTS_GET'
+      EXPORTING
+        user_name           = sy-uname
+      IMPORTING
+        user_defaults       = user_defaults
+      EXCEPTIONS
+        user_name_not_exist = 1
+        OTHERS              = 2.
+    IF sy-subrc <> 0.
+* MESSAGE ID SY-MSGID TYPE SY-MSGTY NUMBER SY-MSGNO
+*         WITH SY-MSGV1 SY-MSGV2 SY-MSGV3 SY-MSGV4.
+    ELSE.
+      CASE user_defaults-datfm.
+        WHEN 1. "DD.MM.AAAA
+          CONCATENATE d_mm_bdate+6(2) '.' d_mm_bdate+4(2) '.' d_mm_bdate(4) INTO d_mm_bdate10.
+          CONCATENATE d_mm_edate+6(2) '.' d_mm_edate+4(2) '.' d_mm_edate(4) INTO d_mm_edate10.
+        WHEN 2. "MM/DD/AAAA
+          CONCATENATE d_mm_bdate+4(2) '/' d_mm_bdate+6(2) '/' d_mm_bdate(4) INTO d_mm_bdate10.
+          CONCATENATE d_mm_edate+4(2) '/' d_mm_edate+6(2) '/' d_mm_edate(4) INTO d_mm_edate10.
+        WHEN 3. "MM-DD-AAAA
+          CONCATENATE d_mm_bdate+4(2) '-' d_mm_bdate+6(2) '-' d_mm_bdate(4) INTO d_mm_bdate10.
+          CONCATENATE d_mm_edate+4(2) '-' d_mm_edate+6(2) '-' d_mm_edate(4) INTO d_mm_edate10.
+        WHEN 4. "AAAA.MM.DD
+          CONCATENATE d_mm_bdate(4) '.' d_mm_bdate+4(2) '.' d_mm_bdate+6(2) INTO d_mm_bdate10.
+          CONCATENATE d_mm_edate(4) '.' d_mm_edate+4(2) '.' d_mm_edate+6(2) INTO d_mm_edate10.
+        WHEN 5. "AAAA/MM/DD
+          CONCATENATE d_mm_bdate(4) '/' d_mm_bdate+4(2) '/' d_mm_bdate+6(2) INTO d_mm_bdate10.
+          CONCATENATE d_mm_edate(4) '/' d_mm_edate+4(2) '/' d_mm_edate+6(2) INTO d_mm_edate10.
+        WHEN 6. "AAAA-MM-DD
+          CONCATENATE d_mm_bdate(4) '-' d_mm_bdate+4(2) '-' d_mm_bdate+6(2) INTO d_mm_bdate10.
+          CONCATENATE d_mm_edate(4) '-' d_mm_edate+4(2) '-' d_mm_edate+6(2) INTO d_mm_edate10.
+      ENDCASE.
+    ENDIF.
+
+
+*    REFRESH i_bdcdata.
+*    PERFORM bdc_dynpro USING 'ZSDL0002' '1000'.
+*    PERFORM bdc_field  USING 'BDC_OKCODE' '=%004'.
+*    PERFORM bdc_field  USING 'S_VKORG-LOW' i_alv-vkorg.
+*    PERFORM bdc_field  USING 'S_WERKS-LOW' i_alv-werks.
+*    PERFORM bdc_field  USING 'S_KUNNR-LOW' i_alv-kunag.
+*    PERFORM bdc_field  USING 'S_MATNR-LOW' i_alv-matnr.
+*    PERFORM bdc_field  USING 'S_KSCHL-LOW'  'PR00'.
+*    PERFORM bdc_field  USING 'S_DATAB-LOW' d_mm_bdate10.
+*    PERFORM bdc_field  USING 'S_DATAB-HIGH' d_mm_edate10.
+*    PERFORM bdc_field  USING 'P_OP1' ''.
+*    PERFORM bdc_field  USING 'P_OP2' 'X'.
+*    PERFORM bdc_field  USING 'ALV' 'X'.
+*    PERFORM bdc_field  USING 'LIST' ''.
+*
+*    PERFORM bdc_dynpro USING 'SAPLALDB' '3000'.
+*    PERFORM bdc_field  USING 'BDC_OKCODE' '=ACPT'.
+*    PERFORM bdc_field  USING 'RSCSEL-SLOW_I(01)' 'PR00'.
+*    PERFORM bdc_field  USING 'RSCSEL-SLOW_I(02)' 'ZPR0'.
+*
+*    PERFORM bdc_dynpro USING 'ZSDL0002' '1000'.
+*    PERFORM bdc_field  USING 'BDC_OKCODE' '=ONLI'.
+*    PERFORM bdc_field  USING 'S_VKORG-LOW' i_alv-vkorg.
+*    PERFORM bdc_field  USING 'S_WERKS-LOW' i_alv-werks.
+*    PERFORM bdc_field  USING 'S_KUNNR-LOW' i_alv-kunag.
+*    PERFORM bdc_field  USING 'S_MATNR-LOW' i_alv-matnr.
+*    PERFORM bdc_field  USING 'S_KSCHL-LOW'  'PR00'.
+*    PERFORM bdc_field  USING 'S_DATAB-LOW' d_mm_bdate10.
+*    PERFORM bdc_field  USING 'S_DATAB-HIGH' d_mm_edate10.
+*    PERFORM bdc_field  USING 'P_OP1' ''.
+*    PERFORM bdc_field  USING 'P_OP2' 'X'.
+*    PERFORM bdc_field  USING 'ALV' 'X'.
+*    PERFORM bdc_field  USING 'LIST' ''.
+*
+*    DATA: i_messages LIKE TABLE OF bdcmsgcoll WITH HEADER LINE.
+
+*    CALL TRANSACTION 'ZS02' USING i_bdcdata
+*                            MODE 'E'
+*                            UPDATE 'S'
+*                            MESSAGES INTO i_messages.
+** Create a new session
+*    CALL FUNCTION 'ABAP4_CALL_TRANSACTION'
+*      STARTING NEW TASK 'ZTSK'
+*      DESTINATION 'NONE'
+*      EXPORTING
+*        tcode                   = 'ZS02'
+*        skip_screen             = space
+*        update_val              = 'S'
+*        mode_val                = 'E'
+**       mode_val                = 'N'
+*      TABLES
+**       spagpa_tab              = itab_spa
+*        using_tab               = i_bdcdata
+*        mess_tab                = i_messages
+*      EXCEPTIONS
+*        call_transaction_denied = 1
+*        tcode_invalid           = 2
+*        OTHERS                  = 3.
+*    IF sy-subrc NE 0.
+**MESSAGE ID SY-MSGID TYPE SY-MSGTY NUMBER SY-MSGNO
+**         WITH SY-MSGV1 SY-MSGV2 SY-MSGV3 SY-MSGV4.
+*    ENDIF.
+
+    RANGES: r_kschl FOR a005-kschl,
+            r_datab FOR a005-datab.
+
+    r_datab-low = d_mm_bdate. r_datab-high = d_mm_edate. r_datab-option = 'BT'. APPEND r_datab.
+    r_kschl-low = 'PR00'. r_kschl-sign = 'I'.  r_kschl-option = 'EQ'. APPEND r_kschl.
+    r_kschl-low = 'ZPR0'. r_kschl-sign = 'I'.  r_kschl-option = 'EQ'. APPEND r_kschl.
+
+
+    SUBMIT zsdl0002 WITH s_vkorg = i_alv-vkorg
+                    WITH s_werks = i_alv-werks
+                    WITH s_kunnr = i_alv-kunag
+                    WITH s_kschl IN r_kschl
+                    WITH s_datab IN r_datab
+                    WITH s_matnr = i_alv-matnr
+             AND RETURN.
+*
+*************************************************************************
+** PARAMETROS
+*************************************************************************
+*SELECTION-SCREEN: BEGIN OF BLOCK marco WITH FRAME TITLE text-017.
+*SELECT-OPTIONS s_vkorg FOR tvko-vkorg MEMORY ID vko. "Organización
+**Si no se rellena centro => centro = org. ventas
+*SELECT-OPTIONS s_werks FOR t001w-werks
+*                       NO INTERVALS NO-EXTENSION.
+*SELECT-OPTIONS s_kunnr FOR kna1-kunnr MEMORY ID kun         " Cliente
+*                MATCHCODE OBJECT debi.
+*SELECT-OPTIONS s_kschl FOR a005-kschl MEMORY ID vks         " Condición
+*               DEFAULT 'PR00'
+*               MATCHCODE OBJECT zkschl.
+*SELECT-OPTIONS s_datab FOR a005-datab OBLIGATORY NO-EXTENSION
+*               DEFAULT sy-datum.
+*SELECT-OPTIONS s_erdat FOR konh-erdat NO-EXTENSION.         "PS200801
+*
+*SELECT-OPTIONS s_matnr FOR a005-matnr MEMORY ID mat         " Material
+*                MATCHCODE OBJECT mat1h.
+
+  ENDIF.
+ENDFORM.                    "f_show_zs02
+
+*&---------------------------------------------------------------------*
+*&      Form  f_show_details
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->R_UCOMM      text
+*      -->RS_SELFIELD  text
+*----------------------------------------------------------------------*
+FORM f_show_details
+  USING r_ucomm LIKE sy-ucomm
+        rs_selfield TYPE slis_selfield.
+  CASE rs_selfield-fieldname.
+    WHEN 'TXTVAL'.
+      PERFORM f_show_zs02
+        USING r_ucomm
+              rs_selfield.
+  ENDCASE.
+ENDFORM.                    "f_show_details
+*&---------------------------------------------------------------------*
+*&      Form  F_SELECT_DATA2
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM f_select_data2 .
+
+  CLEAR:   i_alv.
+  REFRESH: i_alv.
+
+  SELECT zv~vkorg zv~werks zv~matnr zv~kunag zv~fktyp
+         zv~ano zv~mes zv~version zv~prdha zv~vtext zv~wwdit
+         zv~netwr_sp zv~netwr_un zv~netwr_ot zv~fkimg
+         zv~netwr zv~netwr_vol_ey zv~netwr_vol_bg
+         zv~netwr_obj zv~netwr_obj_pc
+         zv~netwr_act zv~netwr_act_pc zv~netwr_act_ano zv~netwr_act_ano_pc
+         zv~datab zv~netwr_new
+         zv~kurrf zv~waerk zv~hkunnr zv~kzust
+         zv~netwr_pre zv~meins_pre zv~menge_pre zv~prgrp_pre
+         kn~name1 kh~name1 AS namesup t3~bezek AS descudn
+         t2~bezek zv~netwr_pre_pc
+         tw~wwdip " ts~vtext AS descudn
+         zv~netwr_ultimo zv~netwr_zpre  zv~imp_retrobilling
+  FROM zvestal AS zv
+    INNER JOIN kna1 AS kn
+    ON zv~kunag = kn~kunnr
+    INNER JOIN kna1 AS kh
+    ON zv~hkunnr = kh~kunnr
+    INNER JOIN zmt001w AS tw
+    ON zv~werks = tw~werks
+    INNER JOIN  t25a9 AS t3
+    ON tw~wwdip = t3~wwdip
+    INNER JOIN  t25a8 AS t2
+    ON zv~wwdit = t2~wwdit
+*    LEFT OUTER JOIN tspat AS ts
+*    ON tw~spart = ts~spart
+*      AND ts~spras = sy-langu
+  INTO CORRESPONDING FIELDS OF TABLE i_alv
+  WHERE zv~vkorg  IN s_vkorg
+    AND zv~kunag  IN s_kunag
+    AND zv~werks  IN s_werks
+    AND zv~wwdit  IN s_wwdit
+    AND zv~prdha  IN s_prdha
+    AND zv~matnr  IN s_matnr
+    AND zv~hkunnr IN s_hkunnr
+*    AND tw~spart  IN s_spart
+    AND zv~ano = p_gjahr
+    AND zv~mes BETWEEN p_mm_ini AND p_mm_fin
+    AND zv~version = 0 "Leemos sólo las versiones 0 (precio actual)
+    AND t2~spras = sy-langu
+    AND t3~spras = sy-langu
+
+    AND tw~nation = space
+    AND zv~imp_retrobilling NE 0.
+
+
+ENDFORM.                    " F_SELECT_DATA2
+*&---------------------------------------------------------------------*
+*&      Form  OBT_ULTIMO_PRECIO
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_I_ZVESTAL  text
+*      -->P_LD_P_MM_FIN  text
+*      -->P_I_ALV_NETWR_ULTIMO  text
+*      -->P_LD_SUBRC  text
+*----------------------------------------------------------------------*
+FORM obt_ultimo_precio  USING    p_i_zvestal TYPE zvestal
+                                 p_ld_p_mm_fin
+                        CHANGING p_i_alv_netwr_ultimo
+                                 p_ld_subrc.
+  p_ld_subrc = 4.
+  WHILE p_ld_subrc NE 0 AND p_ld_p_mm_fin NE p_i_zvestal-mes.
+
+    READ TABLE i_zvestal WITH KEY vkorg = p_i_zvestal-vkorg
+                                  werks = p_i_zvestal-werks
+                                  matnr = p_i_zvestal-matnr
+                                  hkunnr = p_i_zvestal-hkunnr
+                                  kunag = p_i_zvestal-kunag
+                                  fktyp = p_i_zvestal-fktyp
+                                  ano = p_i_zvestal-ano
+                                  mes = p_ld_p_mm_fin
+                                  version = p_i_zvestal-version.
+* El ultimo del mes.
+
+    IF sy-subrc = 0.
+      p_i_alv_netwr_ultimo  = i_zvestal-netwr_ultimo.
+    ENDIF.
+    p_ld_subrc = sy-subrc.
+    p_ld_p_mm_fin = p_ld_p_mm_fin - 1.
+  ENDWHILE.
+
+ENDFORM.                    " OBT_ULTIMO_PRECIO
+FORM obt_presupuesto  USING    p_i_zvestal TYPE zvestal
+                                 p_ld_p_mm_fin
+                        CHANGING p_i_alv_menge_p
+                                 p_ld_subrc.
+
+
+  READ TABLE i_zco003 WITH KEY  werks = p_i_zvestal-werks
+                                matnr = p_i_zvestal-matnr
+                                kunnr = p_i_zvestal-kunag
+                                gjahr =  p_i_zvestal-ano.
+* El ultimo del mes.
+
+  IF sy-subrc = 0.
+    p_i_alv_menge_p  = i_zco003-menge.
+  ELSE.
+    p_i_alv_menge_p  = 0.
+  ENDIF.
+  p_ld_subrc = sy-subrc.
+
+
+ENDFORM.                    " OBT_ULTIMO_PRECIO
+*&---------------------------------------------------------------------*
+*&      Form  OBT_PRECIO_MES_ANT
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_LD_ZVESTAL  text
+*      -->P_D_MM_ANT  text
+*      <--P_I_ALV_NETWR_UN_PREV  text
+*      <--P_I_ALV_NETWR_FACT_PREV  text
+*      <--P_NETWR_EVO  text
+*----------------------------------------------------------------------*
+FORM obt_precio_mes_ant  USING    p_i_zvestal TYPE zvestal
+                                  p_d_mm_ant
+                         CHANGING p_i_alv_netwr_un_prev
+                                  p_i_alv_netwr_fact_prev
+                                  p_i_alv_netwr_evo.
+
+  READ TABLE i_zvestal WITH KEY vkorg = p_i_zvestal-vkorg
+                                werks = p_i_zvestal-werks
+                                matnr = p_i_zvestal-matnr
+                                hkunnr = p_i_zvestal-hkunnr
+                                kunag = p_i_zvestal-kunag
+                                fktyp = p_i_zvestal-fktyp
+                                ano = p_i_zvestal-ano
+                                mes = p_d_mm_ant
+                                version = p_i_zvestal-version.
+  IF sy-subrc = 0.
+    p_i_alv_netwr_un_prev = i_zvestal-netwr_un.
+*    p_i_alv_netwr_fact_prev = i_zvestal-netwr_un * i_zvestal-fkimg.
+    p_i_alv_netwr_evo = i_zvestal-netwr_un - p_i_alv_netwr_un_prev.
+  ENDIF.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  F_SET_ALV_DATA_PRECIOS
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM f_set_alv_data_precios USING ip_gjahr lp_mm_ini lp_mm_fin.
+
+  DATA: li_t001 LIKE t001 OCCURS 0 WITH HEADER LINE.
+  DATA: li_ztvko LIKE ztvko OCCURS 0 WITH HEADER LINE.
+  DATA: ld_fin_mes     LIKE sy-datum,
+        ld_31_12       LIKE sy-datum,
+        ld_fin_mes_ant LIKE sy-datum,
+        ld_mm_mes_ant  TYPE zmes,
+        ld_kbetr       LIKE konp-kbetr, "IMporte
+        ld_konwa       LIKE konp-konwa, "Moneda
+        ld_kpein       LIKE konp-kpein,   "Cantidad Base (Unidad)
+        ld_kmein       LIKE konp-kmein.    "Unidad de medida de la cantidad.
+  DATA: ld_vrkme LIKE vbrp-vrkme.
+  DATA: ld_rate(16) TYPE p DECIMALS 4,
+        ld_tratex   TYPE p DECIMALS 10.
+  DATA: ld_index LIKE sy-tabix.
+
+
+
+
+* Valores de centros y organizacion de ventes..
+  IF i_zvestal[] IS NOT INITIAL.
+
+    REFRESH i_alv_precios.
+
+    SELECT * FROM t001 INTO TABLE li_t001.
+    SELECT * FROM ztvko INTO TABLE li_ztvko.
+
+    LOOP AT li_ztvko.
+      READ TABLE i_zvestal WITH KEY vkorg =  li_ztvko-vkorg.
+      IF sy-subrc NE 0.
+        DELETE li_ztvko.
+      ENDIF.
+    ENDLOOP.
+
+    CONCATENATE  ip_gjahr lp_mm_fin '01' INTO ld_fin_mes.
+* ultimo dia del mes parametro fin del mes de seleection......
+    CALL FUNCTION 'LAST_DAY_OF_MONTHS'
+      EXPORTING
+        day_in            = ld_fin_mes
+      IMPORTING
+        last_day_of_month = ld_fin_mes.
+
+    ld_31_12(4) = i_zvestal-ano - 1. "Último día del Año anterior
+    ld_31_12+4(2) = '12'.
+    ld_31_12+6(2) = '31'.         .
+
+    IF lp_mm_fin = '01'.
+      ld_fin_mes_ant = ld_31_12.
+    ELSE.
+      ld_mm_mes_ant = lp_mm_fin - 1.
+      CONCATENATE  p_gjahr ld_mm_mes_ant '01' INTO ld_fin_mes_ant.
+
+      CALL FUNCTION 'LAST_DAY_OF_MONTHS'
+        EXPORTING
+          day_in            = ld_fin_mes_ant
+        IMPORTING
+          last_day_of_month = ld_fin_mes_ant.
+
+    ENDIF.
+
+* obtener la ref. de cliente como las transaccion ZS02 ventas.
+* Recupera la referencia del cliente
+    SELECT kn~*  INTO TABLE @lt_knmt
+              FROM knmt AS kn
+              FOR ALL ENTRIES IN @i_zvestal
+             WHERE kn~vkorg = @i_zvestal-vkorg
+                   AND   kn~kunnr = @i_zvestal-kunag
+                   AND   kn~matnr = @i_zvestal-matnr.
+    SELECT va~* INTO TABLE @lt_vapma
+         FROM vapma AS va
+             FOR ALL ENTRIES IN @i_zvestal
+             WHERE va~vkorg = @i_zvestal-vkorg
+                   AND   va~werks = @i_zvestal-werks
+                   AND   va~kunnr = @i_zvestal-kunag
+                   AND   va~matnr = @i_zvestal-matnr
+                   AND   va~trvog = '3'. "planes de entregas..
+*                   AND   va~abgru NE '70'. " No existe el campo abgru en la tabla vlpma
+    IF lt_vapma[] IS NOT INITIAL.
+
+      SELECT * INTO TABLE lt_vbap
+        FROM vbap
+        FOR ALL ENTRIES IN lt_vapma
+        WHERE vbeln = lt_vapma-vbeln
+          AND posnr = lt_vapma-posnr
+          AND abgru = space.
+    ENDIF.
+
+
+
+  ENDIF.
+
+*  IF p_accumu = 'X'.
+* Acumulamos cantidades facturadas, importes, otros importes y mes,.
+  LOOP AT i_zvestal.
+    READ TABLE i_alv_precios WITH KEY
+    vkorg   = i_zvestal-vkorg
+    werks   = i_zvestal-werks
+    matnr   = i_zvestal-matnr
+    kunag   = i_zvestal-kunag
+    prdha   = i_zvestal-prdha.
+    IF sy-subrc = 0.
+      ADD i_zvestal-fkimg TO i_alv_precios-fkimg.
+      ADD i_zvestal-netwr TO i_alv_precios-netwr.
+      ADD i_zvestal-netwr_ot TO i_alv_precios-netwr_ot.
+      MODIFY i_alv_precios INDEX sy-tabix.
+    ELSE.
+      CLEAR i_alv_precios.
+      MOVE-CORRESPONDING i_zvestal TO i_alv_precios.
+      CLEAR: i_alv_precios-netwr_sp,
+             i_alv_precios-datab_sp,
+             i_alv_precios-datbi_sp,
+             i_alv_precios-netwr_mes,
+             i_alv_precios-datab_mes,
+             i_alv_precios-datbi_mes,
+             i_alv_precios-netwr_new,
+             i_alv_precios-datab,
+             i_alv_precios-datbi.
+
+      i_alv_precios-mes = lp_mm_fin.
+*Start modification ECOIS23-59 by I08005 at 4 abr 2023
+      IF p_zgicap = 'A'.
+        i_alv_precios-uname = sy-uname.
+        i_alv_precios-datum = sy-datlo.
+        i_alv_precios-uzeit = sy-timlo.
+        i_alv_precios-month_ini = |{ ip_gjahr }{ lp_mm_ini }|.
+        i_alv_precios-month_end = |{ ip_gjahr }{ lp_mm_fin }|.
+      ENDIF.
+*End modification ECOIS23-59 by I08005 at 4 abr 2023
+      APPEND i_alv_precios.
+    ENDIF.
+  ENDLOOP.
+*  ELSE.  "linea a linea..
+
+*  ENDIF.
+
+* para cada org. de ventas los precios fin de año, mes anterior y mes actual (p_mm_fin).
+  LOOP AT li_ztvko.
+* leemos todos los precios... y luego calculamos valores de 31.12. ant mes ant y mes actual.
+    PERFORM todos_los_precios USING li_ztvko-vkorg li_ztvko-kschl.
+
+    LOOP AT i_alv_precios WHERE vkorg = li_ztvko-vkorg.
+      ld_index = sy-tabix.
+* Precio a 31.12
+*******************************
+      PERFORM obtener_precio_validez USING ld_31_12
+                                           i_alv_precios-vkorg
+                                           i_alv_precios-kunag
+                                           i_alv_precios-matnr
+                                       CHANGING ld_kbetr
+                                                i_alv_precios-datab_sp
+                                                i_alv_precios-datbi_sp
+                                                ld_konwa "Moneda
+                                                ld_kpein "Cantidad Base (Unidad)
+                                                ld_kmein. "Unidad de medida.
+
+
+* pongo la misma unidad de medida...
+      ld_vrkme = ld_kmein.
+* Modif NC - precio y moneda original.
+      i_alv_precios-waerk_sp1 = ld_konwa.
+      IF ld_kpein = 0.
+        i_alv_precios-netwr_sp1 = 0.
+      ELSE.
+        i_alv_precios-netwr_sp1 = ld_kbetr / ld_kpein.
+      ENDIF.
+
+      PERFORM precio_unidad_moneda USING ld_vrkme
+                                         ld_kmein
+                                         ld_kpein
+                                         ld_kbetr
+                                         ld_konwa
+                                         ld_rate
+                                         ld_tratex
+                                         i_alv_precios-netwr_sp
+                                         ld_31_12. "Último día del Año anterior
+***********************************
+*FIN Precio a 31.12
+*
+*
+* Precios fin mes anterior solo si no es 31.12...
+* *******************************
+      IF lp_mm_fin = '01'.
+        i_alv_precios-netwr_mes = i_alv_precios-netwr_sp.
+        i_alv_precios-datab_mes = i_alv_precios-datab_sp.
+        i_alv_precios-datbi_mes = i_alv_precios-datbi_sp.
+        i_alv_precios-netwr_mes1 = i_alv_precios-netwr_sp1.
+        i_alv_precios-waerk_mes = i_alv_precios-waerk_sp1.
+
+      ELSE.
+* Precio a mes anterior
+        PERFORM obtener_precio_validez USING ld_fin_mes_ant
+                                           i_alv_precios-vkorg
+                                           i_alv_precios-kunag
+                                           i_alv_precios-matnr
+                                       CHANGING ld_kbetr
+                                                i_alv_precios-datab_mes
+                                                i_alv_precios-datbi_mes
+                                                ld_konwa "Moneda
+                                                ld_kpein "Cantidad Base (Unidad)
+                                                ld_kmein. "Unidad de medida.
+
+
+* pongo la misma unidad de medida...
+        ld_vrkme = ld_kmein.
+
+* Modif NC - precio y moneda original.
+        i_alv_precios-waerk_mes = ld_konwa.
+        IF ld_kpein = 0.
+          i_alv_precios-netwr_mes1 = 0.
+        ELSE.
+          i_alv_precios-netwr_mes1 = ld_kbetr / ld_kpein.
+        ENDIF.
+
+
+        PERFORM precio_unidad_moneda USING ld_vrkme
+                                           ld_kmein
+                                           ld_kpein
+                                           ld_kbetr
+                                           ld_konwa
+                                           ld_rate
+                                           ld_tratex
+                                           i_alv_precios-netwr_mes
+                                           ld_31_12. "Último día del Año anterior
+
+      ENDIF.
+
+* Precio a mes fin mes de seleccion.
+
+      PERFORM obtener_precio_validez USING ld_fin_mes
+                                           i_alv_precios-vkorg
+                                           i_alv_precios-kunag
+                                           i_alv_precios-matnr
+                                     CHANGING ld_kbetr
+                                              i_alv_precios-datab
+                                              i_alv_precios-datbi
+                                              ld_konwa "Moneda
+                                              ld_kpein "Cantidad Base (Unidad)
+                                              ld_kmein. "Unidad de medida.
+
+
+* pongo la misma unidad de medida...
+      ld_vrkme = ld_kmein.
+* Modif NC - precio y moneda original.
+      i_alv_precios-waerk_new = ld_konwa.
+      IF ld_kpein = 0.
+        i_alv_precios-netwr_new1 = 0.
+      ELSE.
+        i_alv_precios-netwr_new1 = ld_kbetr / ld_kpein.
+      ENDIF.
+
+      PERFORM precio_unidad_moneda USING ld_vrkme
+                                         ld_kmein
+                                         ld_kpein
+                                         ld_kbetr
+                                         ld_konwa
+                                         ld_rate
+                                         ld_tratex
+                                         i_alv_precios-netwr_new
+                                         ld_31_12. "Último día del Año anterior
+
+* solo si esta vacio el kdmat...
+      IF  i_alv_precios-kdmat = space.
+* modif NC - KDMAT
+        CLEAR i_alv_precios-kdmat.
+
+        READ TABLE lt_knmt INTO  DATA(lss_knmt)
+               WITH KEY vkorg = i_alv_precios-vkorg
+                        matnr = i_alv_precios-matnr
+                        kunnr = i_alv_precios-kunag.
+        IF sy-subrc = 0.
+          i_alv_precios-kdmat = lss_knmt-kdmat.
+        ELSE.
+          LOOP AT lt_vapma INTO DATA(lss_vapma)
+                WHERE vkorg = i_alv_precios-vkorg
+                  AND matnr = i_alv_precios-matnr
+                  AND kunnr = i_alv_precios-kunag.
+            READ TABLE lt_vbap INTO DATA(lls_vbap)
+                 WITH KEY vbeln = lss_vapma-vbeln
+                          posnr = lss_vapma-posnr.
+            IF sy-subrc = 0.
+              i_alv_precios-kdmat = lss_knmt-kdmat.
+              EXIT.
+            ENDIF.
+          ENDLOOP.
+        ENDIF.
+      ENDIF.
+
+      MODIFY i_alv_precios INDEX ld_index.
+
+    ENDLOOP.
+  ENDLOOP.
+
+
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  F_PRINT_REPORT_ALV_PRECIOS
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM f_print_report_alv_precios .
+  DATA: ls_fieldcat TYPE slis_fieldcat_alv,
+        d_idx       LIKE sy-tabix.
+
+  PERFORM f_fill_catalog USING 'ZSDC000071_ALV'.
+* Colores para ver los campos ALV...
+  LOOP AT it_fieldcat INTO ls_fieldcat.
+    d_idx = sy-tabix.
+    CASE ls_fieldcat-fieldname.
+
+      WHEN 'FKIMG' .
+        "Importe Estimado.
+        ls_fieldcat-emphasize = 'C100'. "Azul
+
+      WHEN 'NETWR' OR 'NETWR_OT'.
+        ls_fieldcat-emphasize = 'C110'.  "Azul oscuro
+
+      WHEN 'NETWR_SP' OR 'DATAB_SP'  "31/12/
+        OR 'DATBI_SP' OR  'NETWR_SP1' OR 'WAERK_SP1'.
+        ls_fieldcat-emphasize = 'C700'.  "naranja claro
+
+      WHEN 'NETWR_MES' OR 'DATAB_MES' OR 'DATBI_MES'
+        OR  'NETWR_MES1' OR 'WAERK_MES'.
+        ls_fieldcat-emphasize = 'C300'.  "amarillo
+
+      WHEN 'NETWR_NEW' OR 'DATAB' OR 'DATBI'
+        OR  'NETWR_NEW1' OR 'WAERK_NEW'.
+        ls_fieldcat-emphasize = 'C710'.  " "najanja oscuro
+
+    ENDCASE.
+    MODIFY it_fieldcat INDEX d_idx FROM ls_fieldcat.
+
+  ENDLOOP.
+
+  IF sy-batch NE 'X'.
+    PERFORM f_set_layout.
+*  is_variant-handle = '0003'.
+    CALL FUNCTION 'REUSE_ALV_GRID_DISPLAY'
+      EXPORTING
+*       I_INTERFACE_CHECK       = ' '
+*       I_BYPASSING_BUFFER      = ' '
+*       I_BUFFER_ACTIVE         = ' '
+        i_callback_program      = sy-repid
+*       I_CALLBACK_PF_STATUS_SET          = ' '
+        i_callback_user_command = 'F_SHOW_DETAILS'
+*       i_callback_top_of_page  = 'TOP_OF_PAGE'
+*       I_CALLBACK_HTML_TOP_OF_PAGE       = ' '
+*       I_CALLBACK_HTML_END_OF_LIST       = ' '
+*       I_STRUCTURE_NAME        =
+*       I_BACKGROUND_ID         = ' '
+*       I_GRID_TITLE            =
+*       I_GRID_SETTINGS         =
+        is_layout               = is_layout
+        it_fieldcat             = it_fieldcat
+*       IT_EXCLUDING            =
+*       IT_SPECIAL_GROUPS       =
+        it_sort                 = it_sort
+*       IT_FILTER               =
+*       IS_SEL_HIDE             =
+        i_default               = 'X'
+        i_save                  = 'A'
+        is_variant              = is_variant
+*       IT_EVENTS               =
+*       IT_EVENT_EXIT           =
+*       IS_PRINT                =
+*       IS_REPREP_ID            =
+*       I_SCREEN_START_COLUMN   = 0
+*       I_SCREEN_START_LINE     = 0
+*       I_SCREEN_END_COLUMN     = 0
+*       I_SCREEN_END_LINE       = 0
+*       I_HTML_HEIGHT_TOP       = 0
+*       I_HTML_HEIGHT_END       = 0
+*       IT_ALV_GRAPHICS         =
+*       IT_HYPERLINK            =
+*       IT_ADD_FIELDCAT         =
+*       IT_EXCEPT_QINFO         =
+*       IR_SALV_FULLSCREEN_ADAPTER        =
+*    IMPORTING
+*       E_EXIT_CAUSED_BY_CALLER =
+*       ES_EXIT_CAUSED_BY_USER  =
+      TABLES
+        t_outtab                = i_alv_precios
+      EXCEPTIONS
+        program_error           = 1
+        OTHERS                  = 2.
+
+    IF sy-subrc <> 0.
+      MESSAGE ID sy-msgid TYPE sy-msgty NUMBER sy-msgno
+              WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+    ENDIF.
+
+  ELSE.
+    DATA(lo_falv) = zcl_falv=>create( CHANGING ct_table = i_alv_precios[] ).
+*    lo_falv->title_v1 = TEXT-008.
+    lo_falv->layout->set_cwidth_opt( iv_value = 'X' )->set_zebra( iv_value = 'X' ).
+    lo_falv->variant-handle = 5.
+    lo_falv->variant-report = sy-repid.
+    lo_falv->display( ).
+  ENDIF.
+
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  f_fill_catalog_alv
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM f_fill_catalog
+              USING p_estructure.
+
+  REFRESH it_fieldcat.
+  CALL FUNCTION 'REUSE_ALV_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_program_name         = sy-repid
+*     I_INTERNAL_TABNAME     =
+*     i_structure_name       = 'ZMMCFOPF'
+      i_structure_name       = p_estructure
+*     I_CLIENT_NEVER_DISPLAY = 'X'
+*     I_INCLNAME             =
+*     I_BYPASSING_BUFFER     =
+*     I_BUFFER_ACTIVE        =
+    CHANGING
+      ct_fieldcat            = it_fieldcat
+    EXCEPTIONS
+      inconsistent_interface = 1
+      program_error          = 2
+      OTHERS                 = 3.
+  IF sy-subrc <> 0.
+    MESSAGE ID sy-msgid TYPE sy-msgty NUMBER sy-msgno
+            WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+  ENDIF.
+
+
+ENDFORM.                    "f_fill_catalog_alv
+*&---------------------------------------------------------------------*
+*&      Form  TODOS_LOS_PRECIOS
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_I_ZTVKO_VKORG  text
+*      -->P_I_ZTVKO_KSCHL  text
+*----------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*&      Form  TODOS_LOS_PRECIOS
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM todos_los_precios USING p_vkorg p_kschl.
+
+
+* obtnener todos los precios....
+  REFRESH: ti_a005, ti_a906, ti_konp.
+
+  SELECT * FROM a005 INTO TABLE ti_a005
+*               FOR ALL ENTRIES IN i_zvestal
+                WHERE kappl = 'V'
+               AND kschl = p_kschl
+*                AND kschl IN ('PR00', 'ZPR0')
+                AND vkorg = p_vkorg "i_zvestal-vkorg
+                AND vtweg = 'ZA'.
+*                AND kunnr = i_zvestal-kunag
+*                AND matnr = i_zvestal-matnr.  "todo..
+  "                          AND datbi >= ld_ini_year_ant. "(01.01.año-1)
+
+  SORT ti_a005 BY vkorg  kunnr matnr datab ASCENDING.  "inicio validez.
+
+  IF ti_a005[] IS NOT INITIAL.
+    SELECT * FROM konp INTO TABLE ti_konp FOR ALL ENTRIES IN ti_a005
+                          WHERE knumh = ti_a005-knumh
+                            AND loevm_ko NE 'X'.  "si marca de borrado
+  ENDIF.
+  SELECT  * FROM a960 INTO TABLE ti_a906
+
+    WHERE kappl = 'V'
+
+               AND kschl = p_kschl
+    AND vkorg = p_vkorg.
+*      AND vtweg = 'ZA'
+*    AND kunwe = ot_dxc_data-customer_code_we
+*    AND werks = ot_dxc_data-workcenter
+
+*      AND  datab <= ld_ini_year_ant "(01.01.año-1)
+*    AND datbi >= ld_ini_year_ant. " iniico d eañold_31_12_9999. fecha hasta
+
+  IF ti_a906[] IS NOT INITIAL.
+    SELECT * FROM konp APPENDING TABLE ti_konp FOR ALL ENTRIES IN ti_a906
+                          WHERE knumh = ti_a906-knumh
+                            AND loevm_ko NE 'X'.  "si marca de borrado
+  ENDIF.
+
+  SORT ti_a906 BY vkorg  kunnr matnr datab ASCENDING.  "inicio validez.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  OBTENER_PRECIO_VALIDEZ
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_LD_31_12  text
+*      <--P_I_ALV_PRECIOS_NETWR_SP  text
+*      <--P_I_ALV_PRECIOS_DATAB_SP  text
+*      <--P_I_ALV_PRECIOS_DATBI_SP  text
+*----------------------------------------------------------------------*
+FORM obtener_precio_validez  USING    p_fin_mes
+                                      p_vkorg
+                                      p_kunag
+                                      p_matnr
+             CHANGING p_kbetr
+                      p_datab
+                      p_datbi
+                      p_konwa
+                      p_kpein
+                      p_kmein.
+
+  DATA: ld_otro_periodo(1).
+
+  CLEAR: p_kbetr, p_datab ,  p_datbi,  p_konwa, p_kpein , p_kmein.
+
+  LOOP AT ti_a005 WHERE vkorg = p_vkorg
+                    AND kunnr = p_kunag  "solicitante...
+                    AND matnr = p_matnr
+                    AND datab <= p_fin_mes   "fecha desde
+                    AND datbi >= p_fin_mes.  "fecha hasta
+
+    READ TABLE ti_konp WITH KEY knumh = ti_a005-knumh.
+    IF sy-subrc = 0.
+      p_kbetr =  ti_konp-kbetr.   "Importe
+      p_konwa   =  ti_konp-konwa.   "Moneda
+      p_kpein   =  ti_konp-kpein.   "Cantidad Base (Unidad)
+      p_kmein   =  ti_konp-kmein.    "Unidad de medida de la cantidad
+*      d_datab   =  p_fin_mes. "ti_a005-datab.  "fecha inicio validez.
+      p_datab   =  ti_a005-datab.
+      p_datbi   =  ti_a005-datbi.
+      EXIT.
+    ENDIF.
+  ENDLOOP.
+* no encontrado
+  IF p_konwa IS INITIAL.
+*ZSD045 debería tomar el primer precio que encuentre superior al mes..
+    CLEAR ti_a005.
+    LOOP AT ti_a005 WHERE vkorg = p_vkorg
+                  AND kunnr = p_kunag   "solicitante..
+                  AND matnr = p_matnr
+                  AND datab > p_fin_mes.  "fecha validez mayor de fin de mes..
+*      p_datab   =  ti_a005-datab.  "fecha fin validez.
+*      p_datbi   =  ti_a005-datbi.  "fecha inicio..
+      READ TABLE ti_konp WITH KEY knumh = ti_a005-knumh.
+      IF sy-subrc = 0.
+
+        p_kbetr   =  ti_konp-kbetr.   "Importe
+        p_konwa   =  ti_konp-konwa.   "Moneda
+        p_kpein   =  ti_konp-kpein.   "Cantidad Base (Unidad)
+        p_kmein   =  ti_konp-kmein.    "Unidad de medida de la cantidad
+*        d_datab   =  p_fin_mes."ti_a906-datab.  "fecha inicio validez.
+        p_datbi   =  ti_a005-datab.  "fecha inicio..
+        p_datbi   =  ti_a005-datbi.  "fecha inicio..
+        ld_otro_periodo = 'X'.
+        EXIT.
+      ENDIF.
+
+    ENDLOOP.
+* si no lo hemos encontrado buscamos fecha validez mnor de fin de mes...
+    IF ld_otro_periodo NE 'X'.
+      LOOP AT ti_a005 WHERE vkorg = p_vkorg
+                AND kunnr = p_kunag   "solicitante..
+                AND matnr = p_matnr
+                AND datbi <= p_fin_mes.
+        READ TABLE ti_konp WITH KEY knumh = ti_a005-knumh.
+        IF sy-subrc = 0.
+          p_kbetr   =  ti_konp-kbetr.   "Importe
+          p_konwa   =  ti_konp-konwa.   "Moneda
+          p_kpein   =  ti_konp-kpein.   "Cantidad Base (Unidad)
+          p_kmein   =  ti_konp-kmein.    "Unidad de medida de la cantidad
+*        d_datab   =  p_fin_mes."ti_a906-datab.  "fecha inicio validez.
+          p_datbi   =  ti_a005-datab.  "fecha inicio..
+          p_datbi   =  ti_a005-datbi.  "fecha inicio..
+          ld_otro_periodo = 'X'.
+          EXIT.
+        ENDIF.
+
+*        ld_otro_periodo = 'X'.
+*        p_datab   =  ti_a005-datab.  "fecha fin validez.
+*        p_datbi   =  ti_a005-datbi.  "fecha inicio..
+
+      ENDLOOP.
+    ENDIF.
+
+*    IF ld_otro_periodo = 'X'. " ti_a005-vkorg IS NOT INITIAL.
+*      READ TABLE ti_konp WITH KEY knumh = ti_a005-knumh.
+*
+*      IF sy-subrc = 0.
+*        p_kbetr   =  ti_konp-kbetr.   "Importe
+*        p_konwa   =  ti_konp-konwa.   "Moneda
+*        p_kpein   =  ti_konp-kpein.   "Cantidad Base (Unidad)
+*        p_kmein   =  ti_konp-kmein.    "Unidad de medida de la cantidad
+**        d_datab   =  ti_a005-datbi.  "fecha inicio validez.
+*      ENDIF.
+*
+*    ENDIF.
+
+  ENDIF.
+
+  IF p_konwa IS INITIAL.
+* Si no lo hemos encotrado --- opcion tabal a906...
+    CLEAR: p_datab, p_kbetr, p_konwa, p_kpein, p_kmein.
+    LOOP AT ti_a906 WHERE vkorg = p_vkorg
+                      AND kunnr = p_kunag  "solicitante...
+                      AND matnr = p_matnr
+                      AND datab <= p_fin_mes   "fecha desde
+                      AND datbi >= p_fin_mes.  "fecha hasta
+
+      READ TABLE ti_konp WITH KEY knumh = ti_a906-knumh.
+      IF sy-subrc = 0.
+        p_kbetr   =  ti_konp-kbetr.   "Importe
+        p_konwa   =  ti_konp-konwa.   "Moneda
+        p_kpein   =  ti_konp-kpein.   "Cantidad Base (Unidad)
+        p_kmein   =  ti_konp-kmein.    "Unidad de medida de la cantidad
+*        d_datab   =  p_fin_mes."ti_a906-datab.  "fecha inicio validez.
+        p_datbi   =  ti_a906-datab.  "fecha inicio..
+        p_datbi   =  ti_a906-datbi.  "fecha inicio..
+
+        EXIT.
+      ENDIF.
+    ENDLOOP.
+* no encontrado
+    IF p_konwa IS INITIAL.
+*ZSD045 debería tomar el primer precio que encuentre superior al mes..
+      CLEAR ti_a906.
+      LOOP AT ti_a906 WHERE vkorg = p_vkorg
+                    AND kunnr = p_kunag   "solicitante..
+                    AND matnr = p_matnr
+                    AND datab > p_fin_mes.  "fecha validez mayor de fin de mes..
+
+        READ TABLE ti_konp WITH KEY knumh = ti_a906-knumh.
+
+        IF sy-subrc = 0.
+          p_kbetr   =  ti_konp-kbetr.   "Importe
+          p_konwa   =  ti_konp-konwa.   "Moneda
+          p_kpein   =  ti_konp-kpein.   "Cantidad Base (Unidad)
+          p_kmein   =  ti_konp-kmein.    "Unidad de medida de la cantidad
+
+          ld_otro_periodo = 'X'.
+          p_datab   =  ti_a906-datab.  "fecha fin validez.
+          p_datbi   =  ti_a906-datbi.
+          EXIT.
+        ENDIF.
+      ENDLOOP.
+* si no lo hemos encontrado buscamos fecha validez mnor de fin de mes...
+      IF ld_otro_periodo NE 'X'.
+        LOOP AT ti_a906 WHERE vkorg = p_vkorg
+                  AND kunnr = p_kunag   "solicitante..
+                  AND matnr = p_matnr
+                  AND datbi <= p_fin_mes.
+          READ TABLE ti_konp WITH KEY knumh = ti_a906-knumh.
+
+          IF sy-subrc = 0.
+            p_kbetr   =  ti_konp-kbetr.   "Importe
+            p_konwa   =  ti_konp-konwa.   "Moneda
+            p_kpein   =  ti_konp-kpein.   "Cantidad Base (Unidad)
+            p_kmein   =  ti_konp-kmein.    "Unidad de medida de la cantidad
+            ld_otro_periodo = 'X'.
+            p_datab   =  ti_a906-datab.
+            p_datbi   =  ti_a906-datbi.
+            EXIT.
+          ENDIF.
+        ENDLOOP.
+      ENDIF.
+
+*      IF ld_otro_periodo = 'X'. " ti_a005-vkorg IS NOT INITIAL.
+*        READ TABLE ti_konp WITH KEY knumh = ti_a005-knumh.
+*
+*        IF sy-subrc = 0.
+*          p_kbetr   =  ti_konp-kbetr.   "Importe
+*          p_konwa   =  ti_konp-konwa.   "Moneda
+*          p_kpein   =  ti_konp-kpein.   "Cantidad Base (Unidad)
+*          p_kmein   =  ti_konp-kmein.    "Unidad de medida de la cantidad
+**          d_datab   =  ti_a906-datbi.  "fecha fin validez.
+*        ENDIF.
+*
+*      ENDIF.
+
+    ENDIF.
+  ENDIF.
+
+  IF p_konwa IS NOT INITIAL.  "ojo si la moneda es YEN o parecida.
+
+    DATA: ld_amount_ext LIKE  bapicurr-bapicurr,
+          ld_amount_sap TYPE bp_wjl,
+          ld_sap_code   TYPE tcurc-waers.
+
+    ld_amount_sap = p_kbetr.
+    ld_sap_code = p_konwa.
+
+    CALL FUNCTION 'AIA_TOOL_CURRENCY_SAP_TO_EXTER'
+      EXPORTING
+        i_amount_sap = ld_amount_sap
+        i_sap_code   = ti_konp-konwa
+      IMPORTING
+        e_amount_ext = ld_amount_ext.
+    p_kbetr = ld_amount_ext.
+
+  ENDIF.
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  PRECIO_UNIDAD_MONEDA
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_F_VRKME  text
+*      -->P_D_KMEIN  text
+*      -->P_D_KPEIN  text
+*      -->P_D_KONWA  text
+*      -->P_D_RATE  text
+*      -->P_D_TRATEX  text
+*----------------------------------------------------------------------*
+FORM precio_unidad_moneda  USING    p_f_vrkme
+                                    p_d_kmein
+                                    p_d_kpein
+                                    p_d_kbetr
+                                    p_d_konwa
+                                    p_d_rate
+                                    p_d_tratex
+                                    p_f_out_netwr_bp
+                                    p_f_d_pyy_edate.
+
+  IF p_f_vrkme = p_d_kmein.
+*     Si están en la misma unidad de medida,
+    IF p_d_kpein EQ 0.
+      p_f_out_netwr_bp = 0.
+    ELSE.
+      p_f_out_netwr_bp = p_d_kbetr / p_d_kpein.  "
+    ENDIF.
+  ENDIF.
+
+*   Calculamos la tasa de cambio para la moneda del precio presupuestado
+  PERFORM set_exchange_rate USING p_d_konwa
+                                  p_f_d_pyy_edate  "Último día del Año anterior
+                                  p_d_rate
+                                  p_d_tratex.
+
+  p_f_out_netwr_bp = p_f_out_netwr_bp * p_d_tratex.
+
+ENDFORM.                    " PRECIO_UNIDAD_MONEDA
+*&---------------------------------------------------------------------*
+*&      Form set_exchange_rate
+*&---------------------------------------------------------------------*
+FORM set_exchange_rate USING p_foreign_tcurr
+                             p_pyy_edate  "Último día del Año anterior
+                       CHANGING p_rate
+                                p_tratex.
+
+  CLEAR: p_rate,
+         p_tratex.
+
+  IF p_foreign_tcurr = 'EUR'. "p_tcurr.
+    p_rate = 1.
+    p_tratex = 1.
+  ELSE.
+    READ TABLE i_exchange_rates WITH KEY tcurr = p_foreign_tcurr.
+    IF sy-subrc = 0.
+      p_rate = i_exchange_rates-rate.
+      p_tratex = i_exchange_rates-tratex.
+    ELSE.
+      DATA: p_foreing_factor LIKE tcurr-ffact.
+      CALL FUNCTION 'CONVERT_TO_LOCAL_CURRENCY'
+        EXPORTING
+* Precio plan presupuestado ultimo dia del año anterior.
+*         date             = d_mm_edate
+          date             = p_pyy_edate
+          foreign_amount   = 1
+          foreign_currency = p_foreign_tcurr
+          local_currency   = 'EUR' "p_tcurr
+* Modificacion NC - Tipo de cambio PLAN
+*         type_of_rate     = 'M'
+          type_of_rate     = 'PLAN'
+        IMPORTING
+*         EXCHANGE_RATE    =
+          foreign_factor   = p_foreing_factor
+          local_amount     = p_rate
+*         LOCAL_FACTOR     = p_local_factor
+          exchange_ratex   = p_tratex
+*         FIXED_RATE       =
+*         DERIVED_RATE_TYPE       =
+        EXCEPTIONS
+          no_rate_found    = 1
+          overflow         = 2
+          no_factors_found = 3
+          no_spread_found  = 4
+          derived_2_times  = 5
+          OTHERS           = 6.
+      IF sy-subrc NE 0.
+        p_rate = 1.
+      ELSE.
+        CLEAR i_exchange_rates.
+        i_exchange_rates-tcurr = p_foreign_tcurr.
+        i_exchange_rates-rate = p_rate.
+*  El factor de conversión hay que dividirlo entre 10
+        p_tratex = p_tratex / 10.
+        IF  p_foreing_factor > 1. "moned JPN y VND  esta ultima 1000 tcurr tabla.
+          p_tratex = p_tratex / p_foreing_factor.
+        ENDIF.
+        i_exchange_rates-tratex = p_tratex.
+        APPEND i_exchange_rates.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+ENDFORM.                    " set_exchange_rate
+*&---------------------------------------------------------------------*
+*&      Form  F_CHECK_MONTH_Z9001
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM f_check_month_z9001 .
+  IF mm_ini > mm_fin.
+    MESSAGE ID 'ZH' TYPE 'E' NUMBER '022'.
+  ENDIF.
+
+  d_fecha_3112 = '20011231'.
+  d_fecha_3112(4) = gjahr - 1.
+ENDFORM.
+
+FORM f_get_last_price_3112 CHANGING p_price_3112.
+
+  READ TABLE lt_zvestal_3112 INTO ls_zvestal_3112
+       WITH KEY vkorg	= i_alv-vkorg
+                werks = i_alv-werks
+                matnr = i_alv-matnr
+                hkunnr = i_alv-hkunnr
+                kunag = i_alv-kunag
+                ano = i_alv-ano.
+  IF sy-subrc EQ 0.
+    p_price_3112 = ls_zvestal_3112-netwr_sp.
+  ELSE.
+    "Consultamos el último precio 31/12 que tenemos en ZVESTAL
+    "Esto lo hacemos así, porque queremos asegurarnos de coger el precio más actualizado
+    "porque hay veces que corrigen retroactivamente y puede que tengamos meses con precios 31/12 diferentes
+    DATA: lt_zvestal_aux LIKE lt_zvestal_3112 OCCURS 0.
+    SELECT vkorg werks matnr hkunnr kunag ano netwr_sp
+      INTO CORRESPONDING FIELDS OF TABLE lt_zvestal_aux
+      FROM zvestal
+      WHERE vkorg	= i_alv-vkorg
+        AND werks = i_alv-werks
+        AND matnr = i_alv-matnr
+        AND hkunnr = i_alv-hkunnr
+        AND kunag = i_alv-kunag
+        AND ano = i_alv-ano
+      ORDER BY mes DESCENDING. "Nos quedamos con el último mes
+    IF sy-subrc EQ 0.
+      READ TABLE lt_zvestal_aux INDEX 1 INTO ls_zvestal_3112.
+      APPEND ls_zvestal_3112 TO lt_zvestal_3112.
+      p_price_3112 = ls_zvestal_3112-netwr_sp.
+    ENDIF.
+  ENDIF.
+
+ENDFORM.
+*Start modification ECOIS23-59 by I08005 at 4 abr 2023
+FORM f_historico_bw TABLES it_data STRUCTURE i_alv_precios
+                     USING VALUE(ip_gjahr) TYPE zpsi20-gjahr
+                           VALUE(ip_month) TYPE smonth.
+  "limpiar tabla zvestal_c con los datos del mes y los paramtros lanzados..
+*  DELETE FROM zvestal_c WHERE ano = ip_gjahr
+*                          AND mes = ip_month.
+
+  DELETE FROM zvestal_c
+    WHERE vkorg  IN vkorg
+      AND kunag  IN kunag
+      AND werks  IN werks
+      AND wwdit  IN wwdit
+      AND prdha  IN prdha
+      AND matnr  IN matnr
+      AND hkunnr IN hkunnr
+      AND ano = ip_gjahr
+      AND mes = ip_month.
+
+  DATA lt_zvestal_c TYPE TABLE OF zvestal_c.
+
+  lt_zvestal_c[] = CORRESPONDING #( it_data[] ).
+
+  MODIFY zvestal_c FROM TABLE lt_zvestal_c.
+ENDFORM.
+*End modification ECOIS23-59 by I08005 at 4 abr 2023
+
+*&---------------------------------------------------------------------*
+*& Include          ZINBATCH
+*&---------------------------------------------------------------------*
+***INCLUDE ZINBATCH .
+* Form para Batch Input.
+*.......................................................................
+*MODULO AL QUE PERTENECE: ..........................
+*-----------------------------------------------------------------------
+* TRANSACCIÓN QUE LLAMA AL REPORT: ......
+*-----------------------------------------------------------------------
+*
+*  AUTOR: Fausto       EMPRESA: Coritel     FECHA: 27/01/1999
+*
+*-----------------------------------------------------------------------
+*CONTROL DE MODIFICACIONES
+* AUTOR         EMPRESA     FECHA       MOTIVO
+* Javier Alba   GAI         05/12/01    Formateo cantidad a externo Y
+* Luis Carcedo  GAI         02/04/04    Crear sesión con param para Keep
+* ..........    .........   DD/MM/AA    ................................
+*
+************************************************************************
+************************************************************************
+*Definición de tablas del sistema
+************************************************************************
+tables:  usr01.
+************************************************************************
+*Definición de constantes
+************************************************************************
+*constants: C_YYYYY.                   "descripción
+************************************************************************
+*Definición de tablas internas
+************************************************************************
+*Tabla interna para sesion BI.
+data: begin of i_bdcdata occurs 0.
+        include structure bdcdata.
+data: end of i_bdcdata.
+
+*DATA i_bdcdata.
+************************************************************************
+*                 FORMS ADICIONALES
+************************************************************************
+*&---------------------------------------------------------------------*
+*&      Form  OPEN_SESION_BI
+*&---------------------------------------------------------------------*
+*   create batchinput session
+*----------------------------------------------------------------------*
+form open_sesion_bi using p_grupo.
+  call function 'BDC_OPEN_GROUP'
+       exporting
+            client = sy-mandt
+            dest   = sy-host
+            group  = p_grupo
+            user   = sy-uname
+            keep   = 'X'.
+  if sy-subrc <> 0.
+    message id '8Z' type 'E' number '834'.
+  endif.
+endform.                               " OPEN_SESION_BI
+*&---------------------------------------------------------------------*
+*&      Form  BDC_DYNPRO
+*&---------------------------------------------------------------------*
+*        Start new screen                                              *
+*----------------------------------------------------------------------*
+form bdc_dynpro using program dynpro.
+  clear i_bdcdata.
+  i_bdcdata-program  = program.
+  i_bdcdata-dynpro   = dynpro.
+  i_bdcdata-dynbegin = 'X'.
+  append i_bdcdata.
+endform.
+*&---------------------------------------------------------------------*
+*&      Form  BDC_FIELD
+*&---------------------------------------------------------------------*
+*        Insert field                                                  *
+*----------------------------------------------------------------------*
+form bdc_field using fnam fval.
+  clear i_bdcdata.
+  i_bdcdata-fnam = fnam.
+  i_bdcdata-fval = fval.
+  append i_bdcdata.
+endform.
+*&---------------------------------------------------------------------*
+*&      Form  BDC_TRANSACTION
+*&---------------------------------------------------------------------*
+*        Start new transaction                                         *
+*----------------------------------------------------------------------*
+form bdc_transaction using tcode.
+  call function 'BDC_INSERT'
+       exporting
+            tcode     = tcode
+       tables
+            dynprotab = i_bdcdata.
+endform.
+*&---------------------------------------------------------------------*
+*&      Form  CLOSE_SESION_BI
+*&---------------------------------------------------------------------*
+*  Cierre de sesion batch input
+*----------------------------------------------------------------------*
+form close_sesion_bi using p_grupo.
+  call function 'BDC_CLOSE_GROUP'.
+  if sy-subrc <> 0.
+    message id 'GC' type 'E' number '873' with p_grupo.
+  else.
+    message id 'FB' type 'S' number '653' with p_grupo.
+  endif.
+endform.                               " CLOSE_SESION_BI
+*&---------------------------------------------------------------------*
+*&      Form  FECHAS_CHAR
+*&---------------------------------------------------------------------*
+*  Se convierten las fechas a formato externo.
+*----------------------------------------------------------------------*
+*      -->P_FECHA_INT fecha de entrada en formato interno              *
+*      -->P_FECHA_EXT   fecha de salida en formato externo             *
+*----------------------------------------------------------------------*
+form fechas_char using   p_fecha_int like sy-datum
+                         p_fecha_ext type c.
+  call function 'CONVERT_DATE_TO_EXTERNAL'
+       exporting
+            date_internal            = p_fecha_int
+       importing
+            date_external            = p_fecha_ext
+       exceptions
+            date_internal_is_invalid = 1
+            others                   = 2.
+endform.                               " FECHAS_CHAR
+*&---------------------------------------------------------------------*
+*&      Form  FORMATEO_CANTIDAD
+*&---------------------------------------------------------------------*
+* Formateo de campo cantidad a formato externo según signo decimal
+* punto ó coma decimal del usuario por defecto.
+*----------------------------------------------------------------------*
+form formateo_cantidad using p_cant_num
+                             p_cant_char.
+  move p_cant_num to p_cant_char.
+*Se mira el signo decimal del usuario.
+  select single * from usr01 where bname = sy-uname.
+  if sy-subrc = 0.
+*Si el signo decimal es una ',', se sustituye el . del stock por una ,
+*** Principio modificación - 05.12.2001 - Javier Alba ******************
+*   IF USR01-DCPFM = SPACE.                                     " delete
+    if usr01-dcpfm = space or                                   " insert
+       usr01-dcpfm = 'Y'.                                       " insert
+*** Fin       modificación - 05.12.2001 - Javier Alba ******************
+      translate p_cant_char using '.,'.
+    endif.
+  endif.
+endform.                               " FORMATEO_CANTIDAD
+*&---------------------------------------------------------------------*
+*&      Form  OPEN_SESION_BI_K
+*&---------------------------------------------------------------------*
+*   create batchinput session. valores de p_keep: 'X' ó ''
+*----------------------------------------------------------------------*
+form open_sesion_bi_k using p_grupo p_keep.
+  call function 'BDC_OPEN_GROUP'
+       exporting
+            client = sy-mandt
+            dest   = sy-host
+            group  = p_grupo
+            user   = sy-uname
+            keep   = p_keep.
+  if sy-subrc <> 0.
+    message id '8Z' type 'E' number '834'.
+  endif.
+endform.                               " OPEN_SESION_BI_K
+*----------------------------------------------------------------------*
+*   open dataset                                                       *
+*----------------------------------------------------------------------*
+form open_dataset using p_dataset.
+  open dataset p_dataset
+               for input in text mode
+               encoding default.
+  if sy-subrc <> 0.
+    write: / text-e00, sy-subrc.
+    stop.
+  endif.
+endform.
+*----------------------------------------------------------------------*
+*   close dataset                                                      *
+*----------------------------------------------------------------------*
+form close_dataset using p_dataset.
+  close dataset p_dataset.
+endform.
+
+*&---------------------------------------------------------------------*
+*& Include          ZSDC000071_TOP
+*&---------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*&  Include           ZSDC000071_TOP
+*&---------------------------------------------------------------------*
+
+***********************************************************************
+* Definición de Tablas del Sistema
+***********************************************************************
+TABLES: tvkwz,   "Unidad org.: centros permitidos por org.ventas
+        t001w,   "Centros/Sucursales
+        pgmi,    "Asignación Grupo prod. / Miembro
+        mara,    "Datos generales material
+        knvh,    "Jerarquías de clientes
+        vbrk,    "Factura: Datos de cabecera
+        zvestal, "Evolución de precios de ventas
+        t2502,
+        zmt001w,
+        marc,
+        konp,
+        konh.
+
+***********************************************************************
+* Declaración de Variables
+***********************************************************************
+DATA: gv_wwdit      TYPE c LENGTH 4,
+      gv_wwdit_9001 TYPE c LENGTH 4.
+
+
+data: t_ZGAHIERWKTE TYPE TABLE OF ZGAHIERWKTE WITH HEADER LINE.
+data: t_ZGAHIERWKBU  TYPE TABLE OF ZGAHIERWKBU  WITH HEADER LINE.
+data: t_ZGAHIERTE TYPE  TABLE OF ZGAHIERTE WITH HEADER LINE.
+data: t_ZGAHIERBU TYPE TABLE OF ZGAHIERBU WITH HEADER LINE.
+***********************************************************************
+* Definición de Tablas Internas
+***********************************************************************
+DATA: BEGIN OF i_zvestal OCCURS 0.
+    INCLUDE STRUCTURE zsd045_alv.
+DATA: cellcolor TYPE lvc_t_scol.
+*    INCLUDE STRUCTURE zvestal.
+*DATA: netwr_un_prev      LIKE zvestal-netwr_un, "Precio unitario mes anterior,
+*      datab_prev         LIKE zvestal-datab,  "fecha inicio de validez...
+*      datbi_prev         LIKE zvestal-datbi,  "fecha fin de validez
+*      netwr_fact_prev    LIKE zvestal-netwr_un, "Facturación según Precio unitario mes anterior,
+*      netwr_evo_fact     LIKE zvestal-netwr_un, "Evolución precio (facturación)
+*      netwr_evo_fact_pc  LIKE zvestal-netwr_un, "Evolución precio en % (facturación)
+*      netwr_evo          LIKE zvestal-netwr_un, "Evolución precio
+*      menge_p            LIKE zco003-menge,
+*      netwr_ppto_ini     TYPE znetwr_budg_ini,
+*      netwr_ppto_zpre    TYPE znetwr_zpre_am,
+*      netwr_pr00_by      TYPE znetwr_pr00by,
+*      netwr_ppto_ini_pc  TYPE znetwr_budg_ini_pc,
+*      netwr_ppto_zpre_pc TYPE znetwr_zpre_am_pc,
+*      netwr_pr00_by_pc   TYPE znetwr_pr00by_pc.
+*DATA: name1           LIKE kna1-name1,
+*      namesup         LIKE kna1-name1,
+*      bezek           LIKE t25a2-bezek, "Dirección Territorio
+*      wwdip           LIKE zmt001w-wwdip, "t001w-spart, "UdN
+*      descudn         LIKE tspat-vtext, "Descripción UdN
+*      bezekpro        LIKE t25a5-bezek, "Producto
+*      bezekcla        LIKE t25a4-bezek, "Clase
+*      txtval(30)      TYPE c,        "Validez Precios
+** modificacion COMERCIAL - dos nuevos indicadore s
+*      evol_interanual LIKE zvestal-netwr_un,
+*      %_evol_inter    LIKE zvestal-netwr_act_pc,
+*      maktx           LIKE makt-maktx. "descripcion material
+DATA: amount_zpre TYPE netwr,
+
+      END OF i_zvestal.
+DATA: BEGIN OF i_alv OCCURS 0.
+    INCLUDE STRUCTURE i_zvestal.
+DATA: END OF i_alv.
+
+data: it_mvke like mvke occurs 0 WITH HEADER LINE.
+
+
+DATA: BEGIN OF i_alv_precios OCCURS 0.
+    INCLUDE STRUCTURE zsdc000071_alv.
+DATA: END OF i_alv_precios.
+
+DATA: ti_a005 LIKE a005 OCCURS 0 WITH HEADER LINE.
+DATA: ti_a906 LIKE a960 OCCURS 0 WITH HEADER LINE.
+DATA: ti_konp LIKE konp OCCURS 0 WITH HEADER LINE.
+
+DATA: lt_vapma TYPE TABLE OF vapma,
+      lt_knmt  TYPE TABLE OF knmt,
+      lt_vbap  TYPE TABLE OF vbap.
+
+
+
+
+*Tabla interna que almacena los tipos de cambio utilizados
+DATA: BEGIN OF i_exchange_rates OCCURS 0,
+        tcurr    LIKE tcurr-tcurr,
+        rate(16) TYPE p DECIMALS 4,
+        tratex   TYPE p DECIMALS 10.
+DATA: END OF i_exchange_rates.
+
+
+DATA: i_zco003 LIKE  zco003 OCCURS 0 WITH HEADER LINE.
+***********************************************************************
+*                         Variables para ALV.
+***********************************************************************
+
+DATA:
+  i_grid_settings TYPE lvc_s_glay,
+  is_layout       TYPE slis_layout_alv,
+  is_variant      TYPE disvariant,
+  it_sort         TYPE slis_t_sortinfo_alv,
+  ls_sort         TYPE slis_sortinfo_alv,
+  it_fieldcat     TYPE slis_t_fieldcat_alv,
+  is_fieldcat     TYPE slis_fieldcat_alv,
+  it_events       TYPE slis_t_event.
+
+
+* quitado para que no de error.
+DATA: p_change(1), p_inter(1), p_presu(1).
+*PARAMETERS p_change AS CHECKBOX USER-COMMAND chcom no display.
+*PARAMETERS p_accumu AS CHECKBOX USER-COMMAND chacc.
+*PARAMETERS: p_inter AS CHECKBOX USER-COMMAND chacd.
+*PARAMETERS: p_presu AS CHECKBOX.
+
+DATA: d_mm_ant     LIKE zpsi20-zpsimes,
+      d_mm_ant1    LIKE zpsi20-zpsimes,
+      d_fecha_3112 LIKE sy-datum.
+
+
+DATA:       ztab      LIKE sy-ucomm.
+
+DATA: BEGIN OF lt_zvestal_3112 OCCURS 0,
+        vkorg	   TYPE vkorg,
+        werks	   TYPE werks_d,
+        matnr	   TYPE matnr,
+        hkunnr   TYPE hkunnr_kh,
+        kunag    TYPE kunag,
+        ano	     TYPE lfgja,
+        netwr_sp TYPE zpr00_ey,
+      END OF lt_zvestal_3112,
+      ls_zvestal_3112 LIKE lt_zvestal_3112.
+
+data: ld_valor like zsdhard-valor.
+
+*&---------------------------------------------------------------------*
+*&  Include  zsdc000071_cl_utils
+*&---------------------------------------------------------------------*
+CLASS lcl_utils DEFINITION.
+  PUBLIC SECTION.
+    CLASS-METHODS:
+*      class_constructor IMPORTING ip_uname TYPE sy-uname DEFAULT sy-uname,
+      show_cgi_cap IMPORTING VALUE(ip_uname) TYPE sy-uname DEFAULT sy-uname
+                   RETURNING VALUE(rp_show)  TYPE abap_bool,
+      get_user_param_value IMPORTING VALUE(ip_uname) TYPE sy-uname DEFAULT sy-uname
+                                     VALUE(ip_param) TYPE usparam-parid
+                           RETURNING VALUE(rp_value) TYPE usparam-parva.
+  PRIVATE SECTION.
+    CLASS-DATA: t_user_param TYPE TABLE OF usparam.
+
+ENDCLASS.
+
+CLASS lcl_utils IMPLEMENTATION.
+  METHOD get_user_param_value.
+    IF lcl_utils=>t_user_param IS INITIAL.
+      CALL FUNCTION 'SUSR_USER_PARAMETERS_GET'
+        EXPORTING
+          user_name       = ip_uname
+        TABLES
+          user_parameters = lcl_utils=>t_user_param.
+
+    ENDIF.
+    IF line_exists( lcl_utils=>t_user_param[ parid = ip_param ] ).
+      rp_value = lcl_utils=>t_user_param[ parid = ip_param ]-parva.
+    ENDIF.
+
+  ENDMETHOD.
+  METHOD show_cgi_cap.
+    rp_show = abap_false.
+    CHECK get_user_param_value( ip_uname = ip_uname ip_param = 'ZEP') <> space OR
+          get_user_param_value( ip_uname = ip_uname ip_param = 'ZTI' ) <> space.
+
+    rp_show = abap_true.
+
+  ENDMETHOD.
+ENDCLASS.
