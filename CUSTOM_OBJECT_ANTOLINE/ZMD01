@@ -1,0 +1,4130 @@
+*----------------------------------------------------------------*
+*& Report  ZPULIPL1                                                *
+*&                                                                  *
+*& Descripcion: Plan de Entregas                                       *
+*& Autor: Ac-Fausto                                                      *
+*& Fecha: 16/09/98                                                     *
+*& Includes:                                                             *
+*& Llama a::                                                            *
+*& Llamado por:                                                        *
+*&                                                                     *
+*&--------------------------------------------------------------------*
+REPORT zpulipl1 LINE-SIZE 160 LINE-COUNT 999(0) MESSAGE-ID zc
+*report zpulipl1 line-size 120  message-id zc
+              NO STANDARD PAGE HEADING.
+INCLUDE zificheros.
+*---------------------------------------------------------------------*
+*  TABLAS DEL SISTEMA
+*----------------------------------------------------------------------*
+TABLES: ekko,
+        zpsdcc,
+        aufk,
+        zt001w,
+        t052,
+        fplt,
+        t001,
+        tvtbt,
+        adr6,
+        lfm1,
+        konh,
+        *eban,
+        z023t,
+        nast,
+        zpuautp,
+        tvzbt,
+        t001w,
+        ekpo,
+        a016,
+        a017,
+        konp,
+        konv,
+        ekan,
+        eban,
+        eket,
+        t052u,
+        lfa1,
+        usr01,
+        ekkn,
+        tcurx,
+        t005t.
+*----------------------------------------------------------------------*
+*  TABLAS INTERNAS
+*----------------------------------------------------------------------*
+*Tabla interna con las posiciones del plan de entrega
+DATA: BEGIN OF tabs OCCURS 0.
+DATA: banfn LIKE eban-banfn.
+DATA: bnfpo LIKE eban-bnfpo.
+DATA:END OF tabs.
+DATA: centroc(20).
+DATA: tcoste(50).
+DATA: BEGIN OF razon OCCURS 10.
+        INCLUDE STRUCTURE dd07v.
+DATA:END OF razon.
+DATA: dias(3).
+DATA: linea1(300).
+DATA: indice LIKE sy-tabix.
+DATA: indice2 LIKE sy-tabix.
+
+DATA: namefile LIKE ocs_file-name.
+
+DATA: BEGIN OF listafile OCCURS 20.
+        INCLUDE STRUCTURE ocs_file.
+DATA: END OF listafile.
+
+
+
+
+DATA: BEGIN OF i_ekpo OCCURS 20,
+        ebeln LIKE ekpo-ebeln,
+        ebelp LIKE ekpo-ebelp,
+        matnr TYPE MATNR18,           """changed by pranit 02.11.2026
+        txz01 LIKE ekpo-txz01,
+        netpr LIKE ekpo-netpr,         "Precio neto del doc. compras
+        peinh LIKE ekpo-peinh,
+        ktmng LIKE ekpo-ktmng,         "Cantidad para plan entrega
+        menge LIKE ekpo-menge,         "Cantidad para pedido cerrado
+        bprme LIKE ekpo-bprme,
+        aedat LIKE ekpo-aedat,         "Fecha última modificación
+        semana LIKE scal-week,
+        werks LIKE ekpo-werks,
+        adrnr LIKE ekpo-adrnr,
+        banfn     LIKE ekpo-banfn,
+        bnfpo     LIKE ekpo-bnfpo,
+        pstyp LIKE ekpo-pstyp,
+        retpo LIKE ekpo-retpo,
+        fplnr LIKE ekpo-fplnr,
+        inco1 LIKE ekpo-inco1,
+        inco2 LIKE ekpo-inco2,
+        END OF i_ekpo.
+
+DATA i_ekpo_tot LIKE i_ekpo OCCURS 0 WITH HEADER LINE.
+DATA: num(5).
+DATA: cla LIKE thead-tdid.
+DATA: idioma LIKE sy-langu.
+DATA: value LIKE dd07v-domvalue_l.
+DATA: text(60).
+DATA: tot_pedido LIKE ekpo-netwr.
+
+
+
+DATA: semana LIKE scal-week.
+DATA: preaux TYPE p DECIMALS 2.
+DATA: BEGIN OF ex OCCURS 10.
+DATA: fil TYPE i..
+DATA: col TYPE i.
+DATA: valor(500).
+DATA:END OF ex.
+DATA: n_hoja TYPE i.
+DATA: BEGIN OF tab OCCURS 10.
+DATA: ebeln LIKE ekko-ebeln.
+
+DATA:END OF tab.
+
+
+
+
+DATA: BEGIN OF selection.
+        INCLUDE STRUCTURE addr1_sel.
+DATA: END OF selection.
+DATA: BEGIN OF result.
+        INCLUDE STRUCTURE addr1_val.
+DATA: END OF result.
+DATA: usr033 LIKE usr03.
+DATA: comando1(60).
+DATA: ruta(60).
+DATA: comando2(60).
+DATA: comando3(60).
+DATA: origen LIKE rlgrap-filename.
+DATA: destino LIKE rlgrap-filename.
+DATA: red LIKE rlgrap-filename.
+DATA: spras LIKE ekko-spras.
+
+DATA: BEGIN OF ls_para OCCURS 30.
+INCLUDE    STRUCTURE usparam.
+DATA: END OF  ls_para.
+
+
+
+*Tabla interna con las condiciones de las posiciones plan de entrega
+DATA:BEGIN OF i_condiciones OCCURS 30,
+        ebelp LIKE ekpo-ebelp,
+        datab LIKE a016-datab,         "Inicio validez de condición.
+        precio_prov LIKE konp-kbetr,
+        moneda LIKE konv-waers,
+        base LIKE konp-kpein,
+        cant_zicm LIKE konp-kbetr,
+        cant_zind LIKE konp-kbetr,
+        base_zind LIKE konp-kpein,
+        mond_zind LIKE konp-konwa,
+        knumh LIKE a016-knumh,
+        banfn LIKE konh-banfn,
+        bnfpo LIKE konh-bnfpo,
+        inco1 LIKE ekpo-inco1,
+        inco2 LIKE ekpo-inco2,
+     END OF i_condiciones.
+
+DATA: i_condiciones_tot LIKE i_condiciones OCCURS 0 WITH HEADER LINE.
+
+* Tabla interna que se usa de forma auxiliar para las condiciones de una
+* sola posición.
+DATA: BEGIN OF i_aux_cond OCCURS 10,
+        ebelp LIKE ekpo-ebelp,
+        datab LIKE a016-datab,         "Inicio validez de condición.
+        datbi LIKE a016-datbi,
+        knumh LIKE a016-knumh,
+     END OF i_aux_cond.
+*Tabla interna con los campos de la pantalla de seleccion de condiciones
+* de posición a imprimir.
+DATA: BEGIN OF i_linea OCCURS 0,
+        checkbox(1),
+        ebeln LIKE ekpo-ebeln,
+        ebelp LIKE ekpo-ebelp,
+        matnr LIKE ekpo-matnr,
+        txz01 LIKE ekpo-txz01,
+        precio_prov TYPE p DECIMALS 5,
+        decimales TYPE i,
+        moneda LIKE konv-waers,
+        datab LIKE ekpo-aedat,         "Inicio validez de condición.
+        knumh LIKE a016-knumh,
+        banfn LIKE konh-banfn,
+        bnfpo LIKE konh-bnfpo,
+        fplnr LIKE ekpo-fplnr,
+        bstyp LIKE ekko-bstyp,
+        lifnr LIKE ekko-lifnr,
+        bukrs LIKE ekko-bukrs,
+        spras LIKE ekko-spras,
+        inco1 LIKE ekpo-inco1,
+        inco2 LIKE ekpo-inco2,
+*Mod.Javi Arce.Nov11.PS122712.Añadir Proyecto (Jerarq.Producto)
+        prdha LIKE mara-prdha,
+*End Mod.Javi Arce.Nov11.PS122712.
+      END OF i_linea.
+
+
+DATA: BEGIN OF i_pedidos OCCURS 0,
+        ebeln LIKE ekpo-ebeln,
+      END OF i_pedidos.
+
+
+*Tabla interna con los campos a imprimir en el documento, linea de     *
+* detalle.
+DATA: BEGIN OF i_detalle OCCURS 0,
+        ebeln LIKE ekpo-ebeln,
+        ebelp LIKE ekpo-ebelp,
+        retpo LIKE ekpo-retpo,
+        ktmng TYPE p DECIMALS 3, " LIKE EKPO-KTMNG,         "Cantidad
+        meins LIKE ekpo-meins,
+        matnr LIKE ekpo-matnr,
+        nivel LIKE zppning-zppniv,    "Nivel de ingeniería para la fecha
+        txz01 LIKE ekpo-txz01,
+        precio_prov TYPE p DECIMALS 5,
+        decimales TYPE i,
+        decimales_zind TYPE i,
+        waers LIKE ekko-waers,         "Moneda pedido
+        datab LIKE a016-datab,         "Inicio validez de condición.
+        datbi LIKE a016-datbi,         "Inicio validez de condición.
+        knumh  LIKE a016-knumh,
+        cant_zind TYPE p DECIMALS 5,   "2ª linea de detalle si existe.
+        mond_zind  LIKE konp-konwa,
+        adrnr  LIKE ekpo-adrnr,
+        werks  LIKE ekpo-werks,
+        banfn  LIKE konh-banfn,
+        bnfpo  LIKE konh-bnfpo,
+        fplnr  LIKE ekpo-fplnr,
+        inco1  LIKE ekpo-inco1,
+        inco2  LIKE ekpo-inco2,
+      END OF i_detalle.
+*Tabla interna para la estructura de las funciones de textos
+DATA:BEGIN OF i_lines OCCURS 0.
+        INCLUDE STRUCTURE tline.
+DATA:END OF i_lines.
+*Tabla interna con los textos libres, hasta 10 lineas.
+DATA: BEGIN OF i_texto_libre OCCURS 10,
+        observa(100),
+      END OF i_texto_libre.
+*Tabla interna con los textos a nivel de posicion.
+DATA: BEGIN OF i_texto_posicion OCCURS 10,
+        ebelp LIKE ekpo-ebelp,
+        texto(80),
+      END OF i_texto_posicion.
+*Tablas internas para pedidos cerrados
+*Tabla interna con las posiciones de pedidos cerrados
+DATA:BEGIN OF i_dat_pos_cer OCCURS 30,
+        ebelp LIKE ekpo-ebelp,
+        bedat LIKE eket-bedat,         "Fecha del pedido
+        precio_prov LIKE konv-kwert,
+        moneda LIKE konv-waers,
+        base LIKE konv-kpein,
+        cant_zind LIKE konv-kwert,
+        base_zind LIKE konv-kpein,
+        mond_zind LIKE konv-waers,
+        adrnr LIKE ekpo-adrnr,
+     END OF i_dat_pos_cer.
+DATA: i_dat_pos_cer_tot LIKE i_dat_pos_cer OCCURS 0 WITH HEADER LINE.
+*Tabla interna con los textos de las condiciones de pago. Ambos pedidos.
+DATA: BEGIN OF i_text_cond_pag OCCURS 2,
+        texto(75),
+        dias(3),
+      END OF i_text_cond_pag.
+
+DATA: BEGIN OF i_text_envio OCCURS 2,
+        texto(75),
+      END OF i_text_envio.
+
+*Tabla interna el texto adicional de los pedidos.
+DATA:BEGIN OF i_texto_adicional OCCURS 0.
+        INCLUDE STRUCTURE tline.
+DATA:END OF i_texto_adicional.
+
+*Tabla interna campo text.
+DATA:BEGIN OF i_texto_text OCCURS 0.
+        INCLUDE STRUCTURE tline.
+DATA:END OF i_texto_text.
+
+*----------------------------------------------------------------------*
+*  REGISTRO
+*----------------------------------------------------------------------*
+*Registro con los datos del documento
+DATA: BEGIN OF r_ekko OCCURS 0,
+        marca(1),
+        ebeln LIKE ekko-ebeln,
+        ihrez LIKE ekko-ihrez,         "Emitido por
+        kdate LIKE ekko-kdate,         "Plazo de entrega ped cerrado
+        verkf LIKE ekko-verkf,         "Persona de contacto
+        waers LIKE ekko-waers,         "Moneda pedido
+        bstyp LIKE ekko-bstyp,
+        lifnr LIKE ekko-lifnr,         "Proveedor
+        bedat LIKE ekko-bedat,         "Fecha del documento, del pedido
+        inco1 LIKE ekko-inco1,
+        inco2 LIKE ekko-inco2,
+        zterm LIKE ekko-zterm,         "Código condiciones de pago
+        spras LIKE ekko-spras,
+        knumv LIKE ekko-knumv, "Condición de precio en el caso de
+        angnr LIKE ekko-angnr,
+        adrnr  LIKE ekko-adrnr,
+        unsez  LIKE ekko-unsez,
+        bukrs LIKE ekko-bukrs,
+      END OF r_ekko.                   "pedido cerrado.
+*Registro con los datos del proveedor
+DATA: BEGIN OF r_lifnr OCCURS 0,
+        ebeln LIKE ekko-ebeln,
+        lifnr LIKE ekko-lifnr,
+        name1 LIKE ekan-name1,
+        name2 LIKE ekan-name2,
+        land1 LIKE t005t-landx,
+        landx LIKE t005t-landx,
+        stras LIKE ekan-stras,
+        ort01 LIKE ekan-ort01,
+        pstlz LIKE ekan-pstlz,         "c.p.
+        remark LIKE addr1_val-remark,
+        telf1  LIKE lfa1-telf1,
+        telfx  LIKE lfa1-telfx,
+        mail   LIKE adr6-smtp_addr,
+        region LIKE addr1_data-region,
+      END OF r_lifnr.
+*Estructura para datos adicionales del documento, pie del documento
+DATA: BEGIN OF r_datos_ad,
+        codigo_proy LIKE rm06e-ltex1,
+        envio LIKE rm06e-ltex1,
+        cond_pago(75),
+        cond_pago2(75),
+        cond_pago3(75),
+        kdate LIKE ekko-kdate,"Plazo de entrega para pedido cerrado
+        plazo_ent(50),"Plazo de entrega para plan de entregas o ped cerr
+        cant_zicm LIKE konp-kbetr,     "Zicm
+        dias LIKE t052-ztag1,
+      END OF r_datos_ad.
+*Estructura para el expor de las funciones.
+DATA: BEGIN OF r_header.
+        INCLUDE STRUCTURE thead.
+DATA: END OF r_header.
+*----------------------------------------------------------------------*
+* DATOS VARIABLES
+*----------------------------------------------------------------------*
+DATA: d_rb(1),                         "Radiobutton
+      d_flag(1) VALUE ' ',
+      d_checkbox(1),
+      d_linea(4) TYPE n,               "Número de linea que leemos
+      d_name LIKE thead-tdname,
+      d_entradas  TYPE i,
+      d_impresora LIKE usr01-spld,
+*Parámetros de la función de impresión
+      d_arcpar LIKE arc_params,
+      d_pripar LIKE pri_params,
+      d_lines TYPE i,
+      d_rows TYPE i,
+      d_lay(16),
+      d_val,
+* fin variables función de impresión.
+      d_modulo TYPE i,
+      d_saltos TYPE i,
+      d_dialog(1),
+      d_contador(2) TYPE n,
+      d_fecha_mod(1), "Flag para Fecha de última modificación
+*Variables para comprobar si los decimales son 0.
+      d_numero_ent(15),
+      d_entera(10),
+      d_decimal(4),
+      d_decimal_f TYPE f,
+      d_flag_dec(1), "Se marca a X si hay alguna línea CON decimales
+      d_entr_posi LIKE sy-tabix,       "Entradas de i_text_posicion
+      d_longitud_texto LIKE sy-tabix,
+      d_flag_texto(1),
+      d_lineas LIKE sy-tabix,          "Lineas del texto adicional.
+      d_entradas_ta LIKE sy-tabix."Lineas de  tabla de texto adicional.
+
+*----------------------------------------------------------------------*
+* CONSTANTES
+*----------------------------------------------------------------------*
+CONSTANTS: c_bstyp_l(1) VALUE 'L',
+           c_clase_con LIKE a017-kschl VALUE 'ZPB0', "Precio Bruto
+           c_clase_ind LIKE a017-kschl VALUE 'Zxxx',
+           c_clase_cer LIKE konv-kschl VALUE 'PBXX', "Precio Bruto
+           c_kappl LIKE a016-kappl VALUE 'M', "Compras
+*Constantes para función de búsqueda de textos
+           c_obj LIKE thead-tdobject VALUE 'EKKO',"Textos de Cabecera
+           c_obj_pos LIKE thead-tdobject VALUE 'EKPO', "Textos de Pos.
+           c_id_cod LIKE thead-tdid VALUE 'L10',
+           c_id_ob LIKE thead-tdid VALUE 'L01',
+           c_id_em LIKE thead-tdid VALUE 'L04',
+           c_id_en LIKE thead-tdid VALUE 'L06',
+           c_id_cpag LIKE thead-tdid VALUE 'L08',
+           c_id_plaent LIKE thead-tdid VALUE 'L09',
+*Textos para pedido cerrado
+           c_id_cod_pc LIKE thead-tdid VALUE 'F10',
+           c_id_ob_pc LIKE thead-tdid VALUE 'F01',
+           c_id_ob_px LIKE thead-tdid VALUE 'F02',
+
+           c_id_en_pc LIKE thead-tdid VALUE 'F06',
+           c_id_cpag_pc LIKE thead-tdid VALUE 'F08',
+           c_id_plaent_pc LIKE thead-tdid VALUE 'F09',
+*Texto adicional para una página adicional en los pedidos.
+           c_id_pe_ta LIKE thead-tdid VALUE 'L15',
+           c_id_pc_ta LIKE thead-tdid VALUE 'F15'.
+DATA  numlin(9).
+DATA  v_return(1).
+DATA: contped(3) TYPE n VALUE 1.
+DATA: d_num TYPE i.
+*----------------------------------------------------------------------*
+*DEFINICIÓN DE PANTALLA DE SELECCIÓN
+*----------------------------------------------------------------------*
+SELECTION-SCREEN: BEGIN OF BLOCK marco WITH FRAME TITLE text-001.
+SELECTION-SCREEN: SKIP.
+SELECT-OPTIONS: p_ebeln FOR ekko-ebeln  OBLIGATORY MATCHCODE OBJECT mekk
+                                                         MEMORY ID vrt.
+
+PARAMETERS: p_fecha LIKE sy-datum OBLIGATORY.
+SELECTION-SCREEN: SKIP.
+PARAMETERS: p_rb_pvi LIKE d_rb RADIOBUTTON GROUP prec.
+PARAMETERS: p_rb_pvf LIKE d_rb RADIOBUTTON GROUP prec.
+PARAMETERS: p_rb_his LIKE d_rb RADIOBUTTON GROUP prec.
+SELECTION-SCREEN: SKIP.
+PARAMETERS: p_aedat LIKE ekpo-aedat.
+*Radiobotton de ordenación por posición o referencia.
+PARAMETERS: p_rb_pos LIKE d_rb RADIOBUTTON GROUP orde.
+PARAMETERS: p_rb_ref LIKE d_rb RADIOBUTTON GROUP orde.
+SELECTION-SCREEN: SKIP.
+PARAMETERS: p_desglo AS CHECKBOX DEFAULT 'X'.
+PARAMETERS: nofirmas AS CHECKBOX DEFAULT ' '.
+SELECTION-SCREEN: END OF BLOCK marco.
+
+************************************************************************
+*                  LOGICA DEL PROGRAMA
+************************************************************************
+*----------------------------------------------------------------------*
+* VALIDACIONES DE PARAMETROS
+*----------------------------------------------------------------------*
+AT SELECTION-SCREEN.
+*Validación de fecha de última modificación de la posición
+  IF p_aedat IS INITIAL.
+    d_fecha_mod = '%'.
+  ELSE.
+    d_fecha_mod = '*'.
+  ENDIF.
+*Validación del nº de documento
+  SELECT COUNT(*) INTO d_num FROM ekko WHERE ebeln IN p_ebeln
+                            AND   loekz = space. "Indicador de borrado
+  IF sy-subrc <> 0.
+    MESSAGE ID 'SE' TYPE 'E' NUMBER '451'.
+*  ELSE.
+*    IF D_NUM > 1.
+*      MESSAGE ID 'ZP' TYPE 'W' NUMBER '999' WITH TEXT-019.
+*    ENDIF.
+  ENDIF.
+
+* Comprobamos que los pedidos a imprimir no necesitan ser liberados.
+  SELECT * FROM ekko
+      WHERE ebeln IN p_ebeln.
+*   Pedido sujeto a estr. de liberación
+    IF NOT ekko-frggr IS INITIAL.
+*     Comprobamos que el estatus no es el de bloqueado (X).
+      IF ekko-frgke = 'X'.
+        MESSAGE ID 'M8' TYPE 'E' NUMBER '407' WITH ekko-ebeln.
+      ENDIF.
+    ENDIF.
+  ENDSELECT.
+
+*----------------------------------------------------------------------*
+* INICIALIZACION ANTES DE PEDIR LOS PARAMETROS
+*----------------------------------------------------------------------*
+INITIALIZATION.
+  p_rb_pvi = 'X'.
+  p_rb_pos = 'X'.
+  p_fecha = sy-datum.
+*----------------------------------------------------------------------*
+* START-OF-SELECTION
+*----------------------------------------------------------------------*
+START-OF-SELECTION.
+PERFORM f_auth_check."* Authorization check - Added by Tushar
+
+  num = 0.
+*  IF D_NUM > 1.
+*    SET PF-STATUS 'MENU_001' EXCLUDING 'SPOL'.
+*  ELSE.
+  SET PF-STATUS 'MENU_001'.
+*  ENDIF.
+
+  REFRESH i_linea.
+
+  SELECT * FROM ekko WHERE ebeln IN p_ebeln
+                     AND loekz = space.
+    CLEAR r_ekko.
+    r_ekko-ebeln = ekko-ebeln.
+    r_ekko-ihrez = ekko-ihrez.
+    r_ekko-verkf = ekko-verkf.
+    r_ekko-kdate = ekko-kdate."Plazo de entrega para pedidos cerrados
+    r_ekko-lifnr = ekko-lifnr.
+    r_ekko-bstyp = ekko-bstyp. "Plan de entrega o pedido cerrado, L ó F
+    r_ekko-bedat = ekko-bedat.
+    r_ekko-waers = ekko-waers.
+    r_ekko-inco1 = ekko-inco1.
+    r_ekko-inco2 = ekko-inco2.
+    r_ekko-zterm = ekko-zterm.
+    r_ekko-spras = ekko-spras.
+    r_ekko-knumv = ekko-knumv. "Condición en el caso de pedido cerrado
+    r_ekko-angnr = ekko-angnr.
+    r_ekko-unsez = ekko-unsez.
+    r_ekko-bukrs = ekko-bukrs.
+
+    PERFORM seleccion_posiciones.
+    IF r_ekko-bstyp = c_bstyp_l OR r_ekko-bstyp = 'A'.
+      PERFORM seleccion_condiciones.
+      PERFORM datos_posiciones_seleccion.
+    ELSE.                                "Pedido cerrado
+      PERFORM seleccion_condiciones_ped.
+      PERFORM datos_posiciones_seleccion_ped.
+    ENDIF.
+    PERFORM datos_proveedor.
+*   PERFORM DECIMALES_0.
+  ENDSELECT.
+
+
+  PERFORM impresion_linea.
+
+*----------------------------------------------------------------------*
+* AT USER-COMMAND
+*----------------------------------------------------------------------*
+AT USER-COMMAND.
+  CASE sy-ucomm.
+    WHEN 'BACK'.
+      LEAVE LIST-PROCESSING.
+    WHEN 'MARC'.
+      PERFORM marcar_todo.
+    WHEN 'DESM'.
+      PERFORM desmarcar_todo.
+    WHEN 'PRIN' OR 'SPOL' OR 'AUT' OR 'NEW'.
+      d_dialog = 'X'.
+      PERFORM actualizar_marcados.
+
+*     Para cada pedido imprimimos el
+      LOOP AT i_pedidos.
+        contped = 1.
+*       Si hemos sacado el listado por pedido marcamos todas las
+*       posiciones
+        IF p_desglo IS INITIAL.
+          PERFORM marcar_posiciones.
+        ENDIF.
+
+*       Cogemos los datos del pedido
+        READ TABLE r_ekko WITH KEY ebeln = i_pedidos-ebeln.
+        indice2 = sy-tabix.
+        SELECT SINGLE * FROM t001 WHERE bukrs = r_ekko-bukrs.
+        IF r_ekko-spras = 'S' AND t001-spras = 'S'.
+          idioma = 'S'.
+        ELSE.
+          IF r_ekko-spras = 'P' AND t001-spras = 'P' AND t001-land1 ='BR'.
+            idioma = 'P'.
+          ELSE.
+            idioma = 'E'.
+          ENDIF.
+        ENDIF.
+        SET LANGUAGE idioma.
+
+        IF r_ekko-bstyp = c_bstyp_l OR r_ekko-bstyp = 'A'.
+
+*         Funciones para capturar textos
+          PERFORM codigo_proyecto USING c_id_cod.
+          PERFORM observaciones USING c_id_ob.
+          PERFORM forma_envio USING c_id_en.
+          PERFORM condicion_pago_texto USING c_id_cpag.
+          PERFORM plazo_entrega USING c_id_plaent.
+          PERFORM texto_adicional USING c_id_pe_ta.
+          PERFORM textos_posicion USING c_id_ob.
+*         Campo text solo para IGT
+          IF r_ekko-bukrs = 'IGT'.
+            PERFORM textos_adicionales_igt USING c_id_pe_ta.
+          ENDIF.
+
+*         Fin de las funciones.
+          PERFORM seleccion_datos_impresion.
+        ELSE.                            "Pedido cerrado
+*         Funciones para capturar textos
+          PERFORM codigo_proyecto USING c_id_cod_pc.
+          PERFORM observaciones USING c_id_ob_pc.
+          PERFORM forma_envio USING c_id_en_pc.
+          PERFORM condicion_pago_texto USING c_id_cpag_pc.
+          PERFORM plazo_entrega USING c_id_plaent_pc.
+          PERFORM texto_adicional USING c_id_pc_ta.
+          PERFORM textos_posicion USING c_id_ob_pc.
+*         Campo text solo para IGT
+          IF r_ekko-bukrs = 'IGT'.
+            PERFORM textos_adicionales_igt USING c_id_pc_ta.
+          ENDIF.
+
+          READ TABLE i_texto_posicion.
+          IF sy-subrc <> 0.
+            PERFORM textos_posicion USING c_id_ob_px.
+          ENDIF.
+
+*         Fin de las funciones.
+          PERFORM seleccion_datos_impresion_pc.
+        ENDIF.
+*       Imprimimos
+        IF sy-ucomm = 'PRIN' OR sy-ucomm = 'SPOL'.
+*         PERFORM impresion_documento.
+          PERFORM impresion_new.
+        ENDIF.
+        IF sy-ucomm = 'AUT'.
+          PERFORM impresion_aut.
+        ENDIF.
+        IF sy-ucomm = 'NEW' OR sy-ucomm = '&NT1'.
+          PERFORM impresion_new.
+        ENDIF.
+
+      ENDLOOP.
+      IF sy-tcode(1) = 'Z'.
+        IF sy-tcode <> 'ZEBAN' AND sy-tcode <> 'ZMD00'.
+*          leave to transaction sy-tcode.
+        ENDIF.
+      ENDIF.
+  ENDCASE.
+*----------------------------------------------------------------------*
+* TOP-OF-PAGE
+*----------------------------------------------------------------------*
+TOP-OF-PAGE.
+*  PERFORM CABECERA_DATOS.
+  PERFORM cabecera_lista_detalle.
+*----------------------------------------------------------------------*
+*                    FORMS - SUBRUTINAS
+*----------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*&      Form  CABECERA_LISTA_DETALLE
+*&---------------------------------------------------------------------*
+* Cabecera de la lista de detalle                                      *
+*----------------------------------------------------------------------*
+FORM cabecera_lista_detalle.
+  IF p_desglo = 'X'.
+    WRITE: /7 text-015, 15 text-013, 20 text-002, 51 text-003,
+            80 text-004, 92 text-005, 97 text-006, 116 text-020, 146 text-033,
+*Mod.Javi Arce.Nov11.PS122712.Añadir Proyecto (Jerarq.Producto)
+            151 text-041
+*End Mod.Javi Arce.Nov11.PS122712.
+            .
+    NEW-LINE.
+    ULINE AT 7(7).
+    ULINE AT 15(4).
+    ULINE AT 20(18).
+    ULINE AT 39(35).
+    ULINE AT 76(15).
+    ULINE AT 92(3).
+    ULINE AT 97(10).
+    ULINE AT 109(30).
+    ULINE AT 146(3).
+*Mod.Javi Arce.Nov11.PS122712.Añadir Proyecto (Jerarq.Producto)
+    ULINE AT 151(8).
+*End Mod.Javi Arce.Nov11.PS122712.
+  ELSE.
+    WRITE: /7 text-015, 15 text-020, 28 text-021.
+    NEW-LINE.
+    ULINE AT 7(7).
+    ULINE AT 15(8).
+    ULINE AT 25(30).
+  ENDIF.
+ENDFORM.                               " CABECERA_LISTA_DETALLE
+*&---------------------------------------------------------------------*
+*&      Form  CABECERA_DATOS
+*&---------------------------------------------------------------------*
+* Cabecera de la pantalla de selección de condiciones a imprimir       *
+*&---------------------------------------------------------------------*
+*&      Form  SELECCION_POSICIONES
+*&---------------------------------------------------------------------*
+*  Selección de posiciones del plan de entrega o del pedido cerrado    *
+* indicado en la pantalla de selección.
+*----------------------------------------------------------------------*
+FORM seleccion_posiciones.
+  REFRESH i_ekpo.
+  SELECT * FROM ekpo WHERE ebeln = r_ekko-ebeln
+                       AND ( aedat => p_aedat
+                        OR  aedat LIKE d_fecha_mod )
+                       AND loekz = space.
+* Modificación: Ignacio Tarea 3316. Chequeo autorizaciones 18.04.2018 13:15:56
+*    AUTHORITY-CHECK OBJECT 'Z_BO_WERKS'
+*                       ID 'WERKS' FIELD ekpo-werks. " ABG Inc 447623 15.09.2021
+    check sy-subrc = 0.
+* Fin modificación.Tarea 3316. Chequeo autorizaciones 18.04.2018 13:15:56
+    CLEAR i_ekpo.
+    i_ekpo-ebeln = ekpo-ebeln.
+    i_ekpo-ebelp = ekpo-ebelp.
+    i_ekpo-banfn = ekpo-banfn.
+    i_ekpo-bnfpo = ekpo-bnfpo.
+
+    i_ekpo-inco1 = ekpo-inco1.
+    i_ekpo-inco2 = ekpo-inco2.
+
+
+    i_ekpo-matnr = ekpo-matnr.
+    i_ekpo-fplnr = ekpo-fplnr .
+    i_ekpo-txz01 = ekpo-txz01.
+    i_ekpo-netpr = ekpo-netpr.         "Precio neto de la posición
+    i_ekpo-retpo = ekpo-retpo.
+    i_ekpo-peinh = ekpo-peinh.
+    i_ekpo-ktmng = ekpo-ktmng.         " Cantidad entrega
+    i_ekpo-menge = ekpo-menge.         " Cantidad pedido cerrado
+    i_ekpo-bprme = ekpo-bprme.         "Unidad de la cantidad
+    i_ekpo-aedat = ekpo-aedat.    "Fecha última modificacion, pantalla
+    i_ekpo-werks = ekpo-werks.         "de selección
+    i_ekpo-adrnr = ekpo-adrnr.
+    i_ekpo-pstyp = ekpo-pstyp.
+    IF num <> 0 AND ekpo-banfn <> 0.
+      READ TABLE tabs WITH KEY banfn = ekpo-banfn bnfpo = ekpo-bnfpo.
+      IF sy-subrc = 0.
+        APPEND i_ekpo.
+      ENDIF.
+    ELSE.
+
+      APPEND i_ekpo.
+    ENDIF.
+    APPEND i_ekpo TO i_ekpo_tot.
+  ENDSELECT.
+* Si tiene posiciones lo añadimos a la lista de pedidos
+  IF sy-subrc = 0.
+    APPEND r_ekko.
+  ENDIF.
+
+
+*  DESCRIBE TABLE I_EKPO LINES D_ENTRADAS.
+*  IF D_ENTRADAS = 0.
+*    MESSAGE S043.
+*    EXIT.
+*  ENDIF.
+ENDFORM.                               " SELECCION_POSICIONES
+*&---------------------------------------------------------------------*
+*&      Form  SELECCION_CONDICIONES
+*&---------------------------------------------------------------------*
+* Selección de las condiciones de las posiciones para plan de entrega  *
+*----------------------------------------------------------------------*
+FORM seleccion_condiciones.
+  REFRESH i_condiciones.
+  LOOP AT i_ekpo.
+    REFRESH i_aux_cond.
+    IF i_ekpo-pstyp NE '2'.
+      SELECT * FROM a016 WHERE kappl = c_kappl
+                          AND  kschl = c_clase_con
+                          AND  evrtn = r_ekko-ebeln
+                          AND  evrtp = i_ekpo-ebelp.
+        CLEAR i_aux_cond.
+        i_aux_cond-ebelp = i_ekpo-ebelp.
+        i_aux_cond-datab = a016-datab.
+        i_aux_cond-datbi = a016-datbi.
+        i_aux_cond-knumh = a016-knumh.
+        APPEND i_aux_cond.
+      ENDSELECT.
+      d_flag = space.
+      PERFORM validacion_fecha.
+*   Consigna.
+    ELSE.
+      SELECT SINGLE * FROM ekko
+               WHERE ebeln = i_ekpo-ebeln.
+      SELECT * FROM a017   WHERE kappl = c_kappl
+                           AND kschl = c_clase_con
+                           AND lifnr = ekko-lifnr
+                           AND matnr = i_ekpo-matnr
+                           AND werks = i_ekpo-werks
+                           AND esokz = '2'.
+        CLEAR i_aux_cond.
+        i_aux_cond-ebelp = i_ekpo-ebelp.
+        i_aux_cond-datab = a017-datab.
+        i_aux_cond-datbi = a017-datbi.
+        i_aux_cond-knumh = a017-knumh.
+        APPEND i_aux_cond.
+      ENDSELECT.
+      d_flag = space.
+      PERFORM validacion_fecha.
+
+
+    ENDIF.
+  ENDLOOP.
+  LOOP AT i_condiciones.
+*Precio Bruto del proveedor para cada condición, moneda y base
+    SELECT * FROM konp WHERE knumh = i_condiciones-knumh
+                       AND  kschl = c_clase_con
+                       AND loevm_ko = space. "Indicador de borrado
+      IF i_ekpo-retpo = 'X'.
+        i_condiciones-precio_prov = konp-kbetr * - 1.
+
+      ELSE.
+        i_condiciones-precio_prov = konp-kbetr.
+      ENDIF.
+      i_condiciones-base = konp-kpein.
+      i_condiciones-moneda = konp-konwa.
+    ENDSELECT.
+    IF  i_condiciones-precio_prov = 0.
+      SELECT * FROM konp WHERE knumh = i_condiciones-knumh
+                         AND  kschl = 'UTIL'
+                         AND loevm_ko = space. "Indicador de borrado
+        i_condiciones-precio_prov = konp-kbetr.
+        IF konp-kpein = 0.
+          konp-kpein = 1.
+        ENDIF.
+        i_condiciones-base = konp-kpein.
+        i_condiciones-moneda = konp-konwa.
+      ENDSELECT.
+    ENDIF.
+*incoterms
+    SELECT SINGLE * FROM konh WHERE knumh = i_condiciones-knumh
+                               AND kappl = c_kappl
+                               AND kschl = c_clase_con.
+    IF sy-subrc = 0.
+      IF konh-inco1 <> space.
+        i_condiciones-inco1 = konh-inco1.
+        i_condiciones-inco2 = konh-inco2.
+      ENDIF.
+      i_condiciones-banfn = konh-banfn.
+      i_condiciones-bnfpo = konh-bnfpo.
+    ENDIF.
+    i_ekpo-aedat = konh-erdat.
+*Condición del precio ZIND
+    SELECT * FROM konp WHERE knumh = i_condiciones-knumh
+                       AND  kschl = c_clase_ind
+                       AND loevm_ko = space. "Indicador de borrado
+      i_condiciones-cant_zind = konp-kbetr.
+      i_condiciones-base_zind = konp-kpein.
+      i_condiciones-mond_zind = konp-konwa.
+    ENDSELECT.
+    IF num <> 0.
+      indice = sy-tabix.
+      READ TABLE tabs WITH KEY banfn = i_condiciones-banfn bnfpo =
+i_condiciones-bnfpo.
+      IF sy-subrc <> 0.
+        DELETE i_condiciones INDEX indice.
+      ELSE.
+        MODIFY i_condiciones.
+        APPEND i_condiciones TO i_condiciones_tot.
+
+      ENDIF.
+    ELSE.
+      MODIFY i_condiciones.
+      APPEND i_condiciones TO i_condiciones_tot.
+    ENDIF.
+  ENDLOOP.
+ENDFORM.                               " SELECCION_CONDICIONES
+*&---------------------------------------------------------------------*
+*&      Form  VALIDACION_FECHA
+*&---------------------------------------------------------------------*
+*  Validación de la fecha de vigencia indicada en la pantalla de       *
+* selección con respecto a las fechas de las condiciones.              *
+*----------------------------------------------------------------------*
+FORM validacion_fecha.
+*Se diferencian los casos dependiendo del radiobotton pulsado
+  SORT i_aux_cond ASCENDING BY datab.
+  LOOP AT i_aux_cond.
+    CLEAR i_condiciones.
+*vigente
+    IF r_ekko-bstyp = 'A'.
+      i_condiciones-ebelp = i_aux_cond-ebelp.
+      i_condiciones-datab = i_aux_cond-datab.
+      i_condiciones-knumh = i_aux_cond-knumh.
+      APPEND i_condiciones.
+      EXIT.
+    ELSE.
+      IF p_rb_pvi = 'X'.
+        IF i_aux_cond-datab <= p_fecha AND
+                i_aux_cond-datbi >= p_fecha.
+          i_condiciones-ebelp = i_aux_cond-ebelp.
+          i_condiciones-datab = i_aux_cond-datab.
+          i_condiciones-knumh = i_aux_cond-knumh.
+          APPEND i_condiciones.
+          EXIT.
+        ENDIF.
+
+*vigentes y futuros
+      ELSEIF p_rb_pvf = 'X'.
+        IF d_flag = 'X'. "Después de la 1ª fecha correcta, introduzco
+          " todas las demás en i_condiciones
+          i_condiciones-ebelp = i_aux_cond-ebelp.
+          i_condiciones-datab = i_aux_cond-datab.
+          i_condiciones-knumh = i_aux_cond-knumh.
+          APPEND i_condiciones.
+        ELSE.
+*SI SON FUTUROS Y ES LA PRIMER PRECIO
+*antes                      <=
+          IF i_aux_cond-datab <= p_fecha AND
+             i_aux_cond-datbi >= p_fecha.
+            i_condiciones-ebelp = i_aux_cond-ebelp.
+            i_condiciones-datab = i_aux_cond-datab.
+            i_condiciones-knumh = i_aux_cond-knumh.
+            APPEND i_condiciones.
+            d_flag = 'X'. "Tras el primer resultado positivo, marco flag.
+*
+          ELSE.
+            IF i_aux_cond-datab > p_fecha.
+              i_condiciones-ebelp = i_aux_cond-ebelp.
+              i_condiciones-datab = i_aux_cond-datab.
+              i_condiciones-knumh = i_aux_cond-knumh.
+              APPEND i_condiciones.
+              d_flag = 'X'. "Tras el primer resultado positivo, marco flag.
+            ENDIF.
+          ENDIF.
+        ENDIF.
+      ELSEIF p_rb_his = 'X'.
+        i_condiciones-ebelp = i_aux_cond-ebelp.
+        i_condiciones-datab = i_aux_cond-datab.
+        i_condiciones-knumh = i_aux_cond-knumh.
+        APPEND i_condiciones.
+      ENDIF.
+    ENDIF.
+  ENDLOOP.
+ENDFORM.                               " VALIDACION_FECHA
+*&---------------------------------------------------------------------*
+*&      Form  SELECCION_CONDICIONES_PED
+*&---------------------------------------------------------------------*
+* Selección de las condiciones de las posiciones para pedido cerrado   *
+*----------------------------------------------------------------------*
+FORM seleccion_condiciones_ped.
+  REFRESH i_dat_pos_cer.
+  LOOP AT i_ekpo.
+    CLEAR i_dat_pos_cer.
+*Se toma el precio neto y sus datos de moneda y base
+    SELECT * FROM konv WHERE knumv = r_ekko-knumv  "una entrada
+                       AND   kposn = i_ekpo-ebelp
+                       AND   kschl = c_clase_cer
+                       AND   kappl = 'M'.
+      i_dat_pos_cer-ebelp = i_ekpo-ebelp.
+      IF i_ekpo-retpo = 'X'.
+        i_dat_pos_cer-precio_prov = konv-kbetr * - 1.
+
+      ELSE.
+        i_dat_pos_cer-precio_prov = konv-kbetr.
+      ENDIF.
+      i_dat_pos_cer-base = konv-kpein.
+      i_dat_pos_cer-moneda = konv-waers.
+    ENDSELECT.
+*Se busca la condición de impuesto no deducicle ZIND.
+    SELECT * FROM konv WHERE knumv = r_ekko-knumv  "una entrada
+                       AND   kposn = i_ekpo-ebelp
+                       AND   kschl = c_clase_ind
+                       AND   kappl = 'M'.
+      i_dat_pos_cer-cant_zind = konv-kbetr.
+      i_dat_pos_cer-base_zind = konv-kpein.
+      i_dat_pos_cer-mond_zind = konv-waers.
+    ENDSELECT.
+*Fecha del pedido
+    SELECT * FROM eket WHERE ebeln = r_ekko-ebeln
+                       AND   ebelp = i_ekpo-ebelp.
+    ENDSELECT.
+    IF sy-subrc = 0.
+      i_dat_pos_cer-bedat = eket-bedat.
+    ENDIF.
+    APPEND i_dat_pos_cer.
+    APPEND i_dat_pos_cer TO i_dat_pos_cer_tot.
+  ENDLOOP.
+ENDFORM.                               " SELECCION_CONDICIONES_PED
+*&---------------------------------------------------------------------*
+*&      Form  SELECCION_ZICM
+*&---------------------------------------------------------------------*
+* Selección del Zicm para imprimir en el listado. Se selecciona        *
+* cualquiera porque se supone que todos del mismo plan de entregas son *
+* el mismo.
+*----------------------------------------------------------------------*
+*form seleccion_zicm.
+*  loop at i_condiciones.
+*    if i_condiciones-cant_zicm <> space.
+*      r_datos_ad-cant_zicm = i_condiciones-cant_zicm.
+*      exit.
+*    endif.
+*  endloop.
+*endform.                               " SELECCION_ZICM
+*&---------------------------------------------------------------------*
+*&      Form  DATOS_POSICIONES_SELECCION
+*&---------------------------------------------------------------------*
+*  Se copian a la tabla interna i_lineas los datos a mostrar. En ésta  *
+* se seleccionan las condiciones de las posiciones a imprimir.Plan Entr*
+*----------------------------------------------------------------------*
+FORM datos_posiciones_seleccion.
+  CLEAR i_linea.
+  LOOP AT i_ekpo.
+    i_linea-ebeln = r_ekko-ebeln.
+    i_linea-ebelp = i_ekpo-ebelp.
+    i_linea-matnr = i_ekpo-matnr.
+*Mod.Javi Arce.Nov11.PS122712.Añadir Proyecto (Jerarq.Producto)
+* Inc 342919 01.04.2015
+    PERFORM buscar_proyecto.
+*    SELECT SINGLE prdha INTO i_linea-prdha
+*      FROM mara
+*      WHERE matnr = i_ekpo-matnr.
+* Fin Inc 342919 01.04.2015
+*End Mod.Javi Arce.Nov11.PS122712.
+    i_linea-txz01 = i_ekpo-txz01.
+    LOOP AT i_condiciones WHERE ebelp = i_ekpo-ebelp.
+      i_linea-precio_prov = i_condiciones-precio_prov /
+                            i_condiciones-base.
+      i_linea-moneda = i_condiciones-moneda.
+*     i_linea-datab = i_ekpo-aedat.
+      i_linea-datab = i_condiciones-datab.
+      i_linea-knumh = i_condiciones-knumh.
+      i_linea-banfn = i_condiciones-banfn.
+      i_linea-bnfpo = i_condiciones-bnfpo.
+
+      IF i_condiciones-inco1 <> space.
+        i_linea-inco1 = i_condiciones-inco1.
+        i_linea-inco2 = i_condiciones-inco2.
+
+      ELSE.
+        IF i_ekpo-inco1 <> space.
+          i_linea-inco1 = i_ekpo-inco1.
+          i_linea-inco2 = i_ekpo-inco2.
+        ELSE.
+
+          i_linea-inco1 = r_ekko-inco1.
+          i_linea-inco2 = r_ekko-inco2.
+        ENDIF.
+      ENDIF.
+
+
+*      PERFORM CALCULO_DECIMALES USING I_LINEA-MONEDA
+*                                      I_LINEA-PRECIO_PROV
+*                                      I_LINEA-DECIMALES.
+      APPEND i_linea.
+    ENDLOOP.
+*Si no hay condiciones para esa posición, tomamos los datos de Ekpo.
+    IF sy-subrc <> 0.
+*si no tiene ciondicion vigente ponemos ****
+      i_linea-precio_prov = 0.
+*     i_linea-precio_prov = i_ekpo-netpr /
+*                           i_ekpo-peinh.
+*
+      i_linea-moneda = r_ekko-waers.
+      i_linea-datab = i_ekpo-aedat.
+*      PERFORM CALCULO_DECIMALES USING I_LINEA-MONEDA
+*                                      I_LINEA-PRECIO_PROV
+*                                      I_LINEA-DECIMALES.
+*      APPEND I_LINEA.
+    ENDIF.
+  ENDLOOP.
+ENDFORM.                               " DATOS_POSICIONES_SELECCION
+*&---------------------------------------------------------------------*
+*&      Form  DATOS_POSICIONES_SELECCION_PED
+*&---------------------------------------------------------------------*
+*  Se copian a la tabla interna i_lineas los datos a mostrar. En ésta  *
+* se seleccionan las condiciones de las posiciones a imprimir, para    *
+* pedido cerrado.
+*----------------------------------------------------------------------*
+FORM datos_posiciones_seleccion_ped.
+  CLEAR i_linea.
+  LOOP AT i_ekpo.
+    i_linea-ebeln = r_ekko-ebeln.
+    i_linea-ebelp = i_ekpo-ebelp.
+    i_linea-matnr = i_ekpo-matnr.
+    i_linea-inco1 = r_ekko-inco1.
+    i_linea-inco2 = r_ekko-inco2.
+    i_linea-txz01 = i_ekpo-txz01.
+    READ TABLE  i_dat_pos_cer WITH KEY ebelp = i_ekpo-ebelp.
+    IF sy-subrc = 0.
+
+* # S.KERR 07.09.2017 08:45:27 - CX_SY_ZERODIVIDE #
+      TRY.
+          i_linea-precio_prov = i_dat_pos_cer-precio_prov /
+          i_dat_pos_cer-base.
+        CATCH  cx_sy_zerodivide.
+          i_linea-precio_prov = 0.
+      ENDTRY.
+* # S.KERR 07.09.2017 08:45:40 - CX_SY_ZERODIVIDE #
+      i_linea-moneda = i_dat_pos_cer-moneda.
+      i_linea-datab = i_ekpo-aedat.
+*     PERFORM CALCULO_DECIMALES USING I_LINEA-MONEDA
+*                                      I_LINEA-PRECIO_PROV
+*                                      I_LINEA-DECIMALES.
+    ELSE.
+
+* # S.KERR 07.09.2017 08:46:00 - CX_SY_ZERODIVIDE #
+      TRY .
+          i_linea-precio_prov = i_ekpo-netpr / i_ekpo-peinh.
+        CATCH cx_sy_zerodivide.
+          i_linea-precio_prov = 0.
+      ENDTRY.
+* # S.KERR 07.09.2017 08:46:03 - CX_SY_ZERODIVIDE #
+
+      i_linea-moneda = r_ekko-waers.
+      i_linea-datab = i_ekpo-aedat.
+*      PERFORM CALCULO_DECIMALES USING I_LINEA-MONEDA
+*                                      I_LINEA-PRECIO_PROV
+*                                      I_LINEA-DECIMALES.
+    ENDIF.
+    SELECT SINGLE * FROM eban WHERE ebeln = i_ekpo-ebeln AND ebelp =
+i_ekpo-ebelp.
+    IF sy-subrc = 0.
+      i_linea-banfn = eban-banfn.
+      i_linea-bnfpo = eban-bnfpo.
+    ENDIF.
+    APPEND i_linea.
+  ENDLOOP.
+ENDFORM.                               " DATOS_POSICIONES_SELECCION_PED
+*&---------------------------------------------------------------------*
+*&      Form  IMPRESION_LINEA
+*&---------------------------------------------------------------------*
+*  Impresión en pantalla de I_Linea para selección  de posiciones      *
+*----------------------------------------------------------------------*
+FORM impresion_linea.
+* Desglosado por posiciones
+  IF p_desglo = 'X'.
+*   Ordenación según el radiobutton correspondiente.
+    IF p_rb_pos = 'X'.
+      SORT i_linea BY ebeln ebelp datab."PS 58532 y PS 54671
+    ELSE.
+      SORT i_linea BY matnr ebeln ebelp datab. "PS 58532 y PS 54671
+    ENDIF.
+*    sort i_linea  by ebeln ebelp. "PS:58532
+    LOOP AT i_linea.
+      d_checkbox = i_linea-checkbox.
+*      WRITE: /5 D_CHECKBOX AS CHECKBOX, 7 I_LINEA-EBELP+1(4),
+*             12 I_LINEA-MATNR, 25 I_LINEA-TXZ01(35),
+*             60 I_LINEA-PRECIO_PROV,
+*             78 I_LINEA-MONEDA, 83 I_LINEA-DATAB.
+      WRITE: /5 d_checkbox AS CHECKBOX, 7 i_linea-ebeln ,
+             15 i_linea-ebelp+1(4),20 i_linea-matnr,
+             39 i_linea-txz01(35),74 i_linea-precio_prov,
+             92 i_linea-moneda, 97 i_linea-datab.
+*     Imprimimos el proveedor
+      READ TABLE r_ekko WITH KEY ebeln = i_linea-ebeln.
+      IF sy-subrc = 0.
+        READ TABLE r_lifnr WITH KEY ebeln = i_linea-ebeln
+                                    lifnr = r_ekko-lifnr.
+        IF sy-subrc = 0.
+          WRITE:  109 r_lifnr-lifnr ,
+                  117 r_lifnr-name1, 146 i_linea-inco1
+*Mod.Javi Arce.Nov11.PS122712.Añadir Proyecto (Jerarq.Producto)
+                , 151 i_linea-prdha
+*End Mod.Javi Arce.Nov11.PS122712.
+          .
+        ENDIF.
+      ENDIF.
+    ENDLOOP.
+  ELSE.
+*   Desglosado por posiciones
+    LOOP AT r_ekko.
+      d_checkbox = r_ekko-marca.
+      WRITE: /5 d_checkbox AS CHECKBOX, 7 r_ekko-ebeln.
+      READ TABLE r_lifnr WITH KEY ebeln = r_ekko-ebeln
+                                  lifnr = r_ekko-lifnr.
+      IF sy-subrc = 0.
+        WRITE: 15 r_lifnr-lifnr, 25 r_lifnr-name1.
+      ENDIF.
+    ENDLOOP.
+  ENDIF.
+ENDFORM.                               " IMPRESION_LINEA
+*&---------------------------------------------------------------------*
+*&      Form  MARCAR_TODO
+*&---------------------------------------------------------------------*
+*  Se marcan todas las entradas de la pantalla y se actualiza valor en *
+* la tabla interna I_Linea
+*----------------------------------------------------------------------*
+FORM marcar_todo.
+  d_linea = 3.
+  DO.
+    CLEAR d_checkbox.
+    READ LINE d_linea.                 " field value d_checkbox.
+    IF sy-subrc <> 0.
+      EXIT.
+    ENDIF.
+    d_checkbox = 'X'.
+    MODIFY CURRENT LINE FIELD VALUE d_checkbox.
+    READ TABLE i_linea INDEX sy-index.
+    IF sy-subrc = 0.
+      i_linea-checkbox = 'X'.
+      MODIFY i_linea INDEX sy-index.
+    ENDIF.
+    d_linea = d_linea + 1.
+  ENDDO.
+ENDFORM.                               " MARCAR_TODO
+*&---------------------------------------------------------------------*
+*&      Form  DESMARCAR_TODO
+*&---------------------------------------------------------------------*
+*  Desmarca todas las entradas de pantalla y actualiza en la tabla int.*
+*----------------------------------------------------------------------*
+FORM desmarcar_todo.
+  d_linea = 3.
+  DO.
+    CLEAR d_checkbox.
+    READ LINE d_linea.                 " field value d_checkbox.
+    IF sy-subrc <> 0.
+      EXIT.
+    ENDIF.
+    d_checkbox = space.
+    MODIFY CURRENT LINE FIELD VALUE d_checkbox.
+    READ TABLE i_linea INDEX sy-index.
+    IF sy-subrc = 0.
+      i_linea-checkbox = space.
+      MODIFY i_linea INDEX sy-index.
+    ENDIF.
+    d_linea = d_linea + 1.
+  ENDDO.
+
+ENDFORM.                               " DESMARCAR_TODO
+*&---------------------------------------------------------------------*
+*&      Form  ACTUALIZAR_MARCADOS
+*&---------------------------------------------------------------------*
+*  Actualización de entradas marcadas en la pantalla                   *
+*----------------------------------------------------------------------*
+FORM actualizar_marcados.
+  REFRESH i_pedidos.
+  d_linea = 3.
+  DO.
+    CLEAR d_checkbox.
+    READ LINE d_linea FIELD VALUE d_checkbox.
+    IF sy-subrc <> 0.
+      EXIT.
+    ENDIF.
+*   Si estamos sacando las posiciones
+    IF p_desglo = 'X'.
+      READ TABLE i_linea INDEX sy-index.
+      IF sy-subrc = 0.
+        i_linea-checkbox = d_checkbox.
+        MODIFY i_linea INDEX sy-index.
+        IF NOT d_checkbox IS INITIAL.
+          i_pedidos-ebeln = i_linea-ebeln.
+          COLLECT i_pedidos.
+        ENDIF.
+      ENDIF.
+    ELSE.
+*     Si solo mostramos los pedidos
+      READ TABLE r_ekko INDEX sy-index.
+      IF sy-subrc = 0.
+        r_ekko-marca = d_checkbox.
+        MODIFY r_ekko INDEX sy-index.
+        IF NOT d_checkbox IS INITIAL.
+          i_pedidos-ebeln = r_ekko-ebeln.
+          COLLECT i_pedidos.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+    d_linea = d_linea + 1.
+  ENDDO.
+ENDFORM.                               " ACTUALIZAR_MARCADOS
+" ACTUALIZAR_MARCADOS
+*---------------------------------------------------------------------*
+*       FORM ACTUALIZAR_MARCADOS2                                     *
+*---------------------------------------------------------------------*
+*       ........                                                      *
+*---------------------------------------------------------------------*
+FORM actualizar_marcados2.
+  LOOP AT i_linea.
+    i_linea-checkbox = 'X'.
+    MODIFY i_linea.
+  ENDLOOP.
+  READ TABLE i_linea.
+  IF sy-subrc <> 0.
+*  LEAVE PROGRAM.
+  ENDIF.
+ENDFORM.                               " ACTUALIZAR_MARCADOS
+
+*&---------------------------------------------------------------------*
+*&      Form  DATOS_PROVEEDOR
+*&---------------------------------------------------------------------*
+*  Nombre y dirección del proveedor en el documento                   *
+*----------------------------------------------------------------------*
+FORM datos_proveedor.
+
+  CLEAR r_lifnr.
+
+  DATA: BEGIN OF result.
+          INCLUDE STRUCTURE addr1_val.
+  DATA: END OF result.
+
+  DATA: BEGIN OF selection.
+          INCLUDE STRUCTURE addr1_sel.
+  DATA: END OF selection.
+  IF ekko-adrnr <> 0.
+    selection-addrnumber = ekko-adrnr.
+    CALL FUNCTION 'ADDR_GET'
+      EXPORTING
+        address_selection = selection
+      IMPORTING
+        address_value     = result
+      EXCEPTIONS
+        parameter_error   = 1.
+* salida del resultado
+
+    r_lifnr-name1 = result-name1.
+
+    r_lifnr-name2 = result-name2.
+
+    r_lifnr-stras = result-street.
+    r_lifnr-ort01 =  result-city1.
+    r_lifnr-remark = result-remark.
+    r_lifnr-telf1 =  result-tel_number.
+    r_lifnr-telfx = result-fax_number.
+    SELECT SINGLE * FROM t005t WHERE land1 = result-country
+    AND spras = result-langu.
+    r_lifnr-land1 = result-country.
+    r_lifnr-landx = t005t-landx.
+    r_lifnr-pstlz = result-post_code1.
+
+    r_lifnr-lifnr =  r_ekko-lifnr.
+    r_lifnr-ebeln = r_ekko-ebeln.
+
+    r_lifnr-region = result-region.
+    SELECT SINGLE * FROM adr6 WHERE addrnumber = ekko-adrnr.
+    IF sy-subrc = 0.
+      r_lifnr-mail = adr6-smtp_addr.
+    ENDIF.
+******************
+  ELSE."Si no existe la entrada buscamos en el maestro de prov.
+    SELECT SINGLE * FROM lfa1 WHERE lifnr = r_ekko-lifnr.
+    IF sy-subrc = 0.
+      r_lifnr-ebeln = r_ekko-ebeln.
+      r_lifnr-lifnr = r_ekko-lifnr.
+      r_lifnr-name1 = lfa1-name1.
+      r_lifnr-name2 = lfa1-name2.
+      r_lifnr-stras = lfa1-stras.
+      r_lifnr-land1 = lfa1-land1.
+      r_lifnr-ort01 = lfa1-ort01.
+      r_lifnr-pstlz = lfa1-pstlz.
+      r_lifnr-remark = ekko-verkf.
+      r_lifnr-telf1 = lfa1-telf1.
+      r_lifnr-telfx = lfa1-telfx.
+      r_lifnr-region = lfa1-regio.
+      SELECT SINGLE * FROM adr6 WHERE addrnumber = lfa1-adrnr.
+      IF sy-subrc = 0.
+        r_lifnr-mail = adr6-smtp_addr.
+      ENDIF.
+
+    ENDIF.
+  ENDIF.
+  SELECT SINGLE * FROM lfm1 WHERE lifnr = ekko-lifnr.
+* MOD Maria Gonzalez 14/11/06 Comprobacion para que escriba el vendedor
+* del contrato
+  IF sy-subrc = 0 AND lfm1-verkf <> space AND r_lifnr-remark = space AND
+    r_ekko-verkf = space.
+    r_lifnr-remark = lfm1-verkf.
+    IF lfm1-telf1 <> space.
+      r_lifnr-telf1 = lfm1-telf1.
+    ENDIF.
+  ELSE.
+    r_lifnr-remark = r_ekko-verkf.
+    IF lfm1-telf1 <> space.
+      r_lifnr-telf1 = lfm1-telf1.
+    ENDIF.
+* FIN MGB
+
+  ENDIF.
+
+  SELECT SINGLE * FROM t005t WHERE spras = sy-langu
+                               AND land1 = r_lifnr-land1.
+  IF sy-subrc = 0.
+    r_lifnr-landx = t005t-landx.
+  ENDIF.
+
+  COLLECT r_lifnr.
+ENDFORM.                               " DATOS_PROVEEDOR
+*&---------------------------------------------------------------------*
+*&      Form  SELECCION_DATOS_IMPRESION
+*&---------------------------------------------------------------------*
+*Con las condiciones seleccionadas, tomamos los datos de los materiales*
+* a imprimir en la linea de detalle del documento.Pedido Abierto       *
+*----------------------------------------------------------------------*
+FORM seleccion_datos_impresion.
+  REFRESH i_detalle.
+  CLEAR tot_pedido.
+  LOOP AT i_linea WHERE checkbox = 'X' AND ebeln = r_ekko-ebeln.
+    READ TABLE i_ekpo_tot WITH KEY ebeln = r_ekko-ebeln
+                                   ebelp = i_linea-ebelp.
+    IF sy-subrc = 0.
+      CLEAR i_detalle.
+      i_detalle-ebeln = i_ekpo_tot-ebeln.
+      i_detalle-ebelp = i_ekpo_tot-ebelp.
+*La cantidad se deja en blanco al ser un plan de entregas
+*     i_detalle-ktmng = i_ekpo-ktmng.
+      i_detalle-meins = i_ekpo_tot-bprme.
+      i_detalle-matnr = i_ekpo_tot-matnr.
+      i_detalle-txz01 = i_ekpo_tot-txz01.
+      i_detalle-adrnr  = i_ekpo_tot-adrnr.
+      i_detalle-fplnr  = i_ekpo_tot-fplnr.
+      i_detalle-retpo  = i_ekpo_tot-retpo.
+      i_detalle-werks  = i_ekpo_tot-werks.
+      i_detalle-ktmng  = i_ekpo_tot-ktmng.
+      IF i_linea-inco1 = space AND i_ekpo_tot-inco1 <> space.
+        i_linea-inco1 = i_ekpo_tot-inco1.
+        i_linea-inco2 = i_ekpo_tot-inco2.
+      ENDIF.
+
+      i_detalle-inco1  = i_linea-inco1.
+      i_detalle-inco2  = i_linea-inco2.
+      i_detalle-precio_prov = i_linea-precio_prov.
+      i_detalle-decimales = i_linea-decimales.
+      READ TABLE i_condiciones_tot WITH KEY knumh = i_linea-knumh.
+      IF sy-subrc = 0.
+        i_detalle-waers = i_condiciones_tot-moneda.
+        i_detalle-datab = i_condiciones_tot-datab.
+        i_detalle-knumh = i_condiciones_tot-knumh.
+        i_detalle-banfn = i_linea-banfn.
+        i_detalle-bnfpo = i_linea-bnfpo.
+
+
+*Impuesto no deducible en la segunda linea de detalle.
+*       i_detalle-cant_zind = i_condiciones_tot-cant_zind /
+*                             i_condiciones_tot-base_zind.
+*       i_detalle-mond_zind = i_condiciones_tot-mond_zind.
+*        PERFORM CALCULO_DECIMALES USING I_DETALLE-MOND_ZIND
+*                                        I_DETALLE-CANT_ZIND
+*                                        I_DETALLE-DECIMALES_ZIND.
+        PERFORM nivel_ingenieria USING i_condiciones_tot-datab.
+        APPEND i_detalle.
+      ELSE. "Si no hay condiciones, moneda y fecha de Ekpo
+        i_detalle-waers = r_ekko-waers.
+        i_detalle-datab = r_ekko-bedat.
+        i_detalle-knumh = r_ekko-knumv.
+        PERFORM nivel_ingenieria USING i_detalle-datab.
+        APPEND i_detalle.
+      ENDIF.
+    ENDIF.
+  ENDLOOP.
+  DESCRIBE TABLE i_detalle LINES d_entradas.
+  IF d_entradas = 0 AND sy-tcode <> 'ZMD00'.
+    MESSAGE ID '06' TYPE 'E' NUMBER '103'.
+  ENDIF.
+ENDFORM.                               " SELECCION_DATOS_IMPRESION
+*&---------------------------------------------------------------------*
+*&      Form  SELECCION_DATOS_IMPRESION_PC
+*&---------------------------------------------------------------------*
+*Con las posiciones seleccionadas, tomamos los datos de los materiales*
+* a imprimir en la linea de detalle del documento.                     *
+*----------------------------------------------------------------------*
+FORM seleccion_datos_impresion_pc.
+  REFRESH i_detalle.
+  CLEAR tot_pedido.
+  LOOP AT i_linea WHERE checkbox = 'X' AND ebeln = r_ekko-ebeln.
+*Selecciono la entrada de esa posición.
+    READ TABLE i_ekpo_tot WITH KEY ebeln = r_ekko-ebeln
+                                   ebelp = i_linea-ebelp.
+    IF sy-subrc = 0.
+      CLEAR i_detalle.
+      i_detalle-ebeln = i_ekpo_tot-ebeln.
+      i_detalle-ebelp = i_ekpo_tot-ebelp.
+      i_detalle-ktmng = i_ekpo_tot-menge.
+      i_detalle-meins = i_ekpo_tot-bprme.
+      i_detalle-matnr = i_ekpo_tot-matnr.
+      i_detalle-txz01 = i_ekpo_tot-txz01.
+      i_detalle-adrnr  = i_ekpo_tot-adrnr.
+      i_detalle-werks  = i_ekpo_tot-werks.
+      i_detalle-retpo  = i_ekpo_tot-retpo.
+      i_detalle-banfn = i_linea-banfn.
+      i_detalle-banfn = i_linea-bnfpo..
+
+      i_detalle-inco1  = i_ekpo_tot-inco1.
+      i_detalle-inco2  = i_ekpo_tot-inco2.
+      i_detalle-fplnr = i_ekpo_tot-fplnr.
+      i_detalle-precio_prov = i_linea-precio_prov.
+      i_detalle-decimales = i_linea-decimales.
+      i_detalle-waers = i_linea-moneda.
+      READ TABLE  i_dat_pos_cer_tot WITH KEY ebelp = i_ekpo_tot-ebelp.
+      IF sy-subrc = 0.
+        i_detalle-datab = i_dat_pos_cer_tot-bedat.
+*Impuesto no deducible en la segunda linea de detalle.
+*       i_detalle-cant_zind = i_dat_pos_cer_tot-cant_zind /
+*                             i_dat_pos_cer_tot-base_zind.
+*       i_detalle-mond_zind = i_dat_pos_cer_tot-mond_zind.
+        PERFORM nivel_ingenieria USING i_dat_pos_cer_tot-bedat.
+      ENDIF.
+      APPEND i_detalle.
+    ENDIF.
+  ENDLOOP.
+  DESCRIBE TABLE i_detalle LINES d_entradas.
+  IF d_entradas = 0.
+    MESSAGE ID '06' TYPE 'E' NUMBER '103'.
+  ENDIF.
+ENDFORM.                               " SELECCION_DATOS_IMPRESION_PC
+*&---------------------------------------------------------------------*
+*&      Form  NIVEL_INGENIERIA
+*&---------------------------------------------------------------------*
+* Calculo del nivel de ingeniería al comienzo del periodo de validez de*
+* la condición.                                                        *
+*----------------------------------------------------------------------*
+FORM nivel_ingenieria USING p_fecha LIKE sy-datum.
+
+
+  CALL FUNCTION 'Z_PP_NIVEL_INGENIERIA'
+    EXPORTING
+      werks_imp       = i_ekpo_tot-werks
+      matnr_imp       = i_ekpo_tot-matnr
+      date_imp        = p_fecha
+   IMPORTING
+     nivel           = i_detalle-nivel
+*   FECHAV          =
+   EXCEPTIONS
+     not_found       = 1
+     OTHERS          = 2
+            .
+  IF sy-subrc <> 0.
+    i_detalle-nivel = space.
+  ENDIF.
+
+*  CALL FUNCTION 'REVISION_LEVEL_SELECT'
+*       EXPORTING
+*            DATUV              = P_FECHA
+*            MATNR              = I_EKPO-MATNR
+*       IMPORTING
+*            AREVLV             = I_DETALLE-NIVEL
+*       EXCEPTIONS
+*            DATE_NOT_FOUND     = 1
+*            ECN_NOT_FOUND      = 2
+*            ECN_NO_REVISION    = 3
+*            INPUT_INCOMPLETE   = 4
+*            INPUT_INCONSISTENT = 5
+*            REVISION_NOT_FOUND = 6
+*            VERSION_NOT_FOUND  = 7
+*            OTHERS             = 8.
+*  IF SY-SUBRC <> 0.
+*    I_DETALLE-NIVEL = SPACE.
+*  ENDIF.
+ENDFORM.                               " NIVEL_INGENIERIA
+*&---------------------------------------------------------------------*
+*&      Form  CODIGO_PROYECTO
+*&---------------------------------------------------------------------*
+* Obtencion del código de proyecto                                     *
+*----------------------------------------------------------------------*
+FORM codigo_proyecto USING p_id LIKE thead-tdid.
+  CLEAR i_lines-tdline.
+  REFRESH i_lines.
+  d_name = r_ekko-ebeln."nº del pedido, abierto o cerrado.
+  CALL FUNCTION 'READ_TEXT'
+       EXPORTING
+*         CLIENT                  = SY-MANDT
+            id                      = p_id
+            language                = r_ekko-spras
+            name                    = d_name
+            object                  = c_obj
+*         ARCHIVE_HANDLE          = 0
+       IMPORTING
+            header                  = r_header
+       TABLES
+            lines                   = i_lines
+         EXCEPTIONS
+               id
+               language
+               name
+               not_found
+               object
+               reference_check
+               wrong_access_to_archive.
+  IF sy-subrc <> 0.
+    r_datos_ad-codigo_proy = '  '.
+  ELSE.
+    READ TABLE i_lines INDEX 1.
+    IF sy-subrc = 0.
+      r_datos_ad-codigo_proy = i_lines-tdline.
+    ENDIF.
+  ENDIF.
+ENDFORM.                               " CODIGO_PROYECTO
+*&---------------------------------------------------------------------*
+*&      Form  OBSERVACIONES
+*&---------------------------------------------------------------------*
+*  Obtención de observaciones para 'Texto Libre'                       *
+*----------------------------------------------------------------------*
+FORM observaciones USING p_id LIKE thead-tdid.
+  d_name = r_ekko-ebeln."nº del pedido, abierto o cerrado.
+  CLEAR i_lines-tdline.
+  REFRESH i_lines.
+  REFRESH i_texto_libre.
+  CLEAR i_texto_libre.
+  CALL FUNCTION 'READ_TEXT'
+       EXPORTING
+*         CLIENT                  = SY-MANDT
+            id                      = p_id
+            language                = r_ekko-spras
+            name                    = d_name
+            object                  = c_obj
+*         ARCHIVE_HANDLE          = 0
+       IMPORTING
+            header                  = r_header
+       TABLES
+            lines                   = i_lines
+         EXCEPTIONS
+               id
+               language
+               name
+               not_found
+               object
+               reference_check
+               wrong_access_to_archive.
+  IF sy-subrc = 0.
+    LOOP AT i_lines.
+      i_texto_libre-observa = i_lines-tdline.
+      APPEND i_texto_libre.
+    ENDLOOP.
+  ENDIF.
+ENDFORM.                               " OBSERVACIONES
+*&---------------------------------------------------------------------*
+*&      Form  FORMA_ENVIO
+*&---------------------------------------------------------------------*
+* Obtención de la forma de envío, en el documento tipo de embalaje     *
+*----------------------------------------------------------------------*
+FORM forma_envio USING p_id LIKE thead-tdid.
+  d_name = r_ekko-ebeln."nº del pedido, abierto o cerrado.
+  CLEAR i_lines-tdline.
+  REFRESH i_lines.
+
+  CALL FUNCTION 'READ_TEXT'
+       EXPORTING
+*         CLIENT                  = SY-MANDT
+            id                      = p_id
+            language                = r_ekko-spras
+            name                    = d_name
+            object                  = c_obj
+*         ARCHIVE_HANDLE          = 0
+       IMPORTING
+            header                  = r_header
+       TABLES
+            lines                   = i_lines
+         EXCEPTIONS
+               id
+               language
+               name
+               not_found
+               object
+               reference_check
+               wrong_access_to_archive.
+  IF sy-subrc <> 0.
+*buscamos texto de posicion
+    PERFORM textos_posicion USING c_id_em.
+    IF sy-subrc = 0.
+      REFRESH i_text_envio.
+      LOOP AT i_lines.
+        i_text_envio-texto = i_lines-tdline.
+        APPEND i_text_envio.
+        r_datos_ad-envio = i_lines-tdline.
+        IF sy-tabix = 5.
+          EXIT.
+        ENDIF.
+
+      ENDLOOP.
+    ELSE.
+
+*************+
+      r_datos_ad-envio = '  '.
+    ENDIF.
+  ELSE.
+    REFRESH i_text_envio.
+    LOOP AT i_lines.
+      i_text_envio-texto = i_lines-tdline.
+      APPEND i_text_envio.
+      r_datos_ad-envio = i_lines-tdline.
+      IF sy-tabix = 5.
+        EXIT.
+      ENDIF.
+    ENDLOOP.
+
+  ENDIF.
+ENDFORM.                               " FORMA_ENVIO
+*&---------------------------------------------------------------------*
+*&      Form  CONDICION_PAGO_TEXTO
+*&---------------------------------------------------------------------*
+* Condiciones de pago si viene en modo de texto nivel de cabecera      *
+*----------------------------------------------------------------------*
+FORM condicion_pago_texto USING p_id LIKE thead-tdid.
+  DATA: lin(1).
+  d_name = r_ekko-ebeln."nº del pedido, abierto o cerrado.
+  CLEAR i_lines-tdline.
+  REFRESH i_lines.
+  REFRESH i_text_cond_pag.
+  CALL FUNCTION 'READ_TEXT'
+       EXPORTING
+*         CLIENT                  = SY-MANDT
+            id                      = p_id
+            language                = r_ekko-spras
+            name                    = d_name
+            object                  = c_obj
+*         ARCHIVE_HANDLE          = 0
+       IMPORTING
+            header                  = r_header
+       TABLES
+            lines                   = i_lines
+         EXCEPTIONS
+               id
+               language
+               name
+               not_found
+               object
+               reference_check
+               wrong_access_to_archive.
+*Si no encuentra texto la condición de pago es la especificada en el
+* pedido.
+  lin = 0.
+  IF sy-subrc <> 0.
+    PERFORM condiciones_pago.
+  ELSE.
+    CLEAR r_datos_ad.
+    LOOP AT i_lines.
+      IF i_lines-tdline <> space.
+        i_text_cond_pag-texto = i_lines-tdline.
+        APPEND i_text_cond_pag.
+        lin = 1.
+      ENDIF.
+    ENDLOOP.
+    IF lin = 0.
+      PERFORM condiciones_pago.
+    ENDIF.
+
+  ENDIF.
+ENDFORM.                               " CONDICION_PAGO_TEXTO
+*&---------------------------------------------------------------------*
+*&      Form  PLAZO_ENTREGA
+*&---------------------------------------------------------------------*
+* Plazo de entrega como texto                                          *
+*----------------------------------------------------------------------*
+FORM plazo_entrega USING p_id LIKE thead-tdid.
+  d_name = r_ekko-ebeln."nº del pedido, abierto o cerrado.
+  CLEAR i_lines-tdline.
+  REFRESH i_lines.
+  CALL FUNCTION 'READ_TEXT'
+       EXPORTING
+*         CLIENT                  = SY-MANDT
+            id                      = p_id
+            language                = r_ekko-spras
+            name                    = d_name
+            object                  = c_obj
+*         ARCHIVE_HANDLE          = 0
+       IMPORTING
+            header                  = r_header
+       TABLES
+            lines                   = i_lines
+         EXCEPTIONS
+               id
+               language
+               name
+               not_found
+               object
+               reference_check
+               wrong_access_to_archive.
+  IF sy-subrc = 0.
+    READ TABLE i_lines INDEX 1.
+    IF sy-subrc = 0.
+      r_datos_ad-plazo_ent = i_lines-tdline.
+    ENDIF.
+  ENDIF.
+ENDFORM.                               " PLAZO_ENTREGA
+*&---------------------------------------------------------------------*
+*&      Form  TEXTOS_POSICION
+*&---------------------------------------------------------------------*
+* Textos a nivel de posición, de cada posición                         *
+*----------------------------------------------------------------------*
+FORM textos_posicion USING p_id LIKE thead-tdid.
+  REFRESH i_texto_posicion.
+  CLEAR i_texto_posicion.
+  REFRESH i_lines.
+  CLEAR i_lines.
+  LOOP AT i_linea WHERE checkbox = 'X' AND ebeln = r_ekko-ebeln.
+    CONCATENATE r_ekko-ebeln i_linea-ebelp INTO d_name.
+    CALL FUNCTION 'READ_TEXT'
+         EXPORTING
+*         CLIENT                  = SY-MANDT
+              id                      = p_id
+              language                = r_ekko-spras
+              name                    = d_name
+              object                  = c_obj_pos
+*         ARCHIVE_HANDLE          = 0
+         IMPORTING
+              header                  = r_header
+         TABLES
+              lines                   = i_lines
+           EXCEPTIONS
+                 id
+                 language
+                 name
+                 not_found
+                 object
+                 reference_check
+                 wrong_access_to_archive.
+    IF sy-subrc = 0.
+      LOOP AT i_lines.
+        i_texto_posicion-ebelp = i_linea-ebelp.
+        i_texto_posicion-texto = i_lines-tdline.
+        APPEND i_texto_posicion.
+      ENDLOOP.
+    ELSE.
+*SI NO TIENE TEXTO SE TOMA EL SEGUNDO
+
+    ENDIF.
+  ENDLOOP.
+ENDFORM.                               " TEXTOS_POSICION
+*&---------------------------------------------------------------------*
+*&      Form  TEXTO_ADICIONAL
+*&---------------------------------------------------------------------*
+* Texto adicional a nivel de cabecera del pedido                       *
+*----------------------------------------------------------------------*
+FORM texto_adicional USING p_id LIKE thead-tdid.
+  DATA: id LIKE thead-tdid.
+  d_name = r_ekko-ebeln.
+  REFRESH i_texto_adicional.
+  CLEAR i_texto_adicional.
+* Para IGT imprimimos en la hoja adiccional.
+  IF r_ekko-bukrs = 'IGT'.
+    IF r_ekko-bstyp = c_bstyp_l OR r_ekko-bstyp = 'A'.
+      id = c_id_ob.
+    ELSE.
+      id = c_id_ob_pc.
+    ENDIF.
+  ELSE.
+    id = p_id.
+  ENDIF.
+
+  CALL FUNCTION 'READ_TEXT'
+       EXPORTING
+*         CLIENT                  = SY-MANDT
+            id                      = id
+            language                = r_ekko-spras
+            name                    = d_name
+            object                  = c_obj
+*         ARCHIVE_HANDLE          = 0
+       IMPORTING
+            header                  = r_header
+       TABLES
+            lines                   = i_texto_adicional
+         EXCEPTIONS
+               id
+               language
+               name
+               not_found
+               object
+               reference_check
+               wrong_access_to_archive.
+ENDFORM.                               " TEXTO_ADICIONAL
+*&---------------------------------------------------------------------*
+*&      Form  CONDICIONES_PAGO
+*&---------------------------------------------------------------------*
+*  Texto de condiciones de pago a traves de T052U, en el caso de que no*
+*se indique un texto alternativo.                                      *
+*----------------------------------------------------------------------*
+FORM condiciones_pago.
+  SELECT SINGLE * FROM t052u WHERE spras = idioma
+                             AND   zterm = r_ekko-zterm.
+  IF sy-subrc <> 0.
+    SELECT SINGLE * FROM t052u WHERE spras = r_ekko-spras
+                               AND   zterm = r_ekko-zterm.
+
+  ENDIF.
+  IF sy-subrc = 0.
+    IF t052u-vtext1 <> space.
+      r_datos_ad-cond_pago = t052u-text1.
+      r_datos_ad-cond_pago2 = t052u-vtext1.
+      r_datos_ad-cond_pago3 = t052u-vtext2.
+    ELSE.
+
+      IF t052u-text1 <> space.
+        r_datos_ad-cond_pago = t052u-text1.
+      ELSE.
+        SELECT SINGLE * FROM tvzbt WHERE spras = r_ekko-spras
+                                   AND   zterm = r_ekko-zterm.
+        IF sy-subrc <> 0.
+          SELECT SINGLE * FROM tvzbt WHERE spras = idioma
+                                     AND   zterm = r_ekko-zterm.
+
+        ENDIF.
+        r_datos_ad-cond_pago = tvzbt-vtext.
+
+
+      ENDIF.
+
+      SELECT SINGLE * FROM t052 WHERE zterm = r_ekko-zterm.
+      IF t052-ztag1 = 0.
+        IF t052-zsmn1 <> 0.
+          dias = 30 * t052-zsmn1.
+          WRITE dias TO r_datos_ad-dias.
+
+        ELSE.
+          WRITE  ekko-zbd1t TO r_datos_ad-dias.
+        ENDIF.
+      ELSE.
+        WRITE t052-ztag1 TO  r_datos_ad-dias.
+
+      ENDIF.
+    ENDIF.
+  ENDIF.
+
+ENDFORM.                               " CONDICIONES_PAGO
+*&---------------------------------------------------------------------*
+*&      Form  IMPRESION_DOCUMENTO
+*&---------------------------------------------------------------------*
+* Impresión del documento en papel                                     *
+*----------------------------------------------------------------------*
+FORM impresion_documento.
+  CLEAR ex.
+  REFRESH ex.
+
+  PERFORM camposcab USING space.
+  SET MARGIN 9.
+  d_contador = 0.
+  DESCRIBE TABLE i_detalle LINES numlin.
+*Mod Javi Arce.Sep09.SDR348-Ordenar por fecha
+*  sort i_detalle by ebelp datab."PS: 54671. Comento por PS: 58532
+  IF p_rb_pos IS NOT INITIAL.
+*   Ordenamos por posición y fecha
+    SORT i_detalle BY ebelp datab.
+  ELSE.
+*   Ordenamos por material y fecha
+    SORT i_detalle BY matnr datab.
+  ENDIF.
+*End Mod Javi Arce.
+  LOOP AT i_detalle.
+    IF d_contador = 7.
+      PERFORM camposnex.
+      PERFORM excel USING 0.
+      d_contador = 0.
+      REFRESH ex.
+      PERFORM camposcab USING space.
+    ENDIF.
+    PERFORM camposdet.
+    d_contador = d_contador + 1.
+
+  ENDLOOP.
+  d_contador = 0.
+  PERFORM camposcab USING space.
+  PERFORM camposnex.
+
+*PARA LAS ULTIMAS
+  PERFORM excel USING tot_pedido.
+  SET LANGUAGE sy-langu.
+ENDFORM.                               " IMPRESION_DOCUMENTO
+*&---------------------------------------------------------------------*
+*&      Form  IMPRESORA_USUARIO
+*&---------------------------------------------------------------------*
+*     Selección de la impresora por defecto del usuario                *
+*----------------------------------------------------------------------*
+FORM impresora_usuario.
+  SELECT SINGLE * FROM usr01 WHERE bname = sy-uname.
+  IF sy-subrc = 0.
+    d_impresora = usr01-spld.
+  ENDIF.
+ENDFORM.                               " IMPRESORA_USUARIO
+*&---------------------------------------------------------------------*
+*&      Form  PARAMETROS_IMP
+*&---------------------------------------------------------------------*
+*  Se fijan los nuevos parámetros de impresión                         *
+*----------------------------------------------------------------------*
+FORM parametros_imp.
+*  d_lay = 'X_90_120'.
+  d_lay = 'Z_100_94'.
+  d_lines = '100'.
+  d_rows = '94'.
+  CALL FUNCTION 'GET_PRINT_PARAMETERS'
+    EXPORTING
+      copies                 = 1
+      destination            = d_impresora
+      immediately            = 'X'
+      in_archive_parameters  = d_arcpar
+      in_parameters          = d_pripar
+      layout                 = d_lay
+      line_count             = d_lines
+      line_size              = d_rows
+      no_dialog              = d_dialog
+    IMPORTING
+      out_archive_parameters = d_arcpar
+      out_parameters         = d_pripar
+      valid                  = d_val
+    EXCEPTIONS
+      archive_info_not_found = 1
+      invalid_print_params   = 2
+      invalid_archive_params = 3
+      OTHERS                 = 4.
+ENDFORM.                               " PARAMETROS_IMP
+*
+*&---------------------------------------------------------------------*
+*&      Form  CALCULO_DECIMALES
+*&---------------------------------------------------------------------*
+* Cálculo del número de decimales con los que se mostrará el importe.  *
+* Si la moneda no tiene  decimales, al estar guardada en las tabla con *
+* 2 decimales, hay que multiplicar el importe por 100.
+*----------------------------------------------------------------------*
+FORM calculo_decimales USING p_moneda LIKE i_linea-moneda
+                             p_precio LIKE i_linea-precio_prov
+                             p_decimales LIKE i_linea-decimales.
+  SELECT SINGLE * FROM tcurx WHERE currkey = p_moneda.
+*si se encuentra quiere decir que el numero de decimales no es 2.
+  IF sy-subrc = 0.
+    IF tcurx-currdec = 0.
+      p_precio = p_precio * 100 .
+      p_decimales = 2.                 "Se imprime con 2 decimales.
+    ELSEIF tcurx-currdec = 1.
+      p_precio = p_precio / 10 .
+      p_decimales = 3.                 "Se imprime con 3 decimales.
+    ELSE.
+      p_decimales = 5.                 "Se imprime con 4 decimales.
+    ENDIF.
+  ELSE.
+    p_decimales = 5.                   "Se imprime con 4 decimales.
+  ENDIF.
+ENDFORM.                               " CALCULO_DECIMALES
+*&---------------------------------------------------------------------*
+*&      Form  DECIMALES_0
+*&---------------------------------------------------------------------*
+* Si en todo el contrato, la cantidad decimal del importe es 0, no se  *
+*imprime.
+*----------------------------------------------------------------------*
+FORM decimales_0.
+  d_flag_dec = space.
+  LOOP AT i_linea.
+    MOVE i_linea-precio_prov TO d_numero_ent.
+    SPLIT d_numero_ent AT '.' INTO d_entera d_decimal.
+    MOVE d_decimal TO d_decimal_f.
+    IF d_decimal_f <> 0.
+      d_flag_dec = 'X'. "Si hay alguno con algún decimal, no miro más
+      EXIT.
+    ENDIF.
+  ENDLOOP.
+  IF d_flag_dec = space.
+    LOOP AT i_linea.
+      i_linea-decimales = 0.
+      MODIFY i_linea.
+    ENDLOOP.
+  ENDIF.
+ENDFORM.                               " DECIMALES_0
+*&---------------------------------------------------------------------*
+*&      Form  CABECERA_PAGINA_ADICIONAL
+*&---------------------------------------------------------------------*
+* Cabecera para páginas adicionales                                    *
+*----------------------------------------------------------------------*
+FORM cabecera_pagina_adicional.
+*Se imprime el nº de página, el pedido y la fecha
+  FORMAT COLOR COL_TOTAL INTENSIFIED OFF.
+  SKIP 6.
+  WRITE: /62 text-011,71(2) sy-pagno.
+  SKIP 3.
+* WRITE: /12 R_EKKO-EBELN,18 '\' ,28 P_FECHA.
+  WRITE: /11 r_ekko-ebeln,18 '\', 19(3) r_ekko-angnr,
+  28 p_fecha.
+
+  SKIP 3.
+  FORMAT RESET.
+ENDFORM.                               " CABECERA_PAGINA_ADICIONAL
+*&---------------------------------------------------------------------*
+*&      Form  CAPMOS
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM camposcab USING sw_texto.
+*---------------------------------------------------------------------------------
+***********************************************************************************
+*Nº DE PEDIDO
+***********************************************************************************
+  SELECT SINGLE * FROM t001 WHERE bukrs = r_ekko-bukrs.
+  IF r_ekko-spras = 'S' AND t001-spras = 'S'.
+    idioma = 'S'.
+  ELSE.
+    IF r_ekko-spras = 'P' AND t001-spras = 'P' AND t001-land1 ='BR'.
+      idioma = 'P'.
+    ELSE.
+      idioma = 'E'.
+    ENDIF.
+  ENDIF.
+  SET LANGUAGE idioma.
+  CLEAR ex-valor.
+  IF r_ekko-bukrs = 'LUS' OR i_detalle-werks = 'MAG'.
+    IF r_ekko-unsez <> space.
+      CONCATENATE  r_ekko-unsez  '/' r_ekko-ebeln INTO ex-valor SEPARATED BY
+                                                                       space.
+    ELSE.
+      ex-valor = r_ekko-ebeln.
+    ENDIF.
+    CONDENSE ex-valor.
+  ELSE.
+
+    IF r_ekko-angnr <> space OR r_ekko-angnr <> 0.
+      IF r_ekko-angnr CS 'A' OR r_ekko-angnr CS 'B' OR r_ekko-angnr CS 'C'.
+        ex-valor = r_ekko-ebeln.
+
+      ELSE.
+        CONCATENATE r_ekko-ebeln '/' r_ekko-angnr INTO ex-valor.
+        CONDENSE ex-valor.
+      ENDIF.
+    ELSE.
+      WRITE r_ekko-ebeln TO ex-valor.
+*     ex-valor = r_ekko-ebeln.
+    ENDIF.
+
+  ENDIF.
+
+  ex-col = 27.
+  ex-fil = 1.
+  APPEND ex.
+***********************************************************************************
+*fecha pedido
+***********************************************************************************
+* SI EL PEDIDO ES CERRADO
+  IF r_ekko-bstyp = 'F'.
+    WRITE r_ekko-bedat TO ex-valor.
+  ELSE.
+    WRITE sy-datum TO ex-valor.
+  ENDIF.
+  ex-col = 27.
+  ex-fil = 2.
+
+  IF sy-tcode = 'ZMD02'.
+    ex-fil = 3.
+  ENDIF.
+  APPEND ex.
+  CLEAR ex.
+***********************************************************************************
+*proyecto.
+***********************************************************************************
+  CLEAR ex-valor.
+  IF r_datos_ad-codigo_proy <> space.
+
+    ex-valor = r_datos_ad-codigo_proy.
+    APPEND ex.
+
+  ELSE.
+    SELECT SINGLE * FROM eban
+          WHERE banfn = i_detalle-banfn
+          AND bnfpo = i_detalle-bnfpo.
+    IF sy-subrc = 0.
+      SELECT SINGLE * FROM zpuautp WHERE zzproyecto = eban-zzproyecto.
+
+      CONCATENATE eban-zzproyecto'-' zpuautp-post1 INTO ex-valor.
+    ELSE.
+*buscamos proyecto inicial.
+      IF ekpo-idnlf <> space.
+        SELECT SINGLE * FROM *eban
+             WHERE idnlf = ekpo-idnlf AND werks = ekpo-werks.
+
+        IF sy-subrc = 0.
+          SELECT SINGLE * FROM zpuautp WHERE zzproyecto = *eban-zzproyecto.
+
+          CONCATENATE *eban-zzproyecto'-' zpuautp-post1 INTO ex-valor.
+
+        ENDIF.
+      ENDIF.
+
+    ENDIF.
+  ENDIF.
+
+  ex-col = 27.
+  ex-fil = 4.
+  APPEND ex.
+
+  CLEAR ex.
+***********************************************************************************
+*FSP
+***********************************************************************************
+  IF sy-tcode <> 'ZMD02'.
+    CLEAR ex-valor.
+
+    IF i_detalle-banfn <> 0.
+      SELECT * FROM eket WHERE banfn = i_detalle-banfn AND bnfpo =
+  i_detalle-bnfpo.
+        SELECT SINGLE * FROM ekko WHERE bstyp = 'A' AND ebeln = eket-ebeln.
+        IF sy-subrc = 0.
+          IF ex-valor CS ekko-submi.
+          ELSE.
+            CONCATENATE ekko-submi ex-valor INTO ex-valor
+                              SEPARATED BY space.
+            CONDENSE ex-valor.
+            EXIT.
+          ENDIF.
+        ENDIF.
+      ENDSELECT.
+    ELSE.
+      ex-valor = ekko-submi.
+    ENDIF.
+
+
+    ex-col = 27.
+    ex-fil = 3.
+    APPEND ex.
+    CLEAR ex.
+  ELSE.
+***********************************************************************************
+*lugar de entrega
+***********************************************************************************
+    CLEAR ex-valor.
+    IF  i_detalle-adrnr <> 0 OR i_detalle-adrnr <> ' '.
+      selection-addrnumber = i_detalle-adrnr.
+    ELSE.
+      SELECT SINGLE * FROM t001w WHERE werks = i_detalle-werks.
+      selection-addrnumber = t001w-adrnr.
+    ENDIF.
+    CLEAR result.
+
+    CALL FUNCTION 'ADDR_GET'
+      EXPORTING
+        address_selection = selection
+      IMPORTING
+        address_value     = result
+      EXCEPTIONS
+        parameter_error   = 1.
+    ex-col = 27.
+    ex-fil = 2.
+    ex-valor = result-name1.
+    APPEND ex.
+    CLEAR ex.
+
+
+  ENDIF.
+***********************************************************************************
+*imputaciones , BUSCAMOS ORDEN
+***********************************************************************************
+  CLEAR ex-valor.
+  tcoste = space.
+
+  DATA: aux_aufnr(30) TYPE c.
+  SELECT * FROM ekpo
+       WHERE ebeln = r_ekko-ebeln
+       AND   loekz = space.
+
+    SELECT SINGLE * FROM ekkn
+       WHERE ebeln = ekpo-ebeln
+       AND   ebelp = ekpo-ebelp.
+    IF sy-subrc = 0.
+*SI BUSCAMOS UNA ORDEN EN EL PEDIDO
+      IF NOT ekkn-aufnr IS INITIAL.
+        IF aux_aufnr IS INITIAL.
+          MOVE ekkn-aufnr TO aux_aufnr.
+        ELSE.
+          IF aux_aufnr NE ekkn-aufnr.
+            CONCATENATE aux_aufnr '/' ekkn-aufnr INTO aux_aufnr.
+          ENDIF.
+        ENDIF.
+
+      ENDIF.
+    ELSE.
+      aux_aufnr = space.
+    ENDIF.
+
+*CENTRO DE COSTE, LO BUSCAMOS PARA LA PLANTA DE INGENIERIA
+    IF ekko-bukrs = 'ING'.
+      IF ekkn-ps_psp_pnr <> space.
+        WRITE ekkn-ps_psp_pnr TO centroc.
+        WHILE sy-subrc = 0.
+          REPLACE '/' WITH space INTO centroc.
+          REPLACE '-' WITH space INTO centroc.
+        ENDWHILE.
+        CONDENSE centroc NO-GAPS.
+        SELECT * FROM zpsdcc WHERE zpsccc = centroc+9(5).
+          IF zpsdcc-kostl(1) <> 'Z'.
+            tcoste = zpsdcc-zpsdc.
+          ENDIF.
+        ENDSELECT.
+      ELSE.
+*SI NO TIENE PEP, BUSCAMOS POR LA ORDEN.
+        SELECT SINGLE * FROM aufk WHERE aufnr = ekkn-aufnr AND bukrs =
+         ekko-bukrs.
+        IF sy-subrc = 0.
+          SELECT * FROM zpsdcc WHERE zpsccc = aufk-kostv.
+            IF zpsdcc-kostl(1) <> 'Z'.
+              tcoste = zpsdcc-zpsdc.
+            ENDIF.
+          ENDSELECT.
+        ENDIF.
+
+      ENDIF.
+    ENDIF.
+
+
+  ENDSELECT.
+*partida presupuestaria ORDEN
+
+  CLEAR ex-valor.
+  IF aux_aufnr NE space.
+    ex-valor =   aux_aufnr.
+  ELSE.
+    ex-valor = eban-zinordp.
+  ENDIF.
+
+  ex-col = 27.
+  ex-fil = 5.
+  APPEND ex.
+
+***********************************************************************************
+*centro de coste.
+***********************************************************************************
+
+  CLEAR ex-valor.
+  IF tcoste <> space.
+    ex-valor =   tcoste.
+  ELSE.
+    ex-valor = ekkn-kostl.
+  ENDIF.
+
+
+  ex-col = 27.
+  ex-fil = 6.
+  APPEND ex.
+
+***********************************************************************************
+*CUENTA DE MAYOR
+***********************************************************************************
+
+  CLEAR ex-valor.
+  IF sy-tcode = 'ZMD02'.
+    ex-col = 19.
+    ex-fil = 7.
+    ex-valor = ekkn-sakto.
+    APPEND ex.
+  ENDIF.
+
+***********************************************************************************
+*emitido por
+***********************************************************************************
+
+  CLEAR ex-valor.
+* if r_ekko-ihrez <> ' ' and r_ekko-bukrs <> 'ARA'.
+*   ex-valor = r_ekko-ihrez.
+*  else.
+  CALL FUNCTION 'SUSR_USER_ADDRESS_READ'
+       EXPORTING
+            user_name = sy-uname
+  read_db_directly             = ' '
+IMPORTING
+*   USER_ADDRESS                 = ' '
+       user_usr03                   = usr033
+EXCEPTIONS
+  user_address_not_found       = 1
+  OTHERS                       = 2.
+
+  CONCATENATE usr033-name1  usr033-name2 INTO  ex-valor
+                  SEPARATED BY space.
+*  endif.
+  ex-col = 27.
+  ex-fil = 09.
+  APPEND ex.
+
+***********************************************************************************
+*tipo de pedido
+***********************************************************************************
+
+  CLEAR ex-valor.
+  IF r_ekko-spras = 'S'.
+    IF r_ekko-bstyp = c_bstyp_l.
+      ex-valor = text-012.
+    ELSE.
+      ex-valor = text-016.
+    ENDIF.
+  ELSE.
+    IF r_ekko-bstyp = c_bstyp_l.
+      ex-valor = text-017.
+    ELSE.
+      ex-valor = text-018.
+    ENDIF.
+  ENDIF.
+
+  ex-col = 51.
+  ex-fil = 1.
+  APPEND ex.
+
+***********************************************************************************
+*nº de proveedor
+***********************************************************************************
+
+  CLEAR ex-valor.
+  ex-col = 51.
+  ex-fil = 2.
+  ex-valor = r_ekko-lifnr.
+  APPEND ex.
+
+  READ TABLE r_lifnr WITH KEY ebeln = r_ekko-ebeln
+                              lifnr = r_ekko-lifnr.
+
+***********************************************************************************
+*nombre proveedor y direccion
+***********************************************************************************
+
+  CLEAR ex-valor.
+  ex-col = 44.
+  ex-fil = 4.
+  ex-valor = r_lifnr-name1.
+  APPEND ex.
+
+  CLEAR ex-valor.
+  ex-col = 44.
+  ex-fil = 5.
+  ex-valor = r_lifnr-remark.
+  APPEND ex.
+
+  CLEAR ex-valor.
+  ex-col = 44.
+  ex-fil = 6.
+  ex-valor = r_lifnr-stras.
+  APPEND ex.
+
+  CLEAR ex-valor.
+  ex-col = 44.
+  ex-fil = 7.
+
+  IF ekpo-werks = 'IDS' OR ekpo-werks = 'MDC'.
+    CONCATENATE  r_lifnr-ort01 '-' r_lifnr-pstlz ',' r_lifnr-landx
+                 INTO ex-valor.
+    APPEND ex.
+
+    ex-col = 44.
+    ex-fil = 8.
+    IF NOT r_lifnr-telfx IS INITIAL.
+      CONCATENATE 'TELF : ' r_lifnr-telf1 'FAX : ' r_lifnr-telfx
+      INTO  ex-valor SEPARATED BY space.
+    ELSE.
+      CONCATENATE 'TELF : ' r_lifnr-telf1 INTO  ex-valor
+                                      SEPARATED BY space.
+    ENDIF.
+    APPEND ex.
+
+    ex-col = 44.
+    ex-fil = 09.
+    CONCATENATE 'MAIL : ' r_lifnr-mail INTO  ex-valor
+                                 SEPARATED BY space.
+    APPEND ex.
+
+
+  ELSE.
+    IF ekpo-werks = 'IGT' OR ekpo-werks = 'ILL' OR ekpo-werks = 'LOU'.
+      CLEAR ex-valor.
+      CONCATENATE r_lifnr-ort01 '-' r_lifnr-region '-' r_lifnr-landx
+                  INTO ex-valor.
+      APPEND ex.
+
+      CLEAR ex-valor.
+      ex-col = 44.
+      ex-fil = 8.
+      ex-valor = r_lifnr-pstlz.
+      APPEND ex.
+
+    ELSE.
+      CONCATENATE  r_lifnr-ort01 '-' r_lifnr-pstlz INTO ex-valor.
+      APPEND ex.
+
+      ex-col = 44.
+      ex-fil = 8.
+      ex-valor = r_lifnr-landx.
+      APPEND ex.
+
+    ENDIF.
+
+    ex-col = 44.
+    ex-fil = 9.
+    IF NOT r_lifnr-telfx IS INITIAL.
+      CONCATENATE 'TELF : ' r_lifnr-telf1 'FAX : ' r_lifnr-telfx
+      INTO  ex-valor SEPARATED BY space.
+    ELSE.
+      CONCATENATE 'TELF : ' r_lifnr-telf1 INTO  ex-valor
+                                      SEPARATED BY space.
+    ENDIF.
+    APPEND ex.
+
+    ex-col = 44.
+    ex-fil = 11.
+    CLEAR ex-valor.
+    IF NOT r_lifnr-mail IS INITIAL.
+      CONCATENATE 'MAIL : ' r_lifnr-mail INTO  ex-valor
+                                   SEPARATED BY space.
+
+      APPEND ex.
+    ENDIF.
+
+  ENDIF.
+
+
+
+
+  IF ekpo-werks = 'ATF'.
+    ex-col = 27.
+    ex-fil = 11.
+    ex-valor =  r_ekko-verkf.
+    APPEND ex.
+  ENDIF.
+
+  APPEND ex.
+*------------------PARTE DE ABAJO ---------------------------------*
+* Si estamos completando la hoja de los textos no pasamos por aquí.
+  READ TABLE ex WITH KEY fil = '999'.
+  IF sy-subrc NE '0'.
+***********************************************************************************
+*INCOTERMS
+***********************************************************************************
+
+    CLEAR ex-valor.
+
+    IF i_detalle-inco1 <> space.
+      r_ekko-inco1 = i_detalle-inco1.
+      r_ekko-inco2 = i_detalle-inco2.
+    ENDIF.
+
+    CONCATENATE r_ekko-inco1 '-' r_ekko-inco2 INTO ex-valor.
+
+
+    ex-col = 1.
+    ex-fil = 27.
+    APPEND ex.
+
+***********************************************************************************
+*FECHA DE ENTREGA
+***********************************************************************************
+
+    CLEAR ex-valor.
+    IF r_datos_ad-plazo_ent IS INITIAL.
+      IF r_ekko-kdate = 0.
+        SELECT SINGLE * FROM eket WHERE ebeln = r_ekko-ebeln AND ebelp =
+                                                        i_ekpo_tot-ebelp.
+        r_ekko-kdate = eket-eindt.
+      ENDIF.
+
+*pedidos cerrados
+      IF r_ekko-bstyp = 'F'.
+*        semana
+        IF eket-lpein = 2.
+          CALL FUNCTION 'DATE_GET_WEEK'
+            EXPORTING
+              date         = eket-eindt
+            IMPORTING
+              week         = semana
+            EXCEPTIONS
+              date_invalid = 1
+              OTHERS       = 2.
+
+          CONCATENATE semana+4(2) '.' semana(4) INTO ex-valor.
+          CONDENSE ex-valor.
+
+        ELSE.
+*      dia
+          IF r_ekko-bukrs = 'IGT' OR r_ekko-bukrs = 'MCH' OR
+             r_ekko-bukrs = 'WAY' OR r_ekko-bukrs = 'ILL'.
+
+            MOVE: r_ekko-kdate+6(2) TO ex-valor+3(2),
+                  '/'           TO ex-valor+5(1),
+                  r_ekko-kdate+4(2) TO ex-valor(2),
+                  '/'           TO ex-valor+2(1),
+                  r_ekko-kdate(4)   TO ex-valor+6(4).
+
+          ELSE.
+
+            WRITE   r_ekko-kdate TO ex-valor.
+          ENDIF.
+        ENDIF.
+      ELSE.
+        IF r_ekko-spras = 'S'.
+          ex-valor = text-014.
+        ENDIF.
+      ENDIF.
+    ELSE.
+      IF r_ekko-bukrs = 'IGT' OR r_ekko-bukrs = 'MCH' OR
+         r_ekko-bukrs = 'WAY' OR r_ekko-bukrs = 'ILL'.
+
+        MOVE: r_datos_ad-plazo_ent+6(2) TO ex-valor+3(2),
+              '/'                       TO ex-valor+5(1),
+              r_datos_ad-plazo_ent+4(2) TO ex-valor(2),
+              '/'                       TO ex-valor+2(1),
+              r_datos_ad-plazo_ent(4)   TO ex-valor+6(4).
+
+      ELSE.
+
+        WRITE  r_datos_ad-plazo_ent TO ex-valor.
+      ENDIF.
+    ENDIF.
+
+    ex-col = 8.
+    ex-fil = 30.
+    APPEND ex.
+    CLEAR ex.
+
+***********************************************************************************
+*TIPO DE EMBALAJE.
+***********************************************************************************
+
+    CLEAR ex-valor.
+    ex-col = 19.
+    ex-fil = 27.
+
+    LOOP AT i_text_envio.
+
+      ex-valor = i_text_envio-texto.
+      APPEND ex.
+
+      ex-fil = ex-fil + 1.
+
+    ENDLOOP.
+
+***********************************************************************************
+*CONDICIONES DE PAGO
+***********************************************************************************
+
+    CLEAR ex-valor.
+
+    ex-fil = 27.
+    ex-col = 37.
+
+*si no tiene plan de facturacion
+    IF i_detalle-fplnr = 0.
+
+
+*CONDICION ESTANDAR
+      IF NOT r_datos_ad-cond_pago IS INITIAL.
+        ex-valor = r_datos_ad-cond_pago.
+        APPEND ex.
+        IF  r_datos_ad-cond_pago2 <> space.
+          ex-fil = ex-fil + 1.
+          ex-valor = r_datos_ad-cond_pago2.
+          APPEND ex.
+        ENDIF.
+        IF  r_datos_ad-cond_pago3 <> space.
+          ex-fil = ex-fil + 1.
+          ex-valor = r_datos_ad-cond_pago3.
+          APPEND ex.
+        ENDIF.
+      ELSE.
+        d_lineas = 0.
+*TEXTO DEL PEDIDO
+        LOOP AT i_text_cond_pag.
+          ex-fil = 27 + d_lineas.
+          ex-valor =  i_text_cond_pag-texto.
+          APPEND ex.
+          d_lineas = d_lineas + 1.
+          IF d_lineas = 4.
+            EXIT.
+          ENDIF.
+        ENDLOOP.
+      ENDIF.
+    ELSE.
+*si tiene plan de facturacion
+*condiciones genrales 30/60/90
+      SELECT * FROM fplt WHERE fplnr = i_detalle-fplnr.
+
+        ex-fil = 27 + d_lineas.
+        ex-col = 36.
+        ex-valor =  r_datos_ad-dias.
+        APPEND ex.
+
+*       FPLT-FPROZ = FPLT-FPROZ / 100.
+        WRITE fplt-fproz TO ex-valor.
+        CONDENSE ex-valor.
+        CONCATENATE ex-valor '%' INTO ex-valor SEPARATED BY space.
+        ex-fil = 27 + d_lineas.
+        ex-col = 33.
+        APPEND ex.
+*DESCRIPCION PORCENTA
+        SELECT SINGLE * FROM tvtbt WHERE tetbe = fplt-tetxt AND spras = idioma.
+        ex-fil = 27 + d_lineas.
+        ex-col = 37.
+        IF r_datos_ad-dias <> space.
+          CONCATENATE text-765 tvtbt-tebez INTO ex-valor SEPARATED BY space.
+          CONDENSE ex-valor.
+        ELSE.
+          ex-valor =  tvtbt-tebez.
+        ENDIF.
+
+        APPEND ex.
+
+        d_lineas = d_lineas + 1.
+        IF d_lineas = 3.
+          EXIT.
+        ENDIF.
+      ENDSELECT.
+
+    ENDIF.
+
+
+********+
+    d_lineas = 0.
+    IF ekpo-werks NE 'IGT' AND ekpo-werks NE 'LOU'.
+      IF d_contador = 0.
+        LOOP AT i_texto_libre.
+          ex-col = 1.
+          ex-fil = 33 + d_lineas.
+          IF i_texto_libre-observa <> space.
+            ex-valor = i_texto_libre-observa.
+*    EX-VALOR = I_TEXTO_ADICIONAL-TDLINE.
+            APPEND ex.
+            d_lineas = d_lineas + 1.
+          ENDIF.
+        ENDLOOP.
+      ENDIF.
+    ELSE.
+      LOOP AT i_texto_text.
+        ex-col = 46.
+        ex-fil = 37 + d_lineas.
+        ex-valor = i_texto_text-tdline.
+        APPEND ex.
+        d_lineas = d_lineas + 1.
+      ENDLOOP.
+    ENDIF.
+
+*EN CASO DE PROVEEDORES VARIOS SE PONE LEYENDA
+    IF r_ekko-bukrs = 'IGT'.
+      SELECT SINGLE * FROM lfa1 WHERE lifnr = r_ekko-lifnr.
+      IF lfa1-xcpdk = 'X'.
+        ex-fil = 33.
+        ex-col = 1.
+        ex-valor = text-cp1.
+        APPEND ex.
+        ex-fil = 34.
+        ex-col = 1.
+        ex-valor = text-cp2.
+        APPEND ex.
+        ex-fil = 35.
+        ex-col = 1.
+        ex-valor = text-cp3.
+        APPEND ex.
+      ENDIF.
+    ENDIF.
+***********************************************************************
+*persona a conformal la factura
+***********************************************************************
+    CLEAR ex-valor.
+    ex-fil = 40.
+    ex-col = 46.
+*solo saca el solicitante en pedidos de la central, en el resto ?
+    SELECT SINGLE * FROM eban WHERE banfn = i_detalle-banfn AND bnfpo =
+                                                        i_detalle-bnfpo.
+    IF sy-subrc = 0 AND ( r_ekko-bukrs = 'GAN' OR r_ekko-bukrs = 'ING' ).
+      CONCATENATE eban-banfn eban-bnfpo INTO d_name.
+      cla = 'B07'.
+      PERFORM textosol USING cla d_name.
+      IF sy-subrc = 0.
+        LOOP AT i_lines.
+          CASE sy-tabix.
+*NOMBRE
+            WHEN 1.
+              ex-valor = i_lines-tdline.
+              IF  r_ekko-bukrs <> 'ARA'.
+                APPEND ex.
+              ENDIF.
+              EXIT.
+          ENDCASE.
+        ENDLOOP.
+      ENDIF.
+
+    ENDIF.
+  ENDIF.
+
+*TEMA CALIDAD
+* IF EKPO-bSTYP = 'L' and ekpo-matnr(1) <> '2' and  ekpo-matnr(1) <> space.
+*   ex-valor = text-ql1.
+*   ex-fil = 32.
+*   ex-col = 46.
+*   append ex.
+*
+*   ex-valor = text-ql2.
+*   ex-fil = 33.
+*   ex-col = 48.
+*   append ex.
+
+*
+*   ex-valor = text-ql3.
+*   ex-fil = 34.
+*   ex-col = 48.
+*   append ex.
+
+
+* endif.
+  IF r_ekko-bukrs = 'IGT'.
+*   Pagina (si hay texto la siguiente)
+    IF sw_texto = 'X'.
+      ex-fil = 41.
+      ex-col = 57.
+      ex-valor = 1.
+      APPEND ex.
+    ELSE.
+      READ TABLE i_texto_adicional.
+      IF sy-subrc = 0.
+        ex-fil = 41.
+        ex-col = 57.
+        ex-valor = contped + 1.
+        APPEND ex.
+      ELSE.
+        ex-fil = 41.
+        ex-col = 57.
+        ex-valor = contped.
+        APPEND ex.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+
+
+*CONDICIONES OBSEVACIONES
+ENDFORM.                    "CAMPOSCAB
+*---------------------------------------------------------------------*
+*       FORM CAMPOSDET                                                *
+*---------------------------------------------------------------------*
+*       ........                                                      *
+*---------------------------------------------------------------------*
+FORM camposdet.
+
+*lineas de detalle.
+*cantidad
+  SELECT SINGLE * FROM eban WHERE banfn = i_detalle-banfn AND bnfpo =
+  i_detalle-bnfpo.
+  IF sy-subrc = 0 AND eban-zznivel <> space.
+    i_detalle-nivel = eban-zznivel.
+  ENDIF.
+
+  ex-col =  1.
+  ex-fil = 16 + d_contador.
+  IF r_ekko-bstyp = 'F'.
+*    WRITE I_DETALLE-KTMNG TO EX-VALOR UNIT I_DETALLE-MEINS.
+    ex-valor = i_detalle-ktmng.
+    APPEND ex.
+  ELSE.
+    IF r_ekko-bstyp = 'L' AND i_detalle-werks = 'ING'.
+      ex-valor = i_detalle-ktmng.
+      APPEND ex.
+    ELSE.
+      IF r_ekko-bstyp = 'A'.
+        ex-valor = eban-menge.
+        APPEND ex.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+*moneda
+  ex-col = 38.
+  ex-fil = 15.
+  ex-valor = i_detalle-waers.
+  APPEND ex.
+  ex-col = 32.
+  ex-fil = 15.
+  ex-valor = i_detalle-waers.
+  APPEND ex.
+
+
+*REFERENCIA.
+  ex-col = 5.
+  ex-fil = 16 + d_contador.
+*SI TIENE MATERIAL
+  IF NOT i_detalle-matnr IS INITIAL.
+    IF i_detalle-nivel <> space.
+      CONCATENATE i_detalle-matnr '/' i_detalle-nivel INTO ex-valor.
+    ELSE.
+      ex-valor = i_detalle-matnr.
+    ENDIF.
+  ELSE.
+*SI NO TIENE MATERIAL BUSCAMOS LA REF PROVISIONAL
+    SELECT SINGLE * FROM ekpo
+        WHERE ebeln = r_ekko-ebeln
+        AND   ebelp = i_detalle-ebelp.
+    IF eban-zznivel <> space.
+      CONCATENATE ekpo-idnlf '/' eban-zznivel INTO ex-valor.
+    ELSE.
+      ex-valor = ekpo-idnlf.
+    ENDIF.
+  ENDIF.
+  IF ekpo-idnlf = space AND  i_detalle-matnr = space.
+    ex-valor = ekpo-matkl.
+  ENDIF.
+  CONDENSE ex-valor.
+  APPEND ex.
+*DENOMINACION
+  linea1 = space.
+  IF i_detalle-banfn <> 0.
+    SELECT SINGLE * FROM eban WHERE banfn = i_detalle-banfn AND bnfpo =
+    i_detalle-bnfpo.
+    PERFORM tecno.
+    ex-col = 12.
+    ex-fil = 16 + d_contador.
+    ex-valor = linea1.
+    APPEND ex.
+
+  ELSE.
+    ex-col = 12.
+    ex-fil = 16 + d_contador.
+    ex-valor = i_detalle-txz01.
+    APPEND ex.
+  ENDIF.
+*denominacion de la inversio
+  ex-col = 12.
+  ex-fil = 16 + d_contador + 1.
+  PERFORM descrip.
+*  APPEND EX.
+
+*UNIDAD
+  ex-col = 27.
+  ex-fil = 16 + d_contador.
+  WRITE i_detalle-meins TO ex-valor.
+  APPEND ex.
+*fECHA VIGENCIA
+  CLEAR ex-valor.
+*para pedidos abiertos la fecha de vigencia
+  IF r_ekko-bstyp = 'L'.
+
+    ex-col = 29.
+    ex-fil = 16 + d_contador.
+
+    IF r_ekko-bukrs = 'IGT' OR r_ekko-bukrs = 'MCH' OR
+       r_ekko-bukrs = 'WAY' OR r_ekko-bukrs = 'IDS' OR
+       r_ekko-bukrs = 'MDC' OR r_ekko-bukrs = 'ILL'.
+      MOVE: i_detalle-datab+6(2) TO ex-valor+3(2),
+            '/'           TO ex-valor+5(1),
+            i_detalle-datab+4(2) TO ex-valor(2),
+            '/'           TO ex-valor+2(1),
+            i_detalle-datab(4)   TO ex-valor+6(4).
+
+    ELSE.
+      WRITE i_detalle-datab TO  ex-valor.
+    ENDIF.
+    APPEND ex.
+  ELSE.
+    SELECT SINGLE * FROM eket WHERE ebeln = r_ekko-ebeln AND ebelp =
+    i_detalle-ebelp.
+    IF sy-subrc = 0.
+      IF eket-lpein <> 2.
+
+        ex-col = 29.
+        ex-fil = 16 + d_contador.
+        IF r_ekko-bukrs = 'IGT' OR r_ekko-bukrs = 'MCH' OR
+         r_ekko-bukrs = 'WAY' OR r_ekko-bukrs = 'IDS' OR
+         r_ekko-bukrs = 'MDC' OR r_ekko-bukrs = 'ILL'.
+          MOVE: eket-eindt+6(2) TO ex-valor+3(2),
+                '/'           TO ex-valor+5(1),
+                eket-eindt+4(2) TO ex-valor(2),
+                '/'           TO ex-valor+2(1),
+                eket-eindt(4)   TO ex-valor+6(4).
+        ELSE.
+          WRITE eket-eindt  TO  ex-valor.
+        ENDIF.
+        APPEND ex.
+      ELSE.
+
+*DETERMINA SI ES FECHA O SEMANA
+        CALL FUNCTION 'DATE_GET_WEEK'
+          EXPORTING
+            date         = eket-eindt
+          IMPORTING
+            week         = semana
+          EXCEPTIONS
+            date_invalid = 1
+            OTHERS       = 2.
+
+        CONCATENATE semana+4(2) '.' semana(4) INTO ex-valor.
+        CONDENSE ex-valor.
+        ex-col = 29.
+        ex-fil = 16 + d_contador.
+        APPEND ex.
+      ENDIF.
+    ELSE.
+      WRITE i_detalle-datab TO  ex-valor.
+      APPEND ex.
+
+    ENDIF.
+
+  ENDIF.
+*PRECIO.
+  ex-col = 32.
+  ex-fil = 16 + d_contador.
+*  WRITE I_DETALLE-PRECIO_PROV TO EX-VALOR CURRENCY I_DETALLE-WAERS.
+*  CONDENSE EX-VALOR.
+  IF i_detalle-precio_prov > 1000.
+    preaux = i_detalle-precio_prov.
+    ex-valor = preaux.
+
+  ELSE.
+    ex-valor = i_detalle-precio_prov.
+  ENDIF.
+  IF i_detalle-retpo = 'X'.
+    CONCATENATE '-' ex-valor INTO ex-valor.
+    CONDENSE ex-valor.
+  ENDIF.
+
+  APPEND ex.
+  ex-col = 37.
+  ex-fil = 15 + d_contador.
+  ex-valor = i_detalle-waers..
+  CONDENSE ex-valor.
+  APPEND ex.
+  ex-col = 45.
+  ex-fil = 31.
+  ex-valor = i_detalle-waers..
+  CONDENSE ex-valor.
+  APPEND ex.
+
+
+*TOTAL.
+  ex-col = 38.
+  ex-fil = 16 + d_contador.
+  IF r_ekko-bstyp = 'F'.
+    ex-valor = i_detalle-precio_prov * i_detalle-ktmng.
+*   APPEND EX.
+  ENDIF.
+*OBSERBACIONES
+  ex-col = 44.
+  ex-fil = 16 + d_contador.
+  IF numlin = 1.
+    LOOP AT i_texto_posicion WHERE ebelp = i_detalle-ebelp.
+      IF sy-tabix > 9.
+        EXIT.
+      ENDIF.
+
+      ex-valor = i_texto_posicion-texto.
+      APPEND ex.
+      ex-fil = ex-fil + 1.
+    ENDLOOP.
+  ELSE.
+    READ TABLE i_texto_posicion WITH KEY ebelp = i_detalle-ebelp.
+    IF sy-subrc = 0.
+      ex-valor = i_texto_posicion-texto.
+      APPEND ex.
+    ENDIF.
+
+
+  ENDIF.
+
+
+* Si es un pedido cerrado acumulamos el importe
+  IF r_ekko-bstyp = 'F'.
+    IF i_detalle-retpo = 'X'.
+      IF i_detalle-precio_prov < 0.
+        tot_pedido = tot_pedido +
+                     ( i_detalle-ktmng * i_detalle-precio_prov ).
+      ELSE.
+        tot_pedido = tot_pedido +
+                   ( ( i_detalle-ktmng * i_detalle-precio_prov ) * -1 ).
+      ENDIF.
+    ELSE.
+      tot_pedido = tot_pedido +
+                   ( i_detalle-ktmng * i_detalle-precio_prov ).
+    ENDIF.
+  ELSE.
+    IF ekko-bukrs = 'ING' OR ekko-bukrs = 'GAN'.
+      IF i_detalle-retpo = 'X'.
+        IF i_detalle-precio_prov < 0.
+          tot_pedido = tot_pedido +
+                       ( i_detalle-ktmng * i_detalle-precio_prov ).
+        ELSE.
+
+          tot_pedido = tot_pedido +
+                   ( ( i_detalle-ktmng * i_detalle-precio_prov ) * -1 ).
+        ENDIF.
+      ELSE.
+        tot_pedido = tot_pedido +
+                     ( i_detalle-ktmng * i_detalle-precio_prov ).
+      ENDIF.
+
+    ENDIF.
+  ENDIF.
+ENDFORM.                    " CAPMOS
+*---------------------------------------------------------------------*
+*       FORM EXCEL                                                    *
+*---------------------------------------------------------------------*
+*       ........                                                      *
+*---------------------------------------------------------------------*
+FORM excel USING p_total.
+  INCLUDE ole2incl.
+  DATA excel    TYPE ole2_object.
+  DATA workbook TYPE ole2_object.
+  DATA: h_sheet TYPE ole2_object,
+        h_sheet1 TYPE ole2_object,
+        sheets TYPE ole2_object,
+        sheet TYPE ole2_object,
+        applica TYPE ole2_object,
+        books TYPE ole2_object.
+  DATA: book TYPE ole2_object,
+        rango2 TYPE ole2_object,
+        rango TYPE ole2_object,
+        h_cell  LIKE obj_record,
+        cell TYPE ole2_object,
+        h_sheet2 TYPE ole2_object.
+
+  CLEAR comando1.
+  CLEAR comando2.
+  CLEAR comando3.
+
+*MONTAMOS NOMBRE DESTINO QUE ES EL Nº DE PEDIDO
+  WHILE contped(1) = '0'.
+    SHIFT contped LEFT.
+  ENDWHILE.
+  comando1 = ruta.
+  CONCATENATE comando1 r_ekko-ebeln '_' contped INTO comando2.
+  CONDENSE comando2.
+  CONCATENATE comando2 '.xls' INTO destino.
+*MONTAMOS RUTA DE LA PLANTILLA POR SI EXISTE EN C
+*siempre en ingles.
+*  r_ekko-spras = 'E'.
+  SELECT SINGLE * FROM t001w WHERE werks = i_detalle-werks.
+  IF r_ekko-spras = 'S' AND t001w-spras = 'S'.
+    idioma = 'S'.
+  ELSE.
+    IF r_ekko-spras = 'P' AND t001w-spras = 'P' AND t001-land1 ='BR'.
+      idioma = 'P'.
+    ELSE.
+      idioma = 'E'.
+    ENDIF.
+  ENDIF.
+  ruta = 'C:\'.
+
+*  INI - 19DEV-SAP-Development Acceso carpeta usuario
+*  ruta = Z_GASSI_FILE_UTILITIES=>c_local_home.
+  ruta = Z_GASSI_FILE_UTILITIES=>c_local_home.
+*  CALL FUNCTION 'SUSR_USER_PARAMETERS_GET'
+*    EXPORTING
+*      user_name       = sy-uname
+*    TABLES
+*      user_parameters = ls_para.
+*  IF sy-subrc = 0.
+*    READ TABLE  ls_para WITH KEY parid = 'CTP'.
+*    IF sy-subrc = 0.
+*      IF  ls_para-parva <> space.
+*        ruta = ls_para-parva.
+*      ENDIF.
+*    ENDIF.
+*
+*  ENDIF.
+*  FIN - 19DEV-SAP-Development Acceso carpeta usuario
+
+  IF sy-tcode <> 'ZMD02'.
+    CONCATENATE ruta ekpo-werks(3) r_ekko-spras(1) '.XLS'
+    INTO origen.
+  ELSE.
+    CONCATENATE ruta ekpo-werks(3) '.XLS'
+    INTO origen.
+  ENDIF.
+* Mod Ide. 10.06.2008. Nueva gestión acceso a carpetas compartidas.
+  IF sy-tcode <> 'ZMD02'.
+    PERFORM f_get_path_to_template USING ekpo-werks(3) idioma(1) 'X'
+                               CHANGING red.
+  ELSE.
+    PERFORM f_get_path_to_template USING ekpo-werks(3) idioma(1) space
+                                 CHANGING red.
+  ENDIF.
+
+*montamos nombre fcihero destino
+  CONCATENATE ruta r_ekko-ebeln '_' contped '.xls' INTO destino.
+
+
+*BORRAMOS EL PEDIDO POR SI YA SE IMPRIMIO ALGUNA VEZ
+  CALL FUNCTION 'WS_FILE_DELETE'
+    EXPORTING
+      file = destino.
+*copiamos de la plantilla de c: al nuevo pedido
+*VERIFICAMOS SI HAY QUE BORRAR LA PLANTILLA EN LOCAL Y CARGAR UNA NUEVA
+*
+*  call function 'WS_FILE_COPY'
+*    exporting
+*      destination = destino
+*      source      = origen
+*    importing
+*      return      = v_return.
+*  if v_return <> 0.          .
+**si da error es que no existe la plantilla en el c: y la copiamos de la
+**red
+*
+**SI NO EXISTE LO COPIAMOS DE LA RED y al c: la plantilla
+*    call function 'WS_FILE_COPY'
+*           exporting
+*                destination = destino
+*                source      = red
+**      IMPORTING
+**           RETURN      =
+*           exceptions
+*                others      = 1.
+*    call function 'WS_FILE_COPY'
+*           exporting
+*                destination = origen
+*                source      = red
+**      IMPORTING
+**           RETURN      =
+*           exceptions
+*                others      = 1.
+*
+*  endif.
+*
+  DATA: strred TYPE string, strdes TYPE string, strori TYPE string.
+  MOVE: red TO strred, destino TO strdes, origen TO strori.
+  PERFORM f_download_file USING strred strdes CHANGING sy-subrc.
+  PERFORM f_download_file USING strred strori CHANGING sy-subrc.
+  n_hoja = 1.
+  CREATE OBJECT excel 'excel.application'.
+  CALL METHOD OF excel 'workbooks' = workbook.
+  CALL METHOD OF workbook 'open'
+    EXPORTING
+    #1 = destino.
+  CALL METHOD OF workbook 'item' = book
+    EXPORTING
+    #1 = 1.
+  CALL METHOD OF book 'sheets' = sheets.
+
+*
+* Si imprimimos lo ponemos como oculto
+  IF sy-ucomm = 'PRIN' OR sy-ucomm = '9AUS' OR
+     sy-tcode = 'ZMD00' OR sy-ucomm = 'PRNT'.
+    SET PROPERTY OF excel 'Visible' = 0.
+  ELSE.
+    SET PROPERTY OF excel 'Visible' = 1.
+  ENDIF.
+
+
+* Nos situamos en la primera hoja
+  CALL METHOD OF sheets 'item' = sheet
+    EXPORTING
+    #1 = 1.
+  CALL METHOD OF sheet 'select'.
+
+
+*PARA PLANTAS CON EL NUEVO FORMATO.
+  IF sy-tcode <> 'ZMD02'.
+    CALL METHOD OF excel 'cells' = cell
+      EXPORTING
+      #1 = 23
+      #2 = 38.
+
+    IF NOT p_total IS INITIAL.
+      SET PROPERTY OF  cell 'value'     = p_total.
+    ELSE.
+      SET PROPERTY OF  cell 'value'     = '-'.
+    ENDIF.
+    FREE OBJECT cell.
+  ENDIF.
+  LOOP AT ex.
+    IF ex-fil = 0 OR ex-col  = 0.
+      CONTINUE.
+    ENDIF.
+    IF ex-fil = 999.
+*     Miramos a que hoja pasamos
+      IF r_ekko-bukrs = 'ATF' OR r_ekko-bukrs = 'IGT'.
+        n_hoja = 2.
+      ELSE.
+        n_hoja = 3.
+      ENDIF.
+*     Nos ponemos en esa hoja
+      FREE OBJECT sheet.
+      CALL METHOD OF sheets 'item' = sheet
+        EXPORTING
+        #1 = n_hoja.
+      CALL METHOD OF sheet 'select'.
+    ENDIF.
+
+
+*   Escribimos el valor
+    CALL METHOD OF excel 'cells' = cell
+      EXPORTING
+      #1 = ex-fil
+      #2 = ex-col.
+    SET PROPERTY OF  cell 'value'     = ex-valor.
+    FREE OBJECT cell.
+
+  ENDLOOP.
+
+* Nos posicionamos en la primera hoja
+  FREE OBJECT sheet.
+  CALL METHOD OF sheets 'item' = sheet
+    EXPORTING
+    #1 = 1.
+  CALL METHOD OF sheet 'select'.
+  FREE OBJECT sheet.
+
+* Imprimimos el fichero
+  IF sy-ucomm = 'PRIN' OR sy-ucomm = '9AUS'
+     OR sy-tcode = 'ZMD00' OR  sy-ucomm = 'PRNT'.
+    IF r_ekko-bukrs = 'ATF'.
+*     Impresion libro completo
+      READ TABLE ex WITH KEY fil = 999.
+      IF sy-subrc = 0.
+        CALL METHOD OF book 'Printout'.
+      ELSE.
+        GET PROPERTY OF  excel 'ActiveSheet' = h_sheet1.
+        CALL METHOD OF h_sheet1 'Printout'.
+        FREE OBJECT h_sheet1.
+      ENDIF.
+    ELSEIF r_ekko-bukrs = 'IGT'.
+      IF destino CP '*_1*'.
+        IF sy-tcode <> 'ZMD02'.
+*         Si es pedido miramos si tiene textos adicionales
+          READ TABLE ex WITH KEY fil = 999.
+          IF sy-subrc = 0.
+*           Imprimimos primero la segunda página
+            CALL METHOD OF sheets 'item' = sheet
+              EXPORTING
+              #1 = 2.
+            CALL METHOD OF sheet 'select'.
+            FREE OBJECT sheet.
+            GET PROPERTY OF  excel 'ActiveSheet' = h_sheet1.
+            CALL METHOD OF h_sheet1 'Printout'.
+            FREE OBJECT h_sheet1.
+
+            CALL METHOD OF sheets 'item' = sheet
+              EXPORTING
+              #1 = 1.
+            CALL METHOD OF sheet 'select'.
+            FREE OBJECT sheet.
+            GET PROPERTY OF  excel 'ActiveSheet' = h_sheet1.
+            CALL METHOD OF h_sheet1 'Printout'.
+            FREE OBJECT h_sheet1.
+          ELSE.
+*           Solo la hoja de posiciones
+            GET PROPERTY OF  excel 'ActiveSheet' = h_sheet1.
+            CALL METHOD OF h_sheet1 'Printout'.
+            FREE OBJECT h_sheet1.
+          ENDIF.
+
+        ELSE.
+          CALL METHOD OF book 'Printout'.
+        ENDIF.
+      ELSE.
+        GET PROPERTY OF  excel 'ActiveSheet' = h_sheet1.
+        CALL METHOD OF h_sheet1 'Printout'.
+        FREE OBJECT h_sheet1.
+      ENDIF.
+    ELSE.
+*     impresion hoja activa
+      GET PROPERTY OF  excel 'ActiveSheet' = h_sheet1.
+      CALL METHOD OF h_sheet1 'Printout'.
+      FREE OBJECT h_sheet1.
+    ENDIF.
+********
+*inpresion condiciones de compra
+  ENDIF.
+
+*  Guardamos el fichero
+  CALL METHOD OF book 'Save'.
+
+
+  FREE OBJECT sheets.
+
+  IF sy-ucomm = 'PRIN' OR sy-ucomm = '9AUS' OR
+     sy-tcode = 'ZMD00' OR sy-ucomm = 'PRNT'.
+    CALL METHOD OF book 'Close'.
+    FREE OBJECT book.
+    CALL METHOD OF workbook 'Close'.
+    FREE OBJECT workbook.
+  ENDIF.
+
+
+  FREE OBJECT excel.
+
+
+*MIRAMOS SI TIENE REG EN LA NAST
+  IF r_ekko-bstyp = 'F'
+  AND ( sy-tcode = 'ZMD01' OR sy-tcode = 'ZEBAN' OR sy-tcode = 'ZMD00' )
+  AND ( sy-ucomm = 'PRIN'  OR sy-ucomm = '9AUS'  OR sy-ucomm = 'PRNT' )
+  OR  ( sy-tcode = 'ZEBAN' AND ( sy-ucomm = 'IMPV' OR sy-ucomm = 'IMPP' ) ).
+
+    SELECT SINGLE * FROM  nast
+          WHERE  kappl       = 'EF'
+         AND    objky       = r_ekko-ebeln
+          AND    kschl       = 'NEUE'
+          AND    vstat       = 0.
+    IF sy-subrc = 0.
+      nast-datvr = sy-datum.
+      nast-uhrvr = sy-uzeit.
+      nast-vstat = 1.
+      nast-tdreceiver = sy-uname.
+      MODIFY nast.
+    ELSE.
+      SELECT SINGLE * FROM  nast
+            WHERE  kappl       = 'EV'
+           AND    objky       = r_ekko-ebeln
+            AND    kschl       = 'NEUE'
+            AND    vstat       = 0.
+      IF sy-subrc = 0.
+        nast-datvr = sy-datum.
+        nast-uhrvr = sy-uzeit.
+        nast-vstat = 1.
+        nast-tdreceiver = sy-uname.
+        MODIFY nast.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+* Para la siguiente hoja cambiamos el índice.
+  ADD 1 TO contped.
+
+
+*CALL METHOD OF EXCEL 'Close'.
+*FREE OBJECT EXCEL.
+
+
+ENDFORM.                    "EXCEL
+
+
+*---------------------------------------------------------------------*
+*       FORM IMPRESION                                                *
+*---------------------------------------------------------------------*
+*       ........                                                      *
+*---------------------------------------------------------------------*
+*  -->  ENT_RETCO                                                     *
+*  -->  ENT_SCREEN                                                    *
+*---------------------------------------------------------------------*
+FORM impresion USING ent_retco ent_screen.
+*importamos solicitud de compra
+  num = 0.
+  IMPORT tabs FROM MEMORY ID 'ZEBANBANFN'.
+
+  DESCRIBE TABLE tabs LINES num.
+
+  REFRESH ex.
+  REFRESH i_linea.
+  REFRESH i_ekpo.
+  p_fecha = sy-datum.
+  p_rb_pvi = 'X'.
+  SELECT SINGLE * FROM ekko WHERE ebeln = nast-objky
+                            AND   loekz = space. "Indicador de borrado
+* IF EKKO-BUKRS <> 'IGT' AND EKKO-BUKRS <> 'WAY' AND EKKO-BUKRS <> 'IAM'
+  .
+
+  IF sy-subrc <> 0.
+    MESSAGE ID '06' TYPE 'E' NUMBER '019' WITH p_ebeln.
+  ELSE.
+*idioma formulario
+    SELECT SINGLE * FROM t001 WHERE bukrs = ekko-bukrs.
+    IF ekko-spras = 'S' AND t001-spras = 'S'.
+      idioma = 'S'.
+    ELSE.
+      IF ekko-spras = 'P' AND t001-spras = 'P' AND t001-land1 ='BR'.
+        idioma = 'P'.
+      ELSE.
+        idioma = 'E'.
+      ENDIF.
+    ENDIF.
+
+    CLEAR r_ekko.
+    r_ekko-ebeln = ekko-ebeln.
+    r_ekko-ihrez = ekko-ihrez.
+    r_ekko-verkf = ekko-verkf.
+    r_ekko-kdate = ekko-kdate."Plazo de entrega para pedidos cerrados
+    r_ekko-lifnr = ekko-lifnr.
+    r_ekko-bstyp = ekko-bstyp. "Plan de entrega o pedido cerrado, L ó F
+    r_ekko-bedat = ekko-bedat.
+    r_ekko-waers = ekko-waers.
+    r_ekko-inco1 = ekko-inco1.
+    r_ekko-inco2 = ekko-inco2.
+    r_ekko-zterm = ekko-zterm.
+    r_ekko-spras = ekko-spras.
+    r_ekko-knumv = ekko-knumv. "Condición en el caso de pedido cerrado
+    r_ekko-angnr = ekko-angnr.
+    r_ekko-unsez = ekko-unsez.
+    r_ekko-bukrs = ekko-bukrs.
+  ENDIF.
+  PERFORM seleccion_posiciones.
+  IF r_ekko-bstyp = c_bstyp_l OR r_ekko-bstyp = 'A'.
+    PERFORM seleccion_condiciones.
+    PERFORM datos_posiciones_seleccion.
+  ELSE.                                "Pedido cerrado
+    PERFORM seleccion_condiciones_ped.
+    PERFORM datos_posiciones_seleccion_ped.
+  ENDIF.
+  PERFORM datos_proveedor.
+  d_dialog = 'X'.
+  PERFORM actualizar_marcados2.
+  IF r_ekko-bstyp = c_bstyp_l OR r_ekko-bstyp = 'A'.
+
+*Funciones para capturar textos
+    PERFORM codigo_proyecto USING c_id_cod.
+    PERFORM observaciones USING c_id_ob.
+    PERFORM forma_envio USING c_id_en.
+    PERFORM condicion_pago_texto USING c_id_cpag.
+    PERFORM plazo_entrega USING c_id_plaent.
+    PERFORM texto_adicional USING c_id_pe_ta.
+    PERFORM textos_posicion USING c_id_ob.
+    PERFORM seleccion_datos_impresion.
+  ELSE.                            "Pedido cerrado
+*Funciones para capturar textos
+    PERFORM codigo_proyecto USING c_id_cod_pc.
+    PERFORM observaciones USING c_id_ob_pc.
+    PERFORM forma_envio USING c_id_en_pc.
+    PERFORM condicion_pago_texto USING c_id_cpag_pc.
+    PERFORM plazo_entrega USING c_id_plaent_pc.
+    PERFORM texto_adicional USING c_id_pc_ta.
+    PERFORM textos_posicion USING c_id_ob_pc.
+
+*Fin de las funciones.
+    PERFORM seleccion_datos_impresion_pc.
+  ENDIF.
+  PERFORM impresion_documento.
+  ent_retco = 0.
+
+*  ENDIF.
+ENDFORM.                    "IMPRESION
+*&---------------------------------------------------------------------*
+*&      Form  condi
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM condi.
+  INCLUDE ole2incl.
+  DATA: excel TYPE ole2_object, books TYPE ole2_object.
+  DATA: book TYPE ole2_object, sheets TYPE ole2_object.
+  DATA: sheet TYPE ole2_object, cells TYPE ole2_object.
+
+  DATA: h_sheet1 TYPE ole2_object .
+  DATA: h_sheet2 TYPE ole2_object .
+  DATA: cell TYPE ole2_object, row TYPE i, col TYPE i, value TYPE i,
+    color TYPE c.
+  DATA: ruta type string,
+        filename type string.
+
+
+  CLEAR comando1.
+  CLEAR comando2.
+  CLEAR comando3.
+  CLEAR ruta.
+*MONTAMOS NOMBRE DESTINO QUE ES EL Nº DE PEDIDO
+*MONTAMOS RUTA DE LA PLANTILLA POR SI EXISTE EN C
+  destino = 'c:\CON.    XLS'.
+
+  IF ekko-spras <> 'S'.
+    ekko-spras = 'E'.
+  ENDIF.
+*  origen = 'c:\    .XLS'.
+*  origen+3(3) = 'CON'.
+*  origen+6(1) = ekko-spras(1).
+  filename = |CON{ ekko-spras(1) }.XLS|.
+*MONTAMOS LA RUTA DE LA PLANTILLA EN LA RED
+  PERFORM f_get_path_to_template USING 'CON' idioma(1) 'X' CHANGING red.
+*  RED = '\\Esgaispd01\Public-SAP\Documentos\plantillas\pedido\    .xls'.
+*  RED+53(3) = 'CON'.
+*  RED+56(1) = EKKO-SPRAS(1).
+
+*  INI - 19DEV-SAP-Development Acceso carpeta usuario
+  ruta = Z_GASSI_FILE_UTILITIES=>c_local_home.
+*DATOS USUARIO
+*  CALL FUNCTION 'SUSR_USER_PARAMETERS_GET'
+*    EXPORTING
+*      user_name       = sy-uname
+*    TABLES
+*      user_parameters = ls_para.
+*  IF sy-subrc = 0.
+*    READ TABLE  ls_para WITH KEY parid = 'CTP'.
+*    IF sy-subrc = 0.
+*      IF  ls_para-parva <> space.
+        CONCATENATE ruta filename INTO origen.
+*      ENDIF.
+*    ENDIF.
+*
+*  ENDIF.
+*  FIN - 19DEV-SAP-Development Acceso carpeta usuario
+
+
+
+*copiamos de la plantilla de c: al nuevo pedido
+  CALL FUNCTION 'WS_FILE_COPY'
+    EXPORTING
+      destination = origen
+      SOURCE      = origen
+    IMPORTING
+      return      = v_return.
+  IF v_return <> 0.          .
+
+*si da error es que no existe la plantilla en el c: y la copiamos de la
+*red
+
+*SI NO EXISTE LO COPIAMOS DE LA RED y al c: la plantilla
+    CALL FUNCTION 'WS_FILE_COPY'
+           EXPORTING
+                destination = origen
+                SOURCE      = red
+*      IMPORTING
+*           RETURN      =
+           EXCEPTIONS
+                OTHERS      = 1.
+    CALL FUNCTION 'WS_FILE_COPY'
+           EXPORTING
+                destination = origen
+                SOURCE      = red
+*      IMPORTING
+*           RETURN      =
+           EXCEPTIONS
+                OTHERS      = 1.
+
+  ENDIF.
+  CREATE OBJECT excel 'Excel.APPLICATION'.
+  IF sy-ucomm = 'PRIN' OR sy-ucomm = '9AUS' OR sy-tcode = 'ZMD00' OR
+  sy-ucomm = 'PRNT'.
+    SET PROPERTY OF excel 'Visible' = 0.
+  ELSE.
+    SET PROPERTY OF excel 'Visible' = 1.
+
+  ENDIF.
+
+  CALL METHOD OF excel 'Workbooks' = books.
+  CALL METHOD OF books 'Open'
+    EXPORTING
+    #1 = origen.
+*
+  IF sy-ucomm = 'PRIN' OR sy-ucomm = '9AUS' OR sy-tcode = 'ZMD00' OR
+  sy-ucomm = 'PRNT'.
+*impresion hoja activa
+    GET PROPERTY OF  excel 'ActiveWindow' = h_sheet1.
+    GET PROPERTY OF  h_sheet1 'ActiveSheet' = h_sheet2.
+    CALL METHOD OF h_sheet2 'Printout'.
+  ENDIF.
+  FREE OBJECT excel.
+  FREE OBJECT cell.
+  FREE OBJECT sheet.
+  FREE OBJECT sheets.
+  FREE OBJECT book.
+  FREE OBJECT books.
+
+
+
+ENDFORM.                    " condi
+*&---------------------------------------------------------------------*
+*&      Form  CAMPOSNEX
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM camposnex.
+  READ TABLE i_texto_adicional.
+  IF sy-subrc = 0.
+    ex-fil = 999.
+    ex-valor = space.
+    APPEND ex.
+* Mod Javi Arce.Sep09.PS70058-Agrupar texto adicional si no hay salto de línea
+*      loop at i_texto_adicional.
+*      ex-col = 1.
+*      ex-fil = 10 + sy-tabix.
+*      ex-valor = i_texto_adicional-tdline.
+*      append ex.
+*      clear ex.
+*      endloop.
+    DATA: d_text(500),
+      d_cont TYPE i VALUE 1.
+
+    LOOP AT i_texto_adicional.
+      IF i_texto_adicional-tdformat = '=' OR i_texto_adicional-tdformat = ''.
+*     Si no hay salto de líneas, concatenamos
+        CONCATENATE d_text i_texto_adicional-tdline INTO d_text SEPARATED BY space.
+      ELSE.
+        ex-col = 1.
+        ex-fil = 10 + d_cont.
+        IF d_text IS NOT INITIAL.
+          " Si ya hay texto, lo añadimos
+          ex-valor = d_text.
+          APPEND ex.
+          CLEAR ex.
+          CLEAR d_text.
+          d_cont = d_cont + 1.
+        ENDIF.
+        d_text = i_texto_adicional-tdline.
+      ENDIF.
+    ENDLOOP.
+    ex-col = 1.
+    ex-fil = 10 + d_cont.
+    ex-valor = d_text.
+    APPEND ex.
+    CLEAR ex.
+* End Mod Javi Arce.Sep09.
+
+    PERFORM camposcab USING 'X'.
+  ENDIF.
+
+
+ENDFORM.                    " CAMPOSNEX
+*---------------------------------------------------------------------*
+*       FORM DESCRIP                                                  *
+*---------------------------------------------------------------------*
+*       ........                                                      *
+*---------------------------------------------------------------------*
+FORM descrip.
+  CONCATENATE r_ekko-ebeln i_ekpo-ebelp INTO d_name.
+  CALL FUNCTION 'READ_TEXT'
+       EXPORTING
+*         CLIENT                  = SY-MANDT
+            id                      = 'F02'
+            language                = r_ekko-spras
+            name                    = d_name
+            object                  = c_obj_pos
+*         ARCHIVE_HANDLE          = 0
+       IMPORTING
+            header                  = r_header
+       TABLES
+            lines                   = i_lines
+         EXCEPTIONS
+               id
+               language
+               name
+               not_found
+               object
+               reference_check
+               wrong_access_to_archive.
+  IF sy-subrc = 0.
+    LOOP AT i_lines.
+      ex-valor = i_lines-tdline.
+      EXIT.
+    ENDLOOP.
+  ELSE.
+    ex-valor = space.
+  ENDIF.
+
+ENDFORM.                    "DESCRIP
+*---------------------------------------------------------------------*
+*       FORM TEXTOSOL                                                 *
+*---------------------------------------------------------------------*
+*       ........                                                      *
+*---------------------------------------------------------------------*
+*  -->  CLA                                                           *
+*  -->  D_NAME                                                        *
+*---------------------------------------------------------------------*
+FORM textosol USING  cla d_name.
+  REFRESH i_lines.
+  CALL FUNCTION 'READ_TEXT'
+       EXPORTING
+*         CLIENT                  = SY-MANDT
+            id                      = cla
+            language                = 'S'
+            name                    = d_name
+            object                  = 'EBAN'
+*         ARCHIVE_HANDLE          = 0
+       IMPORTING
+            header                  = r_header
+       TABLES
+            lines                   = i_lines
+         EXCEPTIONS
+               id
+               language
+               name
+               not_found
+               object
+               reference_check
+               wrong_access_to_archive.
+
+ENDFORM.                    " textosolREPORT ZPULIPL3 .
+*&---------------------------------------------------------------------*
+*&      Form  TECNO
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM tecno.
+  CALL FUNCTION 'GET_DOMAIN_VALUES'
+    EXPORTING
+      domname    = 'ZZPORQUE'
+    TABLES
+      values_tab = razon.
+
+
+  IF eban-ztecno <> space.
+    READ TABLE razon WITH KEY domvalue_l = eban-zzporque.
+    IF sy-subrc = 0.
+      linea1 = razon-ddtext.
+    ENDIF.
+    TRANSLATE linea1 TO UPPER CASE.
+*DENOMINACION DE LA INVERSION
+* Mod MGB 29/04/09
+    IF ekko-spras = 'S'.
+      spras = ekko-spras.
+    ELSE.
+      spras = 'E'.
+    ENDIF.
+*end mod
+
+    SELECT SINGLE * FROM z023t WHERE ztecno = eban-ztecno AND   spras =
+            spras.
+    IF sy-subrc = 0.
+      CONCATENATE linea1 z023t-wgbez60 i_detalle-txz01 INTO linea1
+SEPARATED BY space.
+      TRANSLATE linea1 TO UPPER CASE.
+    ENDIF.
+
+  ELSE.
+*MATERIAL DIRECTO
+*TRABAJO A REALIZAR
+    READ TABLE razon WITH KEY domvalue_l = eban-zzporque.
+    IF sy-subrc = 0.
+      linea1 = razon-ddtext.
+    ENDIF.
+
+*DESCRIPCION CONCEPTO
+    idioma = ekko-spras.
+    value = eban-zcompra.
+
+    CALL FUNCTION 'C_DIC_DOMAIN_VALUE_TEXT_READ'
+      EXPORTING
+        name      = 'ZCOMPRA'
+        spras     = idioma
+        value     = value
+      IMPORTING
+        text      = text
+      EXCEPTIONS
+        not_found = 1
+        OTHERS    = 2.
+
+* SI EN LA LINEA DE OBSRBACIONES NO HAY NADA
+    READ TABLE i_texto_posicion WITH KEY ebelp = i_detalle-ebelp.
+    IF sy-subrc = 0.
+      CONCATENATE text linea1 i_detalle-txz01 INTO linea1 SEPARATED  BY
+  space.
+    ELSE.
+*AÑADIMO A LA LINEA
+      CONCATENATE text linea1  INTO i_texto_posicion-texto SEPARATED BY space.
+      i_texto_posicion-ebelp = i_detalle-ebelp.
+      APPEND i_texto_posicion.
+    ENDIF.
+    linea1 = i_detalle-txz01.
+    TRANSLATE linea1 TO UPPER CASE.
+
+  ENDIF.
+
+
+ENDFORM.                    " TECNO
+
+*&---------------------------------------------------------------------*
+*&      Form  TEXTOS_ADICIONALES_IGT
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM textos_adicionales_igt USING p_id.
+  d_name = r_ekko-ebeln.
+  CLEAR i_texto_text.
+* Para IGT imprimimos en la hoja adiccional.
+  CALL FUNCTION 'READ_TEXT'
+       EXPORTING
+*         CLIENT                  = SY-MANDT
+            id                      = p_id
+            language                = r_ekko-spras
+            name                    = d_name
+            object                  = c_obj
+*         ARCHIVE_HANDLE          = 0
+       IMPORTING
+            header                  = r_header
+       TABLES
+            lines                   = i_texto_text
+         EXCEPTIONS
+               id
+               language
+               name
+               not_found
+               object
+               reference_check
+               wrong_access_to_archive.
+
+ENDFORM.                    " TEXTOS_ADICIONALES_IGT
+
+*&---------------------------------------------------------------------*
+*&      Form  MARCAR_POSICIONES
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM marcar_posiciones.
+  LOOP AT i_linea WHERE ebeln  = i_pedidos-ebeln.
+    i_linea-checkbox = 'X'.
+    MODIFY i_linea INDEX sy-tabix.
+  ENDLOOP.
+ENDFORM.                    " MARCAR_POSICIONES
+
+*&---------------------------------------------------------------------*
+*&      Form  f_get_path_to_template
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM f_get_path_to_template USING strwerks strspras pedido
+                            CHANGING rpath.
+  DATA: strpath TYPE string.
+  PERFORM f_get_filename_from_logic USING 'ZSAPSHARE'
+                                    CHANGING strpath.
+*MONTAMOS LA RUTA DE LA PLANTILLA EN LA RED
+
+  IF NOT pedido IS INITIAL.
+    CONCATENATE strpath 'Documentos\plantillas\pedido\'
+                strwerks strspras '.xls' INTO rpath.
+  ELSE.
+    CONCATENATE strpath 'Documentos\plantillas\SOLICI\'
+                ekpo-werks '.xls' INTO rpath.
+  ENDIF.
+ENDFORM.                    " f_get_path_to_template
+*&---------------------------------------------------------------------*
+*&      Form  IMPRESION_AUT
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM impresion_aut .
+  RANGES: ebelp3 FOR ekpo-ebelp.
+  DATA: ent_retco(1),
+ent_screen(1).
+
+
+  nast-objky = r_ekko-ebeln.
+  LOOP AT i_detalle.
+    ebelp3-low = i_detalle-ebelp.
+    ebelp3-sign = 'I'.
+    ebelp3-option = 'EQ'.
+    APPEND ebelp3.
+  ENDLOOP.
+
+  EXPORT ebelp3 TO MEMORY ID 'ZAUT'.
+
+
+  PERFORM impresionaut2(zeban3) USING ent_retco ent_screen.
+
+
+ENDFORM.                    " IMPRESION_AUT
+*&---------------------------------------------------------------------*
+*&      Form  IMPRESION_NEW
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM impresion_new .
+  RANGES: ebelp3 FOR ekpo-ebelp.
+  DATA:BEGIN OF t_a016 OCCURS 0.
+          INCLUDE STRUCTURE a016.
+  DATA:END OF t_a016.
+  DATA:BEGIN OF t_ebelp OCCURS 0.
+          INCLUDE STRUCTURE ekpo.
+  DATA:END OF t_ebelp.
+  DATA: archi LIKE vn_t685b-tdarmod.
+  DATA: ent_retco(1),
+ent_screen(1).
+  DATA: BEGIN OF ver OCCURS 0.
+  DATA: revno LIKE ekko-revno.
+  DATA: END OF ver.
+  indice = 0.
+  nast-objky = r_ekko-ebeln.
+
+  REFRESH t_a016.
+  REFRESH t_ebelp.
+  LOOP AT i_detalle.
+    t_a016-evrtn = i_detalle-ebeln.
+    t_a016-evrtp = i_detalle-ebelp.
+    t_a016-datab = i_detalle-datab.
+    t_a016-datbi = i_detalle-datbi.
+    t_a016-knumh = i_detalle-knumh.
+    APPEND t_a016.
+    MOVE-CORRESPONDING i_detalle TO t_ebelp.
+    APPEND t_ebelp.
+  ENDLOOP.
+*solo se deberia imprimir de una sola versión
+
+  DELETE ADJACENT DUPLICATES FROM t_ebelp.
+
+*llamamos a la funcion de impresion , pasandole las posiciones a
+*imprimir.
+  CALL FUNCTION 'ZBAPI_PO_DISPLAY'
+    EXPORTING
+      ebeln                    = r_ekko-ebeln
+*      revno                    = i_detallelinea-revno
+      tcode                    = 'PDF'
+      nofirmas                 = nofirmas
+      updnast                  = 'X'
+      archi                    =  archi
+*  IMPORTING
+*    E_EKKO                   =
+ TABLES
+   t_ebelp                  = t_ebelp
+   t_a016                   = t_a016.
+
+ENDFORM.                    " IMPRESION_NEW
+*&---------------------------------------------------------------------*
+*&      Form  BUSCAR_PROYECTO
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM buscar_proyecto .
+  DATA: clavet LIKE thead-tdid.
+  DATA: namet LIKE thead-tdname.
+  DATA: objetot LIKE thead-tdobject.
+  DATA: idiomat LIKE sy-langu.
+  DATA: w_eban LIKE eban,
+        w_zpuautp LIKE zpuautp,
+        w_konh LIKE konh.
+  DATA: d_proyecto_aux1 LIKE zxekko-proyecto,
+        d_proyecto_aux2 LIKE zxekko-proyecto.
+
+  DATA:BEGIN OF linest OCCURS 0.
+          INCLUDE STRUCTURE tline.
+  DATA:END OF linest.
+
+  CLEAR i_linea-prdha.
+* Primero vemos si en el texto de cabecera tenemos el proyecto
+  IF r_ekko-bstyp = 'L'.
+    clavet = 'L10'.
+  ELSE.
+    clavet = 'F10'.
+  ENDIF.
+
+  namet = r_ekko-ebeln.
+  objetot = 'EKKO'.
+  idiomat = r_ekko-spras.
+  PERFORM leetexto TABLES linest
+                   USING clavet namet objetot idiomat.
+  IF sy-subrc = 0.
+    READ TABLE linest INDEX 1.
+    IF sy-subrc = 0.
+      i_linea-prdha = linest-tdline.
+    ENDIF.
+  ENDIF.
+* Si no tiene texto, lo buscamos de la EBAN
+  IF i_linea-prdha IS INITIAL.
+    SELECT  * FROM konh INTO w_konh
+      FOR ALL ENTRIES IN i_condiciones
+      WHERE kappl = 'M'
+        AND knumh = i_condiciones-knumh
+        AND kappl = 'M'
+        AND kschl = 'ZPB0'.
+    ENDSELECT.
+    SELECT * FROM eban INTO w_eban
+      WHERE banfn = w_konh-banfn
+        AND bnfpo = w_konh-bnfpo.
+      IF sy-subrc = 0.
+        SELECT SINGLE *
+          FROM zpuautp INTO w_zpuautp
+          WHERE zzproyecto = w_eban-zzproyecto.
+
+        IF d_proyecto_aux1 IS INITIAL.
+          CONCATENATE w_eban-zzproyecto '-' w_zpuautp-post1 INTO
+          d_proyecto_aux1.
+        ELSE.
+          CONCATENATE w_eban-zzproyecto '-' w_zpuautp-post1 INTO
+          d_proyecto_aux2.
+          "Si hay proyectos distintos en el mismo pedido
+          IF d_proyecto_aux1 <> d_proyecto_aux2.
+            CLEAR d_proyecto_aux1.
+            EXIT.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+    ENDSELECT.
+    MOVE d_proyecto_aux1 TO i_linea-prdha.
+  ENDIF.
+ENDFORM.                    " BUSCAR_PROYECTO
+*&---------------------------------------------------------------------*
+*&      Form  LEETEXTO
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM leetexto  TABLES linest STRUCTURE tline
+              USING p_clavet p_namet p_objetot p_idiomat.
+
+  REFRESH linest.
+  CLEAR linest.
+  CALL FUNCTION 'READ_TEXT'
+    EXPORTING
+      id       = p_clavet
+      language = p_idiomat
+      name     = p_namet
+      object   = p_objetot
+    TABLES
+      lines    = linest
+    EXCEPTIONS
+                 id
+                 language
+                 name
+                 not_found
+                 object
+                 reference_check
+                 wrong_access_to_archive.
+
+
+  .
+ENDFORM.                    " LEETEXTO
+*&---------------------------------------------------------------------*
+*& Form F_AUTH_CHECK
+*&---------------------------------------------------------------------*
+FORM f_auth_check.
+
+  DATA: lt_bukrs TYPE STANDARD TABLE OF t001-bukrs,
+        lv_bukrs TYPE t001-bukrs.
+
+  IF p_ebeln[] IS INITIAL.
+    MESSAGE 'Please enter Purchasing Document' TYPE 'E'.
+  ENDIF.
+
+* A. Company Code authorization from PO header
+
+  SELECT DISTINCT bukrs
+    FROM ekko
+    INTO TABLE @lt_bukrs
+    WHERE ebeln IN @p_ebeln
+      AND loekz = @space.
+
+  IF lt_bukrs IS INITIAL.
+    MESSAGE 'No valid Purchasing Document found' TYPE 'E'.
+  ENDIF.
+
+  LOOP AT lt_bukrs INTO lv_bukrs.
+
+    AUTHORITY-CHECK OBJECT 'ZSD_WERKS'
+      ID 'BUKRS' FIELD lv_bukrs
+      ID 'ACTVT' FIELD '03'.
+
+    IF sy-subrc <> 0.
+      MESSAGE e398(00) WITH
+        'No authorization for Company Code' lv_bukrs.
+    ENDIF.
+
+  ENDLOOP.
+
+* B. Plant-based Company Code authorization
+
+  SELECT DISTINCT b~werks, c~bukrs
+    FROM ekko AS a
+    INNER JOIN ekpo AS b
+      ON a~ebeln = b~ebeln
+    LEFT OUTER JOIN zenhtable AS c
+      ON b~werks = c~werks
+    WHERE a~ebeln IN @p_ebeln
+      AND a~loekz = @space
+      AND b~loekz = @space
+      AND b~werks <> @space
+    INTO TABLE @DATA(lt_auth).
+
+  LOOP AT lt_auth INTO DATA(ls_auth).
+
+    IF ls_auth-bukrs IS INITIAL.
+      MESSAGE e398(00) WITH
+        'Company Code not maintained for Plant'
+        ls_auth-werks.
+    ENDIF.
+
+    AUTHORITY-CHECK OBJECT 'ZSD_WERKS'
+      ID 'BUKRS' FIELD ls_auth-bukrs
+      ID 'ACTVT' FIELD '03'.
+
+    IF sy-subrc <> 0.
+      MESSAGE e398(00) WITH
+        'No authorization for Company Code'
+        ls_auth-bukrs.
+    ENDIF.
+
+  ENDLOOP.
+
+ENDFORM.
