@@ -1,0 +1,472 @@
+*&---------------------------------------------------------------------*
+*& Report  ZPUAUTCO                                                    *
+*&                                                                     *
+*& Descripcion: List of user authorizations for changing purchase      *
+*&  prices by product family
+*& Date: 17/07/2026                                                   *
+*&                                                                     *
+*&---------------------------------------------------------------------*
+REPORT zpuautco LINE-SIZE 90 LINE-COUNT 90(0) MESSAGE-ID zc
+              NO STANDARD PAGE HEADING.
+************************************************************************
+*Definición de tablas del sistema
+************************************************************************
+TABLES :zpuaut, "Autorizaciones Usuario según Centro y Familia Producto
+        t001w,                         "Tabla de Centros de Trabajo
+        zpsterr,
+        t026z,
+        t024e,
+        usr02,                         "Datos logon de usuario
+        usr21,
+        adrp,
+        zpuautcov,
+        usr03,                         "Datos de usuario
+        t023t,   "Descripciones de Familia de Productos.
+        t023.                          "Familias de productos
+
+TYPE-POOLS kkblo .
+TYPE-POOLS:
+  slis.
+
+DATA: is_u_layout TYPE slis_layout_alv.
+DATA: s_grid_settings TYPE lvc_s_glay,
+      titletext       TYPE lvc_title.
+DATA: ct_fieldcat TYPE slis_t_fieldcat_alv.
+DATA: l_variant        TYPE disvariant.
+**********************************************************************
+*Definición de constantes
+************************************************************************
+CONSTANTS :  c_familias(1) VALUE '*'.
+************************************************************************
+*Definición de variables
+************************************************************************
+DATA :d_werks      LIKE zpuaut-zwerks,
+      d_zpster     LIKE zpuaut-zpster,
+      d_ekorg      LIKE zpuaut-ekorg,
+      d_begru      LIKE zpuaut-begru,
+      d_matkl1     LIKE zpuaut-zmatkl,
+      d_matkl2     LIKE zpuaut-zmatkl,
+      d_matkl3     LIKE zpuaut-zmatkl,
+      d_bname      LIKE zpuaut-zbname,
+      d_pagina(10).
+DATA: uno(1).
+
+
+************************************************************************
+*Definición de tablas internas
+************************************************************************
+*Tabla interna con los datos del listado a mostrar
+DATA: BEGIN OF i_listado OCCURS 0.
+DATA: xselp(1).
+INCLUDE STRUCTURE zpuautcov.
+DATA: END OF i_listado.
+DATA: BEGIN OF i_listadoold OCCURS 0.
+DATA: xselp(1).
+INCLUDE STRUCTURE zpuautcov.
+DATA: END OF i_listadoold.
+
+*---------------------------------------------------------------------*
+*DEFINICIÓN DE PANTALLA DE SELECCIÓN
+*----------------------------------------------------------------------*
+SELECTION-SCREEN: BEGIN OF BLOCK marco WITH FRAME TITLE TEXT-001.
+  SELECTION-SCREEN: SKIP.
+  SELECT-OPTIONS: rol FOR zpuaut-zclase.
+  SELECTION-SCREEN: SKIP.
+  SELECT-OPTIONS:  begru  FOR zpuaut-begru.
+  SELECT-OPTIONS: famili FOR zpuaut-zmatkl MATCHCODE OBJECT h_t023.
+  SELECTION-SCREEN: SKIP.
+*ELECT-OPTIONS:SPART FOR ZPUAUT-SPART.
+  SELECT-OPTIONS: zpster FOR zpuaut-zpster.
+  SELECT-OPTIONS: ekorg FOR  zpuaut-ekorg.
+  SELECT-OPTIONS: centro FOR zpuaut-zwerks MATCHCODE OBJECT zwks.
+  SELECTION-SCREEN: SKIP.
+  SELECT-OPTIONS: usuari FOR zpuautcov-zbname.
+  SELECT-OPTIONS: comenta FOR zpuaut-comentario.
+  SELECTION-SCREEN: SKIP.
+  SELECTION-SCREEN: BEGIN OF BLOCK marco1 WITH FRAME TITLE TEXT-101.
+    PARAMETERS: dis RADIOBUTTON GROUP g1 DEFAULT 'X'.
+    PARAMETERS: act RADIOBUTTON GROUP g1.
+
+  SELECTION-SCREEN: END OF BLOCK marco1.
+
+SELECTION-SCREEN: END OF BLOCK marco.
+************************************************************************
+
+*                  LOGICA DEL PROGRAMA
+
+************************************************************************
+*----------------------------------------------------------------------*
+* VALIDACIONES DE PARAMETROS
+*----------------------------------------------------------------------*
+AT SELECTION-SCREEN.
+
+  SELECT SINGLE * FROM zpuaut WHERE zbname = sy-uname AND ( zclase = '00' OR zclase = 'SI' ).
+  IF sy-subrc <> 0.
+    IF act = 'X'.
+      MESSAGE e046.
+    ENDIF.
+  ENDIF.
+  SELECT SINGLE * FROM zpuaut
+                WHERE zwerks IN centro
+                 AND  zmatkl IN famili
+                AND   zbname IN usuari
+                  AND begru IN begru
+                 AND  zpster IN zpster
+                  AND ekorg IN ekorg
+                  AND zclase IN rol
+*                   and SPART in SPART
+                  AND comentario IN comenta.
+
+
+  IF sy-subrc <> 0.
+    MESSAGE e011.
+  ENDIF.
+
+
+
+*----------------------------------------------------------------------*
+* INICIALIZACION ANTES DE PEDIR LOS PARAMETROS
+*----------------------------------------------------------------------*
+INITIALIZATION.
+*----------------------------------------------------------------------*
+* START-OF-SELECTION
+*----------------------------------------------------------------------*
+START-OF-SELECTION.
+  PERFORM seleccion.
+  PERFORM impresion_listado.
+*----------------------------------------------------------------------*
+* TOP-OF-PAGE
+*----------------------------------------------------------------------*
+*TOP-OF-PAGE.
+*  PERFORM CABECERA.
+*----------------------------------------------------------------------*
+* FORMS - SUBRUTINAS
+*----------------------------------------------------------------------*
+*&---------------------------------------------------------------------*
+*&      Form  DESCRIPCIONES
+*&---------------------------------------------------------------------*
+*     Tomamos descripciones de la familia de productos y de usuarios  *
+*----------------------------------------------------------------------*
+FORM descripciones.
+  LOOP AT i_listado.
+    SELECT SINGLE * FROM t023t WHERE spras = sy-langu
+                               AND matkl = i_listado-zmatkl.
+    IF sy-subrc = 0.
+      MOVE t023t-wgbez60 TO i_listado-wgbez60.
+      MODIFY i_listado.
+    ENDIF.
+
+    SELECT SINGLE * FROM zpsterr WHERE zpster = i_listado-zpster.
+    IF sy-subrc = 0.
+      i_listado-zpsdesc = zpsterr-zpsdesc.
+    ELSE.
+      i_listado-zpsdesc = TEXT-010.
+
+    ENDIF.
+    SELECT SINGLE * FROM t024e WHERE ekorg = i_listado-ekorg.
+    IF sy-subrc = 0.
+      i_listado-ekotx = t024e-ekotx.
+    ELSE.
+      IF i_listado-ekorg = '*'.
+        i_listado-ekotx = TEXT-011.
+      ELSE.
+        i_listado-ekotx = TEXT-014.
+
+      ENDIF.
+
+    ENDIF.
+    SELECT SINGLE * FROM t001w WHERE werks = i_listado-zwerks.
+    IF sy-subrc = 0.
+      i_listado-name = t001w-name1.
+    ELSE.
+      IF i_listado-zwerks = '*'.
+        i_listado-name = TEXT-013.
+      ELSE.
+        i_listado-name = TEXT-014.
+      ENDIF.
+    ENDIF.
+    IF i_listado-name1 = space.
+      SELECT SINGLE * FROM usr21 WHERE bname = i_listado-zbname.
+      IF sy-subrc = 0.
+        SELECT SINGLE * FROM adrp WHERE persnumber = usr21-persnumber.
+        IF sy-subrc = 0.
+          i_listado-name1 = adrp-name_text.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+*numero de empleado
+
+    MODIFY i_listado.
+  ENDLOOP.
+
+ENDFORM.                               " DESCRIPCIONES
+*&---------------------------------------------------------------------*
+*&      Form  CABECERA
+*&---------------------------------------------------------------------*
+*     Cabecera del listado de autorizaciones                           *
+*----------------------------------------------------------------------*
+*FORM CABECERA.
+*  MOVE SY-PAGNO TO D_PAGINA.
+*  CONCATENATE TEXT-004 D_PAGINA+7(2) INTO D_PAGINA SEPARATED BY SPACE.
+*  WRITE: 2 TEXT-002, 62 TEXT-003, 69 SY-DATUM, 81 D_PAGINA.
+*  ULINE.
+*  SKIP.
+*  WRITE : /4 TEXT-005, 13 TEXT-006, 27 TEXT-007,
+*                       48 TEXT-008, 70 TEXT-009.
+*  NEW-LINE.
+*  ULINE AT 4(6).
+*  ULINE AT 12(9).
+**  ULINE AT 24(20).
+*  ULINE AT 46(12).
+*  ULINE AT 60(35).
+*ENDFORM.                               " CABECERA
+*&---------------------------------------------------------------------*
+*&      Form  IMPRESION_LISTADO
+*&---------------------------------------------------------------------*
+*      Impresión de la linea de detalle                                *
+*----------------------------------------------------------------------*
+
+
+FORM impresion_listado.
+*ALV
+  is_u_layout-box_fieldname     = 'XSELP'.
+  is_u_layout-zebra             = 'X'.
+  is_u_layout-group_change_edit = 'X'.
+*  is_U_layout-ctab_fname = 'CELLCOLORS'.
+  IF act = 'X'.
+    is_U_layout-group_change_edit = 'X'.
+  ENDIF.
+  is_u_layout-info_fieldname    = 'COLOR'.
+  s_grid_settings-coll_end_l = 'X'.
+
+  PERFORM campos TABLES ct_fieldcat.
+
+  DATA lv_grid_title TYPE lvc_title.
+
+  lv_grid_title = TEXT-002.
+
+  CALL FUNCTION 'REUSE_ALV_GRID_DISPLAY'
+    EXPORTING
+      i_bypassing_buffer       = 'X'
+      i_buffer_active          = 'X'
+      i_callback_pf_status_set = 'STATUS'
+      i_callback_user_command  = 'DETALLES'
+      i_callback_program       = sy-repid
+*     I_CALLBACK_TOP_OF_PAGE   = 'TOP_OF_PAGE'
+      i_structure_name         = 'ZPUAUTCOV'
+      i_grid_title             = lv_grid_title "TEXT-002
+      i_grid_settings          = s_grid_settings
+      is_layout                = is_u_layout
+      it_fieldcat              = ct_fieldcat
+      i_default                = 'X'
+      i_save                   = 'A'
+      is_variant               = l_variant
+    TABLES
+      t_outtab                 = i_listado.
+
+
+*************************
+*  LOOP AT I_LISTADO.
+*    WRITE: 4 I_LISTADO-ZWERKS, 12 I_LISTADO-ZMATKL, 24 I_LISTADO-WGBEZ,
+*           46 I_LISTADO-ZBNAME, 60 I_LISTADO-NAME1.
+*    SKIP.
+*  ENDLOOP.
+ENDFORM.                               " IMPRESION_LISTADO
+*PERFORM DONDE SE DEFINE ES STATUS
+FORM status USING ftip_excl TYPE kkblo_t_extab .
+  IF act = 'X'.
+    SET PF-STATUS 'STANDARD_FULLSCREEN'.
+  ELSE.
+    SET PF-STATUS 'STANDARD_FULLSCREEN2'.
+  ENDIF.
+ENDFORM.                    "STATUS
+
+******************************************
+FORM detalles USING r_ucomm LIKE sy-ucomm
+                    rs_selfield TYPE slis_selfield.
+  PERFORM validar.
+  IF r_ucomm = '&DATA_SAVE'.
+    LOOP AT i_listado WHERE zbname <> space.
+      READ TABLE i_listadoold WITH KEY  clave = i_listado-clave.
+      IF sy-subrc = 0.
+
+        DELETE FROM zpuaut WHERE      begru  = I_listadoold-begru
+                                AND   zmatkl = I_listadoold-zmatkl
+                                AND   zpster = I_listadoold-zpster
+                                AND   ekorg  = I_listadoold-ekorg
+                                AND   zwerks = I_listadoold-zwerks
+                                AND   zbname = I_listadoold-zbname
+                                AND   zclase = I_listadoold-zclase.
+*                               and   spart  = i_listadoold-spart.
+      ENDIF.
+
+      MOVE-CORRESPONDING i_listado TO zpuaut.
+      MODIFY zpuaut.
+    ENDLOOP.
+    uno = 1.
+    rs_selfield-refresh    = 'X'.
+    rs_selfield-col_stable = 'X'.
+    rs_selfield-row_stable = 'X'.
+
+
+    PERFORM seleccion.
+
+  ENDIF.
+
+*borrar
+  IF r_ucomm = 'DELE'.
+    LOOP AT i_listado  WHERE xselp = 'X'.
+      READ TABLE i_listadoold WITH KEY  clave = i_listado-clave.
+      IF sy-subrc = 0.
+        DELETE FROM zpuaut WHERE              begru  = I_listadoold-begru
+                                        AND   zmatkl = I_listadoold-zmatkl
+                                        AND   zpster = I_listadoold-zpster
+                                        AND   ekorg  = I_listadoold-ekorg
+                                        AND   zwerks = I_listadoold-zwerks
+                                        AND   zbname = I_listadoold-zbname
+                                        AND   zclase = I_listadoold-zclase.
+*                                       and   spart  = i_listadoold-spart.
+
+      ENDIF.
+*
+    ENDLOOP.
+    uno = 1.
+    rs_selfield-refresh    = 'X'.
+    rs_selfield-col_stable = 'X'.
+    rs_selfield-row_stable = 'X'.
+
+
+    PERFORM seleccion.
+  ENDIF.
+
+*REFRESCO
+  IF r_ucomm = 'OTRA'.
+    REFRESH I_listado.
+    CLEAR i_listado.
+    rs_selfield-refresh    = 'X'.
+    rs_selfield-col_stable = 'X'.
+    rs_selfield-row_stable = 'X'.
+
+    uno = 1.
+    PERFORM seleccion.
+  ENDIF.
+  IF r_ucomm = 'MAS'.
+    rs_selfield-refresh    = 'X'.
+    rs_selfield-col_stable = 'X'.
+    rs_selfield-row_stable = 'X'.
+
+    uno = 1.
+    DO 10 TIMES.
+      CLEAR i_listado.
+      APPEND i_listado.
+    ENDDO.
+    SORT i_listado.
+*    perform seleccion.
+  ENDIF.
+
+
+ENDFORM.                    "DETALLES
+*&---------------------------------------------------------------------*
+*&      Form  seleccion
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+FORM seleccion.
+  REFRESH i_listado.
+  REFRESH i_listadoold.
+  SELECT * FROM zpuaut INTO CORRESPONDING FIELDS OF TABLE i_listado
+                  WHERE zwerks IN centro
+                   AND  zmatkl IN famili
+                  AND   zbname IN usuari
+                    AND begru IN begru
+                   AND  zpster IN zpster
+                    AND ekorg IN ekorg
+                    AND zclase IN rol
+*                   and SPART in SPART
+                    AND comentario IN comenta.
+
+
+*NOS GUARDAMOS LA SELECCIÓN PARA ASI LUEGO VER SI ES ALTA BAJA O MODFICACION
+  LOOP AT i_listado.
+    i_listado-clave = sy-tabix.
+    i_listadoOLD =  i_listado.
+    MODIFY i_listado.
+    APPEND i_listadoold.
+  ENDLOOP.
+
+
+
+  PERFORM descripciones.
+
+ENDFORM.                    "seleccion
+*&---------------------------------------------------------------------*
+*&      Form  CAMPOS
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_CT_FIELDCAT  text
+*----------------------------------------------------------------------*
+FORM campos  TABLES  ct_fieldcat TYPE slis_t_fieldcat_alv.
+
+
+  is_u_layout-box_fieldname     = 'XSELP'.
+
+  is_u_layout-info_fieldname    = 'COLOR'.
+  s_grid_settings-coll_end_l = 'X'.
+  CALL FUNCTION 'REUSE_ALV_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_program_name     = 'ZPUAUTCO'
+      i_internal_tabname = 'I_LISTADO'
+      i_structure_name   = 'ZPUAUTCOV'
+    CHANGING
+      ct_fieldcat        = ct_fieldcat[].
+  IF act = 'X'.
+    LOOP AT ct_fieldcat.
+      IF ct_fieldcat-fieldname   <> 'WGBEZ60' AND
+      ct_fieldcat-fieldname   <> 'ZPSDESC'    AND
+      ct_fieldcat-fieldname   <> 'EKOTX'      AND
+      ct_fieldcat-fieldname   <> 'NAME'.
+
+
+        ct_fieldcat-edit = 'X'.
+        MODIFY ct_fieldcat.
+      ENDIF.
+    ENDLOOP.
+  ENDIF.
+
+
+ENDFORM.                    " CAMPOS
+*&---------------------------------------------------------------------*
+*&      Form  VALIDAR
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM validar .
+  LOOP AT i_listado.
+    IF i_listado-zwerks <> space AND i_listado-zwerks <> '*'.
+      SELECT SINGLE * FROM t001w WHERE werks = i_listado-zwerks.
+      IF sy-subrc = 0.
+        i_listado-ekorg = t001w-ekorg.
+      ENDIF.
+    ENDIF.
+
+    IF i_listado-ekorg <> space AND i_listado-ekorg <> '*'.
+      SELECT SINGLE * FROM t026z WHERE ekorg = i_listado-ekorg.
+      IF sy-subrc = 0.
+        i_listado-zpster = t026z-eksgb.
+      ENDIF.
+    ENDIF.
+
+    IF i_listado-zmatkl <> space.
+      SELECT SINGLE * FROM t023 WHERE matkl = i_listado-zmatkl.
+      IF sy-subrc = 0.
+        i_listado-begru = t023-begru.
+      ENDIF.
+    ENDIF.
+    MODIFY i_listado.
+  ENDLOOP.
+
+ENDFORM.                    " VALIDAR
