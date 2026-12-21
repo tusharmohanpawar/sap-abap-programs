@@ -1,0 +1,5025 @@
+*&---------------------------------------------------------------------*
+*& Report ZASSIGN_SHOPFLOOR_REP
+*&---------------------------------------------------------------------*
+*&
+*&---------------------------------------------------------------------*
+*&*--------------------------------------------------------------------*
+*&*--------------------------------------------------------------------*
+*&    (C)   P R I M U S  TECHSYSTEMS PVT. LTD.
+*&*--------------------------------------------------------------------*
+*& CLIENT           : Sriram Piston
+*& REPORT           : ZSDC000040
+*& DESCRIPTION      : Detailed invoice report
+*& DEVLOPER NAME    : Deepak Wable
+*& FUNCTIONAL NAME  : Sonali Chavale
+*& DATE             : 12/06/2026
+*& TCODE            :
+*&*--------------------------------------------------------------------*
+
+REPORT zsdc000040 LINE-SIZE 255 LINE-COUNT 65(0) MESSAGE-ID zc
+                                              NO STANDARD PAGE HEADING.
+
+TYPE-POOLS : icon.
+
+INCLUDE zsdc000040_top.
+
+INCLUDE zinbatch.
+
+INCLUDE zsdc000040_sel.
+
+
+
+*----------------------------------------------------------------------
+* Start-of-selection
+* ---------------------------------------------------------------------
+START-OF-SELECTION.
+* Begin of material wildcard enhancement - Tushar
+  PERFORM f_expand_matnr_wildcards CHANGING s_matnr[].
+* End of material wildcard enhancement - Tushar
+  DEFINE fkart.
+    s_fkart-sign = 'I'.
+    s_fkart-option = 'EQ'.
+    s_fkart-low = &1.
+    APPEND s_fkart.
+  END-OF-DEFINITION.
+*  correo = 'X'.
+* ABG WSFIN-430 17.12.2025
+  IF p_retro = 'X'.
+* Borramos el filtro de s_fkart y meto los retrobilling
+    REFRESH s_fkart.
+    fkart 'BP'.
+    fkart 'BN'.
+    fkart 'ZBP'.
+    fkart 'ZBN'.
+  ENDIF.
+
+* ABG WSFIN-430 17.12.2025
+* >>> Plant authorization (applies to both report modes) "Added by Awais
+*  PERFORM f_auth_restrict_plants. "Added by Awais
+
+  IF p_output = 'X' OR p_posted = 'X'.
+    PERFORM seleccionar_datos2.
+    PERFORM f_print_report_alv_2.
+  ELSE.
+
+    PERFORM seleccionar_datos.
+
+
+
+    PERFORM guardar_datos.
+    PERFORM solicitud_rejections.
+*Mod Javi Arce.Dic09.SDR412-Añadir check Fact.Electrónica en ZSE50
+    IF p_facte IS NOT INITIAL.
+      PERFORM f_check_factura_e.
+    ENDIF.
+* Inc 429205 para ver el status de las facturas ABG
+    PERFORM status_factura.
+    PERFORM aditional_header_text.
+* Fin Inc 429205 ABG
+    IF correo NE space AND  p_vfrb = 'X'.
+      PERFORM mandar_correo.
+    ELSE.
+*End Mod Javi Arce.Dic09.
+      IF p_facte IS INITIAL.
+        PERFORM listado_interactivo.
+      ELSE.  "listado  EDI /invoic
+        PERFORM listado_edi.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+*&---------------------------------------------------------------------*
+*&      Form  MOVER_CAMPOS_VRPMA
+*&---------------------------------------------------------------------*
+FORM mover_campos_vrpma USING p_vbpa TYPE tab_vbpa.
+  DATA: ls_vbpa TYPE vbpa.
+  "Se especificó material
+
+  i_facturas-respons = vrpma-kunnr.
+  i_facturas-factura = vrpma-vbeln.
+  i_facturas-fecha = vrpma-fkdat.
+  i_facturas-organiz = vrpma-vkorg.
+  i_facturas-solicit = vrpma-kunag.
+  i_facturas-respons = vrpma-kunnr.
+
+* ADD SHIP-TO
+  READ TABLE p_vbpa INTO ls_vbpa WITH KEY vbeln = i_facturas-factura.
+  IF sy-subrc EQ 0.
+    i_facturas-kunwe = ls_vbpa-kunnr.
+  ENDIF.
+
+ENDFORM.                    "MOVER_CAMPOS_VRPMA
+*&---------------------------------------------------------------------*
+*&      Form  MOVER_CAMPOS_VRKPA
+*&---------------------------------------------------------------------*
+FORM mover_campos_vrkpa.
+
+  "Se especificó cliente
+
+*  i_facturas-solicit = vrkpa-kunag.
+  i_facturas-respons = vrkpa-kunnr.
+  i_facturas-desfac  =   vrkpa-adrnr_rg.
+  i_facturas-factura = vrkpa-vbeln.
+  i_facturas-fecha = vrkpa-fkdat.
+  i_facturas-organiz = vrkpa-vkorg.
+*INI - FA CSDPASAPD-764 04/03/2024
+*  i_facturas-solicit = vrkpa-kunag.
+*  i_facturas-solicit = vrkpa-kunde.
+*FIN FA CSDPASAPD-764 04/03/2024
+
+*INSERT DGANEDV01 26.03.2024 16:55:21 CSDPASAPD-1140
+
+  "SOLICITANTE => VRKPA-KUNAG
+  "KOUNDE = INTERLOCUTOR NO SOLICITANTE
+  i_facturas-solicit = vrkpa-kunag.
+
+
+*FIN INSERT DGANEDV01 26.03.2024 16:55:21 CSDPASAPD-1140
+
+ENDFORM.                    "MOVER_CAMPOS_VRKPA
+*&---------------------------------------------------------------------*
+*&      Form  MOVER_CAMPOS
+*&---------------------------------------------------------------------*
+FORM mover_campos.
+  sy-subrc = 0.
+
+* Si viene de la lectura de VBRK no necesitamos volver a leerlo.
+  IF vbrk-vbeln = space.
+    CLEAR vbrk.
+
+    SELECT SINGLE waerk fkart zterm land1 bukrs fkdat
+                  sfakn fksto vbtyp kalsm ktgrd rfbsk
+                  erdat inco1 inco2 knumv xblnr kurrf
+                  ernam stceg
+               INTO
+           (i_facturas-waerk, i_facturas-fkart,
+            i_facturas-zterm, i_facturas-land1,
+            vbrk-bukrs, vbrk-fkdat,
+            i_facturas-sfakn, i_facturas-fksto, vbrk-vbtyp,
+            vbrk-kalsm, i_facturas-ktgrd, vbrk-rfbsk, i_facturas-erdat,
+            i_facturas-inco1, i_facturas-inco2, i_facturas-knumv,
+            i_facturas-xblnr, i_facturas-kurrf, i_facturas-ernam, i_facturas-stceg ) "*WSDEVERP-1649 XAD003 20.01.2025 nuevas columnas
+           FROM vbrk WHERE vbeln = i_facturas-factura
+                       AND erdat IN s_erdat
+* WSBUP-956
+                       AND xblnr IN s_xblnr.
+* WSBUP-956
+  ENDIF.
+
+  IF sy-subrc = 0.
+
+* Buscamos el nombre del solicitante.
+* Modif. NC - miramos si es un cliente VARIOS. 19/01/09
+*    IF i_facturas-solicit < '0000099000'.
+
+    IF i_facturas-solicit >= '0000099000' AND i_facturas-solicit <= '0000099999'.
+      CLEAR vbpa-adrnr.
+      SELECT SINGLE adrnr FROM vbpa INTO vbpa-adrnr
+                           WHERE vbeln = i_facturas-factura
+                            AND posnr = '000000'
+                            AND parvw = 'AG'
+                            AND  kunnr = i_facturas-solicit.
+      IF sy-subrc = 0.
+        PERFORM obtener_name1 USING vbpa-adrnr
+                                    i_facturas-name1.
+      ENDIF.
+    ELSE.
+      CLEAR lt_kna1_knvv.
+      READ TABLE lt_kna1_knvv WITH KEY vkorg = i_facturas-organiz
+                                       kunnr = i_facturas-solicit.
+
+      IF sy-subrc NE 0.
+
+        SELECT SINGLE name1 regio stcd3 land1 FROM kna1
+            INTO (lt_kna1_knvv-name1, lt_kna1_knvv-regio, lt_kna1_knvv-stcd3,
+                  lt_kna1_knvv-land2)
+               WHERE kunnr = i_facturas-solicit.
+
+        SELECT SINGLE eikto FROM knvv INTO lt_kna1_knvv-eikto
+                             WHERE vkorg = i_facturas-organiz
+                               AND vtweg = 'ZA'
+                               AND vtweg = 'SA'.
+        SELECT SINGLE bezei FROM t005u INTO lt_kna1_knvv-bezei
+                          WHERE land1 = lt_kna1_knvv-land2
+                          AND   bland = lt_kna1_knvv-regio
+                          AND   spras = sy-langu.
+        lt_kna1_knvv-vkorg = i_facturas-organiz.
+        lt_kna1_knvv-kunnr = i_facturas-solicit.
+        APPEND lt_kna1_knvv.
+
+      ENDIF.
+      i_facturas-name1 = lt_kna1_knvv-name1.
+      i_facturas-regio = lt_kna1_knvv-regio.
+      i_facturas-stcd3 = lt_kna1_knvv-stcd3.
+      i_facturas-eikto = lt_kna1_knvv-eikto.
+      i_facturas-bezei = lt_kna1_knvv-bezei.
+
+*    ELSE.
+*      CLEAR vbpa-adrnr.
+*      SELECT SINGLE adrnr FROM vbpa INTO vbpa-adrnr
+*                           WHERE vbeln = i_facturas-factura
+*                            AND posnr = '000000'
+*                            AND parvw = 'AG'
+*                            AND  kunnr = i_facturas-solicit.
+*      IF sy-subrc = 0.
+*        PERFORM obtener_name1 USING vbpa-adrnr
+*                                    i_facturas-name1.
+*      ENDIF.
+    ENDIF.
+* Fin modif NC-  19/01/09
+
+    CLEAR vbrp.
+    SELECT * FROM vbrp WHERE vbeln = i_facturas-factura
+                         AND matnr IN s_matnr
+* Modificacion NC - 19/05/08.... centro.
+                         AND werks IN s_werks
+*------------WSDEVERP-1773----------31/03/2025---------
+                         AND vgbel IN s_vgbel.
+*------------WSDEVERP-1773----------31/03/2025-----fin----
+      IF vbrk-rfbsk = 'C'.
+        PERFORM  obtener_datos_financieros.
+      ELSE.
+        CLEAR:
+         i_facturas-bukrs,
+         i_facturas-gjahr,
+         i_facturas-hkont,
+         i_facturas-belnr.
+        i_facturas-bukrs = vbrk-bukrs.
+        i_facturas-gjahr = vbrk-fkdat(4).
+      ENDIF.
+
+      i_facturas-aubel = vbrp-aubel.
+      i_facturas-vgbel = vbrp-vgbel.
+      i_facturas-vgpos = vbrp-vgpos.
+      i_facturas-aupos = vbrp-aupos.
+      i_facturas-posnr = vbrp-posnr.
+      i_facturas-fkimg = vbrp-fkimg.
+      i_facturas-vrkme = vbrp-vrkme.
+      i_facturas-netwr = vbrp-netwr.
+      i_facturas-matnr = vbrp-matnr.
+      i_facturas-arktx = vbrp-arktx.
+      i_facturas-vgbel = vbrp-vgbel.
+      i_facturas-vgpos = vbrp-vgpos.
+      i_facturas-aubel = vbrp-aubel.
+      i_facturas-aupos = vbrp-aupos.
+      i_facturas-ktgrm = vbrp-ktgrm.
+      i_facturas-taxm1 = vbrp-taxm1.
+      i_facturas-mwsbp = vbrp-mwsbp.
+      i_facturas-ntgew = vbrp-ntgew.
+      i_facturas-gewei = vbrp-gewei.
+      i_facturas-aufnr = vbrp-aufnr.
+      i_facturas-wavwr = vbrp-wavwr.
+      i_facturas-kdgrp = vbrk-kdgrp.
+      IF vbrk-stceg IS NOT INITIAL.
+        i_facturas-stceg = vbrk-stceg.
+      ENDIF.
+* PS 75453 - Centro a nivel de posicion de fra.
+      i_facturas-werks = vbrp-werks.
+      IF vbrk-vbtyp CA 'ON'.
+        i_facturas-netwr = i_facturas-netwr * ( -1 ).
+      ENDIF.
+* ABG Inc 531816 Vamos a buscar los campos GRN
+      DATA: w_zsdgrn LIKE zsdgrn.
+      CLEAR: w_zsdgrn, i_facturas-zgrndate, i_facturas-zgrnno.
+      DATA : lv_vbeln TYPE vbrk .                 "ADDED BY DEEPAK WABLE 06/12/2026
+      lv_vbeln = i_facturas-factura .              "ADDED BY DEEPAK WABLE 06/12/2026
+      SELECT SINGLE * FROM zsdgrn INTO w_zsdgrn
+        WHERE bukrs = vbrk-bukrs
+          AND werks = vbrp-werks
+           AND vbeln = lv_vbeln . "ADDED BY DEEPAK WABLE 06/12/2026
+*          AND vbeln = vbrk-vbeln.   "COMMNETD BY DEEPAK WABLE 06/12/2026
+      IF sy-subrc = 0.
+        i_facturas-zgrndate = w_zsdgrn-zgrndate.
+        i_facturas-zgrnno = w_zsdgrn-zgrnno.
+        CLEAR : lv_vbeln .    "ADDED BY DEEPAK WABLE 06/12/2026
+      ENDIF.
+      APPEND i_facturas.
+    ENDSELECT.
+  ENDIF.
+
+ENDFORM.                    " mover_campos
+
+
+*---------------------------------------------------------------------*
+*       FORM LISTADO_INTERACTIVO                                      *
+*---------------------------------------------------------------------*
+*     Llama a las funciones q  generan el listado interactivo         *
+*---------------------------------------------------------------------*
+FORM listado_interactivo.
+*  is_u_layout-box_fieldname     = 'XSELP'.
+**  is_u_layout-zebra             = 'X'.
+*  is_u_layout-info_fieldname    = 'COLOR'.
+*  s_grid_settings-coll_end_l = 'X'.
+* AMR 20 - 4491 Modificación ZSE50 versión
+  SELECT SINGLE land1 FROM t001 INTO i_t001-land1
+                     WHERE bukrs IN s_vkorg.
+  IF i_t001-land1 = 'VN'.
+    PERFORM cabecera USING 'ZFACTURA_VN'.
+  ELSE.
+    PERFORM cabecera USING 'ZFACTURA'.
+  ENDIF.
+* FIN AMR 20 - 4491 Modificación ZSE50 versión
+
+
+*  PERFORM GET_SELECT.
+*WSDEVERP-1649 XAD003 20.01.2025 ini nuevas columnas
+  IF i_facturas2[] IS NOT INITIAL.
+    PERFORM f_get_data_others.
+  ENDIF.
+*WSDEVERP-1649 XAD003 20.01.2025 fin nuevas columnas
+  PERFORM salida_datos.
+ENDFORM.                    "LISTADO_INTERACTIVO
+
+*&---------------------------------------------------------------------*
+*&      Form  GET_SELECT
+*&---------------------------------------------------------------------*
+*   Coge las cabeceras que se van a visulizar en el listado interactivo
+*----------------------------------------------------------------------*
+FORM get_select.
+* CVVECC60 -ALICIA NICOLAS 11/05/2007
+* SELECT * FROM DD03L WHERE TABNAME EQ 'ZFACTURA'.
+  SELECT * FROM dd03l WHERE tabname EQ 'ZFACTURA' ORDER BY position.
+*FIN CVVECC60 -ALICIA NICOLAS 11/05/2007
+    MOVE 'ZFACTURA' TO  selecc-tabla.
+    MOVE 'X' TO selecc-marca.
+    MOVE dd03l-fieldname TO selecc-campo.
+    MOVE dd03l-rollname  TO selecc-rolln.
+    APPEND selecc.
+  ENDSELECT.
+ENDFORM.                    "GET_SELECT
+
+
+*&---------------------------------------------------------------------*
+*&                Form Salida_Datos
+*&--------------------------------------------------------------------
+*  Maneja la funcionalidad del listado interactivo
+*----------------------------------------------------------------------*
+FORM salida_datos.
+
+  DATA: d_save(1).
+  IF sy-uname = 'ESGAI0066' OR sy-uname = 'J15004' OR sy-uname = 'J98001' OR sy-uname = 'F-LOG1_HQ'.
+    d_save = 'A'.
+  ELSE.
+    d_save = 'U'.
+  ENDIF.
+
+  gs_var-variant = variant.
+  IF p_vtweg[] IS NOT INITIAL.
+    DELETE i_facturas2 WHERE vtweg NOT IN p_vtweg.
+  ENDIF.
+*CARGA DE CAMPOS
+*  PERFORM CARGA_CAMPOS CHANGING CT_FIELDCAT.
+  SORT  i_facturas2.                                            """Added by pranit 04.12.2026
+  DELETE ADJACENT DUPLICATES FROM i_facturas2 COMPARING ALL FIELDS. """Added by pranit 04.12.2026
+
+
+
+* Llamada a la función
+  CALL FUNCTION 'REUSE_ALV_GRID_DISPLAY'
+    EXPORTING
+*     I_INTERFACE_CHECK       = ' '
+*     I_BYPASSING_BUFFER      =
+*     I_BUFFER_ACTIVE         = ' '
+      i_callback_program      = sy-repid "'ZSDC000040'
+*     i_callback_pf_status_set = 'STATUS'
+      i_callback_user_command = 'USER_COMMAND'
+*     I_CALLBACK_TOP_OF_PAGE  = ' '
+*     I_CALLBACK_HTML_TOP_OF_PAGE       = ' '
+*     I_CALLBACK_HTML_END_OF_LIST       = ' '
+*     I_STRUCTURE_NAME        =
+*     I_BACKGROUND_ID         = ' '
+      i_grid_title            = sy-title
+      i_grid_settings         = i_grid_settings
+      is_layout               = is_u_layout
+      it_fieldcat             = it_fieldcat
+*     IT_EXCLUDING            =
+*     IT_SPECIAL_GROUPS       =
+      it_sort                 = gt_sort
+*     IT_FILTER               =
+*     IS_SEL_HIDE             =
+*     I_DEFAULT               = 'X'
+      i_save                  = d_save
+      is_variant              = gs_var
+*     it_events               =
+*     IT_EVENT_EXIT           =
+*     IS_PRINT                =
+*     IS_REPREP_ID            =
+*     I_SCREEN_START_COLUMN   = 0
+*     I_SCREEN_START_LINE     = 0
+*     I_SCREEN_END_COLUMN     = 0
+*     I_SCREEN_END_LINE       = 0
+*     IT_ALV_GRAPHICS         =
+*     IT_ADD_FIELDCAT         =
+*     IT_HYPERLINK            =
+*   IMPORTING
+*     E_EXIT_CAUSED_BY_CALLER =
+*     ES_EXIT_CAUSED_BY_USER  =
+    TABLES
+      t_outtab                = i_facturas2
+*   EXCEPTIONS
+*     PROGRAM_ERROR           = 1
+*     OTHERS                  = 2
+    .
+  IF sy-subrc <> 0.
+* MESSAGE ID SY-MSGID TYPE SY-MSGTY NUMBER SY-MSGNO
+*         WITH SY-MSGV1 SY-MSGV2 SY-MSGV3 SY-MSGV4.
+  ENDIF.
+
+
+
+ENDFORM.                    "SALIDA_DATOS
+*PERFORM DONDE SE DEFINE ES STATUS
+FORM status USING ftip_excl TYPE kkblo_t_extab .
+
+  DATA: ls_ftip_excl TYPE kkblo_extab .
+
+
+  IF p_posted NE 'X'.
+    ls_ftip_excl-fcode = 'FKFR'.
+    APPEND ls_ftip_excl TO ftip_excl.
+
+  ENDIF.
+  IF p_output NE 'X'.
+    ls_ftip_excl-fcode = 'SEND1'.
+    APPEND ls_ftip_excl TO ftip_excl.
+    ls_ftip_excl-fcode = 'SEND2'.
+    APPEND ls_ftip_excl TO ftip_excl.
+    ls_ftip_excl-fcode = 'SEND3'.
+    APPEND ls_ftip_excl TO ftip_excl.
+  ENDIF.
+
+  SET PF-STATUS 'STANDARD_FULLSCREEN' EXCLUDING ftip_excl.
+ENDFORM.                    "STATUS
+
+*&---------------------------------------------------------------------*
+*&      Form Carga_Campos
+*&---------------------------------------------------------------------*
+*   Coge los campos del listado interactivo
+*----------------------------------------------------------------------*
+FORM carga_campos CHANGING ct_fieldcat TYPE slis_t_fieldcat_alv.
+
+  LOOP AT selecc.
+    IF selecc-marca = 'X'.
+      PERFORM campo_st USING selecc-campo selecc-tabla .
+    ENDIF.
+  ENDLOOP.
+
+ENDFORM.                               " Carga_Campos
+
+*&---------------------------------------------------------------------*
+*&      Form Campo_St
+*&---------------------------------------------------------------------*
+*  Rellena los campos para el listado interactivo
+*----------------------------------------------------------------------*
+FORM campo_st USING fieldname ref_tabname.
+
+  DATA: ls_fieldcat TYPE slis_fieldcat_alv.
+
+  CLEAR ls_fieldcat.                     "Borrado cabecera
+  SELECT  SINGLE * FROM dd04t WHERE rollname EQ selecc-rolln AND
+                            ddlanguage EQ sy-langu.
+  IF sy-subrc NE 0.
+    dd04t-ddtext =  fieldname.
+  ENDIF.
+
+  ls_fieldcat-fieldname = fieldname.
+  ls_fieldcat-ref_tabname = ref_tabname.
+  ls_fieldcat-seltext_m = dd04t-ddtext.
+  APPEND ls_fieldcat TO ct_fieldcat.
+
+ENDFORM.                "Campo
+
+
+*&---------------------------------------------------------------------*
+*&      Form  SELECCIONAR_DATOS
+*&---------------------------------------------------------------------*
+*     En funcion de si se especifico material o cliente y de si se
+*     especifico solicitante, selecciona datos de las tablas de
+*     facturas. Llama a MOVER_CAMPOS para el resto de tablas.
+*----------------------------------------------------------------------*
+FORM seleccionar_datos.
+
+* Modificacion NC 19/05/08
+* Tabla interna datos de sociedades - PAIS.
+  CLEAR: i_t001, i_t001[].
+  REFRESH: lt_mvke, lt_marc, lt_kna1_knvv.
+  SELECT * FROM t001 INTO TABLE i_t001
+                     WHERE bukrs IN s_vkorg.
+
+
+  CLEAR ex_rate_error.
+  CLEAR i_facturas.
+  REFRESH i_facturas.
+  IF ( s_vbeln[] IS NOT INITIAL
+   AND s_matnr[] IS INITIAL
+   AND s_kunrg[] IS INITIAL
+   AND s_kunre[] IS INITIAL
+   AND s_kunag[] IS INITIAL )
+    OR ( 'PUN' IN s_vkorg OR
+         'CHK' IN s_vkorg OR
+         'AKC' IN s_vkorg ).
+
+    PERFORM fras_solicitante_fra.
+*
+    PERFORM datos_irn.
+*
+  ELSE.
+    IF s_matnr[] IS NOT INITIAL.
+      PERFORM fras_solicitante_mat.
+    ELSE.
+      PERFORM fras_solicitante_cli.
+    ENDIF.
+  ENDIF.
+
+  PERFORM put_j_1ig_ewaybill_data.
+
+ENDFORM.                    " SELECCIONAR_DATOS
+
+*&---------------------------------------------------------------------*
+*&      Form  GUARDAR_DATOS
+*&---------------------------------------------------------------------*
+*       Rellena la tabla interna i_facturas2 q son los datos q se van a
+*       utilizar para visualizar.Para ello lee las tablas de entrega
+*----------------------------------------------------------------------*
+FORM guardar_datos.
+  DATA: lv_mvgr3 TYPE mvgr3 VALUE '0'.
+  DATA: ld_por_coches TYPE f.
+  DATA: l_adrnum TYPE vbpa-adrnr,
+        l_name   TYPE kna1-name1.
+
+  REFRESH i_facturas2.
+  CLEAR i_facturas2.
+
+  IF p_vfrb = 'X'.
+    CLEAR ztvko.
+    CLEAR i_ztvko.
+    REFRESH i_ztvko.
+    SELECT * INTO TABLE i_ztvko FROM ztvko
+          WHERE vkorg IN s_vkorg.
+    SORT i_ztvko.
+  ENDIF.
+
+  LOOP AT i_facturas.
+
+* Buscamos datos de la entrega.
+    CLEAR likp.
+***PMA 04.11.2008: Añado el campo TRAID
+    SELECT SINGLE lifex kunnr vstel wadat_ist lfdat
+                  inco1 traid ablad bolnr
+          INTO (i_facturas2-lifex, i_facturas2-kunnr2,
+                  i_facturas2-vstel, i_facturas2-wadat_ist,
+                  i_facturas2-lfdat, likp-inco1, i_facturas2-traid,
+                  i_facturas2-ablad, i_facturas2-bolnr )               "DEVELOP05, 20/11/2025, WSDEVERP-2163
+          FROM likp WHERE vbeln = i_facturas-vgbel.
+    IF sy-subrc = 0.
+      i_facturas2-vgbel = i_facturas-vgbel.
+      CLEAR lips.
+*      SELECT SINGLE KDMAT LFIMG VRKME WERKS INTO
+*       (LIPS-KDMAT, LIPS-LFIMG, LIPS-VRKME, LIPS-WERKS)
+*        FROM LIPS WHERE VBELN = I_FACTURAS-VGBEL AND
+*                                       POSNR = I_FACTURAS-VGPOS .
+* ABG Inc 311631 29.09.2014 Añadimos el campo AESKD
+      SELECT SINGLE kdmat lfimg vrkme aeskd INTO
+       (lips-kdmat, lips-lfimg, lips-vrkme, i_facturas-aeskd)
+        FROM lips WHERE vbeln = i_facturas-vgbel AND
+                                       posnr = i_facturas-vgpos .
+
+      IF sy-subrc = 0.
+        i_facturas2-ernam = i_facturas-ernam.
+        SELECT SINGLE name_textc FROM user_addr INTO i_facturas2-name1_res
+          WHERE bname = i_facturas-ernam.
+        i_facturas2-vgpos = i_facturas-vgpos.
+        i_facturas2-kdmat = lips-kdmat.
+*       I_FACTURAS2-WERKS = LIPS-WERKS.
+*       I_FACTURAS2-LFIMG = LIPS-LFIMG.
+        WRITE lips-lfimg TO i_facturas2-lfimg.
+        i_facturas2-vrkme2 = lips-vrkme.
+* Habilitaremos la opción de recálculo de precio de venta sólo
+* cuando hay albarán.
+        IF p_vfrb = 'X'.
+          CLEAR i_ztvko.
+          READ TABLE i_ztvko WITH KEY vkorg = i_facturas-organiz
+                     BINARY SEARCH.
+          IF sy-subrc = 0.
+
+            PERFORM f_buscar_precio_venta
+              USING i_facturas-organiz i_facturas-werks
+                    i_facturas-solicit i_facturas-kunwe
+                    i_facturas-matnr   i_facturas2-wadat_ist
+                    likp-inco1         i_ztvko-kschl
+                    d_kbetr            i_facturas2-konwa
+                    d_kpein            d_kmein.
+
+            CLEAR i_facturas2-netwr2.
+            CLEAR i_facturas2-prdif.
+            IF lips-vrkme = d_kmein.
+              IF d_kpein NE 0.
+                i_facturas2-netwr2 = i_facturas-fkimg * d_kbetr / d_kpein.
+              ELSE.
+                i_facturas2-netwr2 = i_facturas-fkimg * d_kbetr.
+              ENDIF.
+              IF i_facturas-netwr < 0.
+                i_facturas2-netwr2 = i_facturas2-netwr2 * ( -1 ).
+              ENDIF.
+              IF i_facturas2-konwa = i_facturas-waerk.
+                i_facturas2-prdif = i_facturas-netwr -
+                                    i_facturas2-netwr2.
+
+              ENDIF.
+            ENDIF.
+
+          ENDIF.
+        ENDIF.
+
+      ELSE. "no hay entrega asociada. Cogemos ref.cliente del pedido
+        PERFORM leer_datos_pedido.
+      ENDIF.
+    ELSE.
+      PERFORM leer_datos_pedido.
+    ENDIF.
+* Buscamos el número de pedido de cliente.
+* Modificacion Nacho - el pedido puede ir a nivel de posicion.
+    CLEAR vbkd.
+    SELECT SINGLE bstkd INTO vbkd-bstkd
+    FROM vbkd WHERE vbeln = i_facturas-aubel AND
+                    posnr = i_facturas-aupos.
+    IF sy-subrc = 0.
+      i_facturas2-bstkd = vbkd-bstkd.
+    ELSE.
+      SELECT SINGLE bstkd INTO vbkd-bstkd
+      FROM vbkd WHERE vbeln = i_facturas-aubel AND
+                      posnr = '000000'.
+      IF sy-subrc = 0.
+        i_facturas2-bstkd = vbkd-bstkd.
+      ENDIF.
+    ENDIF.
+* Fin Modificacion Nacho.
+
+*
+** Buscamos el código de proveedor del cliente.
+*    CLEAR knvv.
+*****14.08.2013 incluimos el campo kdgrp, grupo de clientes en el
+***listado SDR1121
+*    SELECT SINGLE eikto  kdgrp INTO (knvv-eikto,
+*                                    knvv-kdgrp)
+*           FROM knvv WHERE kunnr = i_facturas-solicit AND
+*                                    vkorg = i_facturas-organiz AND
+*                                    vtweg = 'ZA' AND
+*                                    spart = 'SA'.
+*    IF sy-subrc = 0.
+*      i_facturas2-eikto = knvv-eikto.
+*      i_facturas2-eikto = knvv-kdgrp. "14.08.2013 sdr1121
+*    ENDIF.
+* Buscamos los datos del documento contable de la factura.
+    i_facturas2-belnr = i_facturas-belnr.
+
+    CLEAR bseg.
+    SELECT SINGLE * FROM bseg WHERE bukrs = i_facturas-bukrs AND
+                                    gjahr = i_facturas-gjahr AND
+                                    belnr = i_facturas-belnr AND
+                                    koart = 'D'.
+    IF sy-subrc = 0.
+*     I_FACTURAS2-WRBTR = BSEG-WRBTR.
+*     WRITE BSEG-WRBTR TO I_FACTURAS2-WRBTR.
+      MOVE bseg-wrbtr TO i_facturas2-wrbtr.
+      i_facturas2-mwskz = bseg-mwskz.
+      fecha = bseg-zfbdt.        "fecha doc. fi.
+*      WRITE: BSEG-ZFBDT TO DATA1.
+      dias = bseg-zbd1t.
+    ELSE.
+      fecha = i_facturas-fecha.     "Fecha fra.
+    ENDIF.
+
+* Cálculo de la fecha de vencimiento.
+    PERFORM coger_formato_externo USING fecha
+                               CHANGING data1.
+
+
+*    MOVE DATA1+6(4) TO FECHA+0(4).
+*    IF I_FACTURAS-LAND1 = 'US'.
+*      MOVE DATA1+3(2) TO FECHA+6(2).
+*      MOVE DATA1+0(2) TO FECHA+4(2).
+*    ELSE.
+*      MOVE DATA1+3(2) TO FECHA+4(2).
+*      MOVE DATA1+0(2) TO FECHA+6(2).
+*    ENDIF.
+
+
+    IF ( NOT fecha IS INITIAL ) AND
+       ( NOT i_facturas-zterm IS INITIAL ).
+
+
+      CALL FUNCTION 'FI_TERMS_OF_PAYMENT_PROPOSE'
+        EXPORTING
+          i_bldat         = fecha
+          i_budat         = fecha
+          i_cpudt         = sy-datum
+          i_zfbdt         = fecha
+          i_zterm         = i_facturas-zterm
+        IMPORTING
+          e_zbd1t         = dias
+        EXCEPTIONS
+          terms_not_found = 1
+          OTHERS          = 2.
+
+      IF sy-subrc <> 0.
+        MESSAGE ID sy-msgid TYPE sy-msgty NUMBER sy-msgno
+                 WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+      ENDIF.
+
+
+      CALL FUNCTION 'DATE_IN_FUTURE'
+        EXPORTING
+          anzahl_tage             = dias
+          import_datum            = data1
+        IMPORTING
+          export_datum_int_format = i_facturas2-fechv       "OUTFIELD2
+        EXCEPTIONS
+          OTHERS                  = 1.
+    ENDIF.
+
+*INICIO DGANDEV01 23.01.2024 11:26:21 - CSDPASAPD-660t
+    "i_facturas-kschl, i_facturas-pr00, konv-kpein, i_facturas-konwa
+    SELECT SINGLE *  FROM prcd_elements                                   "added by deepak
+               INTO @DATA(ls_konv_zpr0_rb00)
+           WHERE knumv = @i_facturas-knumv
+             AND kposn = @i_facturas-posnr
+             AND ( kschl = 'ZPR0'
+*                OR kschl = 'RB00'
+                OR kschl = 'VPRS' ).
+    CASE ls_konv_zpr0_rb00-kschl.
+      WHEN 'ZPR0'.
+        i_facturas-zpr0 = ls_konv_zpr0_rb00-kwert.
+        i_facturas-kschl = ls_konv_zpr0_rb00-kschl.
+        i_facturas-konwa = ls_konv_zpr0_rb00-waers.
+        konv-kpein       = ls_konv_zpr0_rb00-kpein.
+      WHEN 'RB00'.
+        i_facturas-rb00 = ls_konv_zpr0_rb00-kwert.
+        i_facturas-kschl = ls_konv_zpr0_rb00-kschl.
+        i_facturas-konwa = ls_konv_zpr0_rb00-waers.
+        konv-kpein       = ls_konv_zpr0_rb00-kpein.
+      WHEN 'VPRS'.
+        i_facturas-vprs = ls_konv_zpr0_rb00-kwert.
+
+      WHEN OTHERS.
+
+
+
+    ENDCASE.
+
+
+*FIN INSERT DGANDEV01 23.01.2024 11:26:21 - CSDPASAPD-660
+
+
+***INICIO PMA 11.03.2008: Incidencia 11789
+    CLEAR: i_facturas-kschl,
+           i_facturas-pr00.
+
+    SELECT SINGLE kschl kwert kpein waers
+      INTO (i_facturas-kschl, i_facturas-pr00, konv-kpein, i_facturas-konwa)
+      FROM prcd_elements
+     WHERE knumv = i_facturas-knumv
+       AND kposn = i_facturas-posnr
+       AND kinak = ' '
+       AND ( kschl = 'PR00'
+          OR kschl = 'PR03' ).
+* Modificacion NC - 19/01/09
+* Si se toma KWERT -> no es necesario kpen.
+*    if konv-kpein ne 0.
+*      i_facturas-pr00 = i_facturas-pr00 / konv-kpein.
+*    endif.
+* Fin modif NC - 19/01/09
+* Sacamos datos referidos a las notas fiscales para Brasil.
+* Modificacion GAI6 - Solo para sociedades cuyo pais es Brasil..
+    CLEAR i_t001-land1.
+    READ TABLE i_t001 WITH KEY bukrs = i_facturas-bukrs.
+    IF i_t001-land1 = 'BR'.
+*    IF I_FACTURAS-LAND1 = 'BR'.
+      CLEAR m_j1bab.
+      SELECT SINGLE docnum INTO m_j1bab-docnum FROM m_j1bab
+             WHERE refkey = i_facturas-factura.
+      IF sy-subrc = 0.
+        i_facturas2-docnum = m_j1bab-docnum.
+        CLEAR j_1bnfdoc.
+        SELECT SINGLE nfnum nfe nfenum FROM j_1bnfdoc
+                  INTO (j_1bnfdoc-nfnum,j_1bnfdoc-nfe,j_1bnfdoc-nfenum)
+              WHERE docnum = m_j1bab-docnum.
+        IF sy-subrc = 0.
+          IF j_1bnfdoc-nfe = 'X'.
+            i_facturas2-nfnum = j_1bnfdoc-nfenum.
+          ELSE.
+            i_facturas2-nfnum = j_1bnfdoc-nfnum.
+          ENDIF.
+        ENDIF.
+      ENDIF.
+*    ENDIF.
+      IF vbrk-fkart = 'REB'.
+        PERFORM obtener_entrega_devolucion.
+      ENDIF.
+
+
+* Modificacion Nacho Cano - Numeros de Excise Invoice India
+    ELSEIF i_t001-land1 = 'IN'.
+*   IF I_FACTURAS-LAND1 = 'IN'.
+* ley GST ....
+      IF i_facturas-fecha < '20170701'.
+        CLEAR  j_1iexchdr.
+* PS - 53915 - Mirar si esta canceladas las facturas JEX.
+        SELECT SINGLE exnum status   FROM j_1iexchdr
+              INTO (i_facturas2-exnum, j_1iexchdr-status)
+               WHERE rdoc = i_facturas-factura.
+* PS - 80480 - Si no tiene excise y la entrega fue borrada
+* entonces la eliminamos del informe.
+        IF sy-subrc = 0.
+          IF j_1iexchdr-status = 'R'.
+* como tiene excise cancelado - miramos si la entrega fue borrada PS -
+            IF i_facturas-fkart = 'JEX' AND i_facturas2-lfdat IS INITIAL. "no tiene entrega.
+              CONTINUE.  "salimos del loop y no la tenemos en cuenta.
+            ENDIF.
+            i_facturas-fksto = 'X'.
+          ENDIF.
+        ELSE.
+* como no tiene excise, miramos si la entrega fue borrada.
+          IF i_facturas-fkart = 'JEX' AND i_facturas2-lfdat IS INITIAL. "no tiene entrega.
+            CONTINUE.  "salimos del loop y no la tenemos en cuenta.
+          ENDIF.
+        ENDIF.
+* Pin PS 53915 .
+* Vamos a tomar los datos de ZAMM, ZAM2, ZRMC, ZJEXP, JCEP
+        SELECT  *  FROM konv
+         WHERE knumv = i_facturas-knumv
+           AND kposn = i_facturas-posnr
+           AND ( kschl = 'ZAMM' OR kschl = 'ZRMC'
+              OR kschl = 'ZRMD' OR kschl = 'JEAQ'
+              OR kschl = 'JEXP' OR kschl = 'JCEP'
+              OR kschl = 'JCSH' OR kschl = 'ZAM2'
+              OR kschl = 'VPRS' ).
+          CASE konv-kschl.
+            WHEN 'ZAMM' OR 'ZAM2'.
+* Modificacion NC - 19/01/09
+* Si se toma KWERT -> no es necesario kpen.
+*            i_facturas-zamm = konv-KWERT / konv-kpein.
+* por si tienes dos 21/11/11
+              ADD konv-kwert TO i_facturas-zamm.
+* Fin modif NC - 19/01/09
+            WHEN 'ZRMC'.
+              i_facturas-zrmc = konv-kwert.
+            WHEN 'ZRMD'.
+              i_facturas-zrmd = konv-kwert.
+            WHEN 'JEXP'.
+              i_facturas-jexp = konv-kwert.
+            WHEN 'JCEP'.
+              i_facturas-jcep = konv-kwert.
+            WHEN 'JCSH'.
+              i_facturas-jcsh = konv-kwert.
+            WHEN 'JEAQ'.
+              i_facturas-jeaq = konv-kwert.
+            WHEN 'VPRS'.
+              i_facturas-vprs = konv-kwert.
+
+          ENDCASE.
+
+          IF i_facturas-konwa IS INITIAL.
+            i_facturas-konwa = konv-waers.
+          ENDIF.
+        ENDSELECT.
+* Valores negativos, tambien para la cantidad.
+*      IF VBRK-VBTYP CA 'ON'.
+        IF i_facturas-netwr < 0.
+          i_facturas-fkimg = i_facturas-fkimg * ( -1 ).
+          i_facturas-mwsbp = i_facturas-mwsbp * ( -1 ).
+          i_facturas-pr00 = i_facturas-pr00 * ( -1 ).
+          i_facturas-zamm = i_facturas-zamm * ( -1 ).
+          i_facturas-zrmc = i_facturas-zrmc * ( -1 ).
+          i_facturas-zrmd = i_facturas-zrmd * ( -1 ).
+          i_facturas-jexp = i_facturas-jexp * ( -1 ).
+          i_facturas-jcep = i_facturas-jcep * ( -1 ).
+          i_facturas-jcsh = i_facturas-jcsh * ( -1 ).
+          i_facturas-jeaq = i_facturas-jeaq * ( -1 ).
+          i_facturas-vprs = i_facturas-vprs * ( -1 ).
+* ABG Inc 120411 05.11.2018
+          i_facturas-mwsbp = i_facturas-mwsbp * ( -1 ).
+* ABG Inc 120411 05.11.2018
+        ENDIF.
+** Modificacion NC 17.06.08 - India neto y total..
+* ZBASE =  precio + amortizacion + zcoste.
+* neto = precio menos impuestos (VAT)
+        i_facturas2-zbase = i_facturas-pr00 + i_facturas-zamm +
+        i_facturas-zrmc.
+        i_facturas2-netwr = i_facturas-pr00 + i_facturas-jexp +
+        i_facturas-jcep + i_facturas-jcsh + i_facturas-jeaq +
+        i_facturas-jeaq.
+
+*       i_facturas-netwr = i_facturas-Pr00 + i_facturas-zrmc.
+
+* total factura neto + basic duty + educe dury + sec duty - addduty - vat
+*       i_facturas2-wrbtr = i_facturas-netwr + i_facturas-jexp +
+        i_facturas2-wrbtr = i_facturas-pr00 + i_facturas-jexp +
+        i_facturas-jcep + i_facturas-jcsh + i_facturas-jeaq +
+* Inc 344965 06.04.2015 Se estaba sumando 2 veces el JEAP
+        i_facturas-mwsbp.
+*      i_facturas-jeaq + i_facturas-mwsbp.
+* Fin Inc 344965 06.04.2015
+
+      ELSE. "nuevo GST..
+
+        IF i_facturas-fkart = 'JEX'.
+          DELETE i_facturas.
+          CONTINUE.
+        ENDIF.
+* Vamos a tomar los datos de ZAMM, ZAM2, ZRMC, ZJEXP, JCEP
+        DATA: lt_prcd TYPE STANDARD TABLE OF prcd_elements,
+              ls_prcd TYPE prcd_elements.
+
+        CLEAR: i_facturas-zamm,
+               i_facturas-zrmc,
+               i_facturas-zrmd,
+               i_facturas-jocg,
+               i_facturas-josg,
+               i_facturas-joig,
+               i_facturas-jtc1,
+               i_facturas-vprs.
+
+        REFRESH lt_prcd.
+
+        SELECT *
+          FROM prcd_elements
+          INTO TABLE lt_prcd
+          WHERE knumv = i_facturas-knumv
+            AND kposn = i_facturas-posnr
+            AND ( kschl = 'ZAMM'
+               OR kschl = 'ZAM2'
+               OR kschl = 'ZRMC'
+               OR kschl = 'ZRMD'
+               OR kschl = 'JOCG'
+               OR kschl = 'JOSG'
+               OR kschl = 'JOIG'
+               OR kschl = 'JTC1'
+               OR kschl = 'VPRS' ).
+
+        LOOP AT lt_prcd INTO ls_prcd.
+
+          CASE ls_prcd-kschl.
+            WHEN 'ZAMM' OR 'ZAM2'.
+              ADD ls_prcd-kwert TO i_facturas-zamm.
+
+            WHEN 'ZRMC'.
+              i_facturas-zrmc = ls_prcd-kwert.
+
+            WHEN 'ZRMD'.
+              i_facturas-zrmd = ls_prcd-kwert.
+
+            WHEN 'JOCG'.
+              i_facturas-jocg = ls_prcd-kwert.
+
+            WHEN 'JOSG'.
+              i_facturas-josg = ls_prcd-kwert.
+
+            WHEN 'JOIG'.
+              i_facturas-joig = ls_prcd-kwert.
+
+            WHEN 'JTC1'.
+              i_facturas-jtc1 = ls_prcd-kwert.
+
+            WHEN 'VPRS'.
+              i_facturas-vprs = ls_prcd-kwert.
+          ENDCASE.
+
+          IF i_facturas-konwa IS INITIAL.
+            i_facturas-konwa = ls_prcd-waers.
+          ENDIF.
+
+        ENDLOOP.
+* Valores negativos, tambien para la cantidad.
+*      IF VBRK-VBTYP CA 'ON'.
+        IF i_facturas-netwr < 0.
+          i_facturas-fkimg = i_facturas-fkimg * ( -1 ).
+          i_facturas-mwsbp = i_facturas-mwsbp * ( -1 ).
+          i_facturas-pr00 = i_facturas-pr00 * ( -1 ).
+          i_facturas-zamm = i_facturas-zamm * ( -1 ).
+          i_facturas-zrmc = i_facturas-zrmc * ( -1 ).
+          i_facturas-zrmd = i_facturas-zrmd * ( -1 ).
+          i_facturas-josg = i_facturas-josg * ( -1 ).
+          i_facturas-jocg = i_facturas-jocg * ( -1 ).
+          i_facturas-joig = i_facturas-joig * ( -1 ).
+* ABG Inc 120411 05.11.2018
+          i_facturas-mwsbp = i_facturas-mwsbp * ( -1 ).
+* ABG Inc 120411 05.11.2018
+* ABG Inc 313072 07.10.2020
+          i_facturas-jtc1 = i_facturas-jtc1 * ( -1 ).
+* ABG Inc 313072 07.10.2020
+        ENDIF.
+** Modificacion NC 17.06.08 - India neto y total..
+* ZBASE =  precio + amortizacion + zcoste.
+* neto = precio menos impuestos (VAT)
+        i_facturas2-zbase = i_facturas-pr00 + i_facturas-zamm +
+        i_facturas-zrmc.
+        i_facturas2-netwr = i_facturas-pr00 + i_facturas-josg +
+        i_facturas-jocg + i_facturas-joig.
+*      i_facturas2-netwr = i_facturas-pr00 + i_facturas-jexp +
+*      i_facturas-jcep + i_facturas-jcsh + i_facturas-jeaq +
+*      i_facturas-jeaq.
+* anulaciones poner el numero de GST en XBLNR  - esta en XBLNR2.
+        IF i_facturas-sfakn IS NOT INITIAL.  "es una anulacion.
+          i_facturas-xblnr = i_facturas-xblnr2.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+    IF p_vfrb NE 'X'.
+* Para aprovechamos el campo Ifacturas2 y ponemos el precio neto aplicado.
+      IF i_facturas-fkimg NE 0.
+        i_facturas2-netwr2 = i_facturas-pr00 / i_facturas-fkimg.
+      ELSE.
+        i_facturas2-netwr2 = i_facturas-pr00.
+      ENDIF.
+      i_facturas2-konwa = i_facturas-waerk.  " SK - Not quite right...
+    ENDIF.
+
+    i_facturas2-kschl = i_facturas-kschl.
+    i_facturas2-pr00 = i_facturas-pr00.
+
+    IF i_facturas-netwr < 0.
+      i_facturas2-zpr0 = i_facturas-zpr0 * ( -1 ).
+      i_facturas2-rb00 = i_facturas-rb00 * ( -1 ).
+
+    ELSE.
+      i_facturas2-zpr0 = i_facturas-zpr0.
+      i_facturas2-rb00 = i_facturas-rb00.
+    ENDIF.
+
+***FIN PMA 11.03.2008
+
+    i_facturas2-vkorg = i_facturas-organiz.
+    i_facturas2-kunag = i_facturas-solicit.
+    i_facturas2-name1 = i_facturas-name1.
+    i_facturas2-kunnr = i_facturas-respons.
+    i_facturas2-bill_tp = i_facturas-desfac.
+    i_facturas2-fkdat = i_facturas-fecha.
+    i_facturas2-vbeln = i_facturas-factura.
+    i_facturas2-waerk = i_facturas-waerk.
+    i_facturas2-zterm = i_facturas-zterm.
+    i_facturas2-posnr = i_facturas-posnr.
+    i_facturas2-vrkme = i_facturas-vrkme.
+*    WRITE I_FACTURAS-FKIMG TO I_FACTURAS2-FKIMG.
+* Mod Ide. PS:24758. 20.06.2008
+    i_facturas2-fkimg = i_facturas-fkimg.
+
+    IF i_facturas-netwr < 0 AND i_facturas2-fkimg >= 0.
+      MULTIPLY i_facturas2-fkimg BY -1.
+* ABG Inc 120411 05.11.2018
+      i_facturas-mwsbp = i_facturas-mwsbp * ( -1 ).
+* ABG Inc 120411 05.11.2018
+    ENDIF.
+* Ini mod DGANEDV01 INC0519034 - billed qty incorrect
+    IF i_facturas-netwr = 0 AND i_facturas2-fkimg >= 0 AND
+       i_facturas-sfakn IS NOT INITIAL.  "es una anulacion.
+      MULTIPLY i_facturas2-fkimg BY -1.
+    ENDIF.
+* Fin mod DGANEDV01 INC0519034 - billed qty incorrect
+
+    i_facturas2-netwr = i_facturas-netwr.
+*    WRITE I_FACTURAS-NETWR TO I_FACTURAS2-NETWR.
+*   I_FACTURAS2-NETWR = I_FACTURAS-NETWR.
+    i_facturas2-matnr = i_facturas-matnr.
+    i_facturas2-arktx = i_facturas-arktx.
+    i_facturas2-aubel = i_facturas-aubel.
+    i_facturas2-aupos = i_facturas-aupos.
+    i_facturas2-fkart = i_facturas-fkart.
+    i_facturas2-sfakn = i_facturas-sfakn.
+    i_facturas2-fksto = i_facturas-fksto.
+    i_facturas2-hkont = i_facturas-hkont.
+    i_facturas2-ktgrd = i_facturas-ktgrd.
+    i_facturas2-ktgrm = i_facturas-ktgrm.
+    i_facturas2-taxm1 = i_facturas-taxm1.
+    i_facturas2-mwsbp = i_facturas-mwsbp.
+    i_facturas2-erdat = i_facturas-erdat.
+    i_facturas2-ernam = i_facturas-ernam.
+    i_facturas2-land1 = i_facturas-land1.
+    i_facturas2-inco1 = i_facturas-inco1.
+    i_facturas2-inco2 = i_facturas-inco2.
+    i_facturas2-ntgew = i_facturas-ntgew.
+    i_facturas2-gewei = i_facturas-gewei.
+    i_facturas2-werks = i_facturas-werks.
+    i_facturas2-zamm = i_facturas-zamm.
+    i_facturas2-zrmc = i_facturas-zrmc.
+    i_facturas2-zrmd = i_facturas-zrmd.
+    i_facturas2-jexp = i_facturas-jexp.
+    i_facturas2-jcep = i_facturas-jcep.
+    i_facturas2-vprs = i_facturas-vprs.
+    i_facturas2-jcsh = i_facturas-jcsh.
+    i_facturas2-jeaq = i_facturas-jeaq.
+    i_facturas2-jocg = i_facturas-jocg.
+    i_facturas2-josg = i_facturas-josg.
+    i_facturas2-joig = i_facturas-joig.
+    i_facturas2-jtc1 = i_facturas-jtc1.
+
+    i_facturas2-aufnr = i_facturas-aufnr.
+    i_facturas2-eikto = i_facturas-eikto.
+    i_facturas2-stcd3 = i_facturas-stcd3.
+    i_facturas2-regio = i_facturas-regio.
+    i_facturas2-kdgrp = i_facturas-kdgrp.
+    i_facturas2-bezei = i_facturas-bezei.
+    i_facturas2-ack_date = i_facturas-ack_date.
+    i_facturas2-ack_no = i_facturas-ack_no.
+    i_facturas2-irn = i_facturas-irn.
+*04/04/2023 CSDPASAPD-351 nuevas columnas J_1IG_EWAYBILL ini
+    i_facturas2-ebillno = i_facturas-ebillno.
+    i_facturas2-egen_dat = i_facturas-egen_dat.
+*04/04/2023 CSDPASAPD-351 nuevas columnas J_1IG_EWAYBILL fin
+    i_facturas2-wavwr = i_facturas-wavwr.
+
+    SELECT SINGLE prgrp INTO i_facturas2-prgrp FROM pgmi
+      WHERE werks = i_facturas2-vkorg
+        AND nrmit = i_facturas2-matnr.
+    i_facturas2-xblnr = i_facturas-xblnr.
+    i_facturas2-xblnr2 = i_facturas-xblnr2.
+* ABG Inc 311631 29.09.2014 Pasamos el campo AESKD
+    i_facturas2-aeskd = i_facturas-aeskd.
+* ABG Fin Inc 311631 29.09.2014
+*
+*Modif NC 13/03/2015
+* Valor en moneda de la sociedad.
+    i_facturas2-waers1 = i_t001-waers.
+    i_facturas2-kurrf = i_facturas-kurrf.
+
+    IF i_t001-waers NE i_facturas2-waerk.
+      i_facturas2-dmbtr = i_facturas2-netwr * i_facturas2-kurrf.
+    ELSE.
+      i_facturas2-dmbtr =  i_facturas2-netwr.
+    ENDIF.
+* fin modif 13/03/2015
+
+* datos de centro.
+    CLEAR lt_marc.
+    READ TABLE lt_marc WITH KEY werks = i_facturas2-werks
+                                matnr = i_facturas2-matnr.
+    IF sy-subrc NE 0.
+      SELECT SINGLE steuc FROM marc INTO lt_marc-steuc
+                                WHERE werks = i_facturas2-werks
+                                AND   matnr = i_facturas2-matnr.
+      lt_marc-werks = i_facturas2-werks.
+      lt_marc-matnr = i_facturas2-matnr.
+      APPEND lt_marc.
+    ENDIF.
+    i_facturas2-steuc = lt_marc-steuc.
+* Datos de organizacion de ventas.
+
+    READ TABLE lt_mvke WITH KEY vkorg = i_facturas2-vkorg
+                                matnr = i_facturas2-matnr.
+    IF sy-subrc NE 0.
+      CLEAR lt_mvke.
+      lt_mvke-vkorg = i_facturas2-vkorg.
+      lt_mvke-matnr = i_facturas2-matnr.
+      SELECT SINGLE prodh mvgr2 mvgr3 FROM mvke
+          INTO (i_facturas2-prodh, i_facturas2-mvgr2, i_facturas2-mvgr3)
+                      WHERE vkorg = i_facturas2-vkorg
+                        AND vtweg = 'ZA'
+                        AND matnr = i_facturas2-matnr.
+      IF sy-subrc EQ 0.
+        lt_mvke-prodh = i_facturas2-prodh.
+        lt_mvke-mvgr2 = i_facturas2-mvgr2.
+        lt_mvke-mvgr3 = i_facturas2-mvgr3.
+      ENDIF.
+      CLEAR i_facturas2-vtext.
+      SELECT SINGLE vtext FROM t179t INTO i_facturas2-vtext
+                           WHERE spras = sy-langu
+                             AND prodh = i_facturas2-prodh.
+      IF sy-subrc EQ 0.
+        lt_mvke-vtext = i_facturas2-vtext.
+      ENDIF.
+      APPEND lt_mvke.
+    ELSE.
+      i_facturas2-prodh = lt_mvke-prodh.
+      i_facturas2-mvgr2 = lt_mvke-mvgr2.
+      i_facturas2-mvgr3 = lt_mvke-mvgr3.
+      i_facturas2-vtext = lt_mvke-vtext.
+    ENDIF.
+    IF i_facturas2-mvgr2 IS NOT INITIAL.
+      MOVE i_facturas2-mvgr2 TO ld_por_coches.
+      i_facturas2-zcoches = i_facturas2-fkimg * ld_por_coches / 100.
+    ENDIF.
+    IF i_facturas2-mvgr3 IS NOT INITIAL AND i_facturas2-mvgr3 CN lv_mvgr3.
+      IF i_facturas2-mvgr3 NE 0.
+        i_facturas2-znumvehic = i_facturas2-fkimg / i_facturas2-mvgr3.
+      ELSE.
+        i_facturas2-znumvehic = i_facturas2-fkimg.
+      ENDIF.
+    ENDIF.
+
+*WSBUP-947
+    SELECT SINGLE zfac_type zogf_forma_recep zogf_forma_envio zogf_consul_estado zfacturacion
+      FROM zsdbilling_sheet INTO (i_facturas2-zfac_type, i_facturas2-forma_recep, i_facturas2-forma_envio, i_facturas2-consul_estado, i_facturas2-facturacion)
+                         WHERE vkorg = i_facturas2-vkorg
+*                           AND kunnr = i_facturas2-kunnr.
+                           AND kunnr = i_facturas-solicit.
+*WSBUP-947
+
+* # S.KERR 04.08.2017 10:01:30 - INC0022225 #
+    i_facturas2-wrbtr_pos = i_facturas2-netwr + i_facturas2-mwsbp.
+* # S.KERR 04.08.2017 10:01:42 - INC0022225 #
+*   AMR 20 - 4491 Modificación ZSE50 versión
+    IF i_t001-land1 = 'VN'.
+      DATA: ld_kunnr_vn TYPE kunnr VALUE '0000093634'.
+      IF i_facturas2-kunnr EQ '0000093634'.
+*          •  Customer address.
+        i_facturas2-address = 'Khu kinh t# #ình V# –Cát H#i, ##o Cát H#i , TT.Cát H#i , H.Cát H#i, TP H#i Phòng, VN'.
+*          •  Customer name.
+        i_facturas2-name_vtn = 'CÔNG TY TNHH S#N XU#T VÀ KINH DOANH VINFAST'.
+      ENDIF.
+*      •  Payment Method.
+      i_facturas2-pay_method = 'CK'.
+*      •  Payment Status.
+      i_facturas2-pay_status = '0'.
+*      •  Selection + Material.
+      IF i_facturas2-matnr CP '697*'.
+        i_facturas2-selec = '2'.
+        i_facturas2-matnr2 = ''.
+      ELSE.
+        i_facturas2-selec = '1'.
+        i_facturas2-matnr2 = i_facturas2-kdmat.
+      ENDIF.
+*      •  Tax rate %
+      CLEAR i_facturas2-kbetr.
+      SELECT SINGLE kbetr
+      FROM konv
+      INTO i_facturas2-kbetr
+      WHERE knumv EQ i_facturas-knumv
+      AND kposn EQ i_facturas-posnr
+      AND kschl EQ 'MWST'.
+      IF sy-subrc EQ 0.
+        i_facturas2-kbetr = i_facturas2-kbetr / 10.
+      ENDIF.
+*      •  Tax number
+      SELECT SINGLE stcd1
+      FROM kna1
+      INTO i_facturas2-tax_num
+      WHERE kunnr EQ ld_kunnr_vn.
+    ENDIF.
+    i_facturas2-zgrndate = i_facturas-zgrndate.
+    i_facturas2-zgrnno = i_facturas-zgrnno.
+
+*INICIO DGANDEV01 23.01.2024 11:47:31 CSDPASAPD-660
+    i_facturas2-zpro0_rb00_tot =  i_facturas-zpr0 + i_facturas-rb00.
+
+*FIN INSERT DGANDEV01 23.01.2024 11:47:31 CSDPASAPD-660
+
+*WSDEVERP-1649 XAD003 20.01.2025 nuevas columnas
+    i_facturas2-stceg = i_facturas-stceg.
+
+* Distribution channel from billing document
+    SELECT SINGLE vtweg
+  FROM vbrk
+  INTO i_facturas2-vtweg
+  WHERE vbeln = i_facturas-factura.
+
+* Skip other channels when customer hierarchy is ticked
+    IF p_jerar = 'X' AND p_vtweg[] IS NOT INITIAL
+                     AND i_facturas2-vtweg NOT IN p_vtweg.
+      CLEAR i_facturas2.
+      CONTINUE.
+    ENDIF.
+
+
+    APPEND i_facturas2.
+*  FIN AMR 20 - 4491 Modificación ZSE50 versión
+    CLEAR i_facturas2.
+  ENDLOOP.
+
+
+*INICIO DGANDEV01 23.01.2024 11:47:31 CSDPASAPD-660
+
+
+*
+*  LOOP AT i_facturas2 ASSIGNING FIELD-SYMBOL(<lfs_facturas2>) WHERE zpr0 IS NOT INITIAL OR rb00 IS NOT INITIAL.
+*    <lfs_facturas2>-zpro0_rb00_tot = lv_total.
+*  ENDLOOP.
+
+
+
+*FIN INSERT DGANDEV01 23.01.2024 11:47:31 CSDPASAPD-660
+
+
+*Inicio Mod SD884 David Marcos 09/12/2012
+  IF ( p_jerar IS NOT INITIAL ) OR
+      ( correo IS NOT INITIAL ).
+    p_jerar = 'X'.
+* Jeraquia de cliente.
+* tabla interna jerarquia cliente,
+    DATA: BEGIN OF i_hkunnr  OCCURS 0,
+            vkorg   LIKE vbrk-vkorg,
+            kunnr   LIKE vbrk-kunag,
+            hkunnr1 LIKE knvh-hkunnr,
+            hkunnr2 LIKE knvh-hkunnr,
+            hkunnr3 LIKE knvh-hkunnr,
+            hkunnr4 LIKE knvh-hkunnr,
+          END OF i_hkunnr.
+
+    CLEAR i_hkunnr.
+    REFRESH i_hkunnr.
+
+    LOOP AT i_facturas2.
+*Obtenemos la udn
+      SELECT SINGLE spart INTO
+      i_facturas2-spart
+        FROM t001w
+        WHERE werks = i_facturas2-werks.
+* la jerarquía de clientes…
+
+      READ TABLE i_hkunnr WITH KEY vkorg = i_facturas2-vkorg
+                                  kunnr = i_facturas2-kunag.
+      IF sy-subrc = 0.
+        i_facturas2-hkunnr1 = i_hkunnr-hkunnr1.
+        i_facturas2-h_kunnr2 = i_hkunnr-hkunnr2.
+        i_facturas2-h_kunnr3 = i_hkunnr-hkunnr3.
+        i_facturas2-hkunnr4 = i_hkunnr-hkunnr4.
+      ELSE.
+        i_hkunnr-kunnr = i_facturas2-kunag.
+        i_hkunnr-vkorg = i_facturas2-vkorg.
+        PERFORM f_get_jerarquia_cli
+  USING i_hkunnr-kunnr
+        i_hkunnr-vkorg
+  CHANGING i_facturas2-hkunnr1
+           i_facturas2-h_kunnr2
+           i_facturas2-h_kunnr3
+           i_facturas2-hkunnr4.
+*
+        i_hkunnr-vkorg = i_facturas2-vkorg.
+        i_hkunnr-kunnr = i_facturas2-kunag.
+        i_hkunnr-hkunnr1 = i_facturas2-hkunnr1.
+        i_hkunnr-hkunnr2 = i_facturas2-h_kunnr2.
+        i_hkunnr-hkunnr3 = i_facturas2-h_kunnr3.
+        i_hkunnr-hkunnr4 = i_facturas2-hkunnr4.
+        APPEND i_hkunnr.
+      ENDIF.
+*Obtener la dirección de correo de los comerciales para hkunnr1
+      DATA: w_kunnr TYPE  kunnr,
+            w_prsnr TYPE knvk-prsnr,
+            i_kna1  TYPE kna1.
+      CLEAR: w_prsnr,i_kna1.
+
+      SELECT SINGLE prsnr
+        INTO w_prsnr
+       FROM knvk
+       WHERE kunnr = i_facturas2-hkunnr1.
+
+      CALL FUNCTION 'KNA1_READ_SINGLE'
+        EXPORTING
+          id_kunnr            = i_facturas2-hkunnr1
+        IMPORTING
+          es_kna1             = i_kna1
+        EXCEPTIONS
+          not_found           = 1
+          input_not_specified = 2
+          OTHERS              = 3.
+      IF i_kna1 IS NOT INITIAL.
+
+        i_facturas2-name1_1 = i_kna1-name1.
+        i_facturas2-stcd3 = i_kna1-stcd3.
+        i_facturas2-regio  = i_kna1-regio.
+
+        SELECT SINGLE smtp_addr
+          INTO i_facturas2-com1
+          FROM adr6
+          WHERE addrnumber = i_kna1-adrnr AND
+                persnumber = w_prsnr.
+      ENDIF.
+
+*Obtener la dirección de correo de los comerciales para hkunnr4
+      CLEAR: w_prsnr,i_kna1.
+      SELECT SINGLE prsnr
+        INTO w_prsnr
+       FROM knvk
+       WHERE kunnr = i_facturas2-hkunnr4.
+
+      CALL FUNCTION 'KNA1_READ_SINGLE'
+        EXPORTING
+          id_kunnr            = i_facturas2-hkunnr4
+        IMPORTING
+          es_kna1             = i_kna1
+        EXCEPTIONS
+          not_found           = 1
+          input_not_specified = 2
+          OTHERS              = 3.
+      IF i_kna1 IS NOT INITIAL.
+
+        i_facturas2-name1_4 = i_kna1-name1.
+
+        SELECT SINGLE smtp_addr
+          INTO i_facturas2-com4
+          FROM adr6
+          WHERE addrnumber = i_kna1-adrnr AND
+                persnumber = w_prsnr.
+      ENDIF.
+
+
+      DATA: it_zpuresp TYPE zpuresp OCCURS 0 WITH HEADER LINE.
+      REFRESH it_zpuresp.
+
+*Dirección de controler de planta
+      SELECT * FROM zpuresp
+        INTO CORRESPONDING FIELDS OF TABLE it_zpuresp
+        WHERE werks = i_facturas2-werks AND
+              ekgrp = '900'.
+
+      IF sy-subrc = 0.
+        READ TABLE it_zpuresp INDEX 1.
+        i_facturas2-controler = it_zpuresp-mail.
+      ENDIF.
+
+
+*los controlers de UDN
+      MODIFY i_facturas2.
+    ENDLOOP.
+
+  ENDIF.
+* Fin Mod SD884 David Marcos 09/12/2012
+ENDFORM.                    " GUARDAR_DATOS
+*&---------------------------------------------------------------------*
+*&      Form  COGER_FORMATO_EXTERNO
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_FECHA  text
+*      <--P_DATA1  text
+*----------------------------------------------------------------------*
+FORM coger_formato_externo USING fecha_int
+                        CHANGING fecha_ext.
+
+  CALL FUNCTION 'CONVERT_DATE_TO_EXTERNAL'
+    EXPORTING
+      date_internal            = fecha_int
+    IMPORTING
+      date_external            = fecha_ext
+    EXCEPTIONS
+      date_internal_is_invalid = 1
+      OTHERS                   = 2.
+
+ENDFORM.                    " Coger_formato_externo
+*&---------------------------------------------------------------------*
+*&      Form  CABECERA
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->tabla   text
+*----------------------------------------------------------------------*
+FORM cabecera USING    tabla.
+
+
+* # S.KERR 23.09.2020 11:23:46 - INC0306946 - VTN Decimal issue #
+* CONSEGUIR FIELDCAT CON LA FM, ASÍ MENTENEMOS LOS CAMPOS DE REFERENCÍA
+  FIELD-SYMBOLS: <fcat> TYPE slis_fieldcat_alv.
+  CALL FUNCTION 'REUSE_ALV_FIELDCATALOG_MERGE'
+    EXPORTING
+*     I_PROGRAM_NAME         =
+*     I_INTERNAL_TABNAME     =
+      i_structure_name       = 'ZFACTURA_VN'
+*     I_CLIENT_NEVER_DISPLAY = 'X'
+*     I_INCLNAME             =
+*     I_BYPASSING_BUFFER     =
+*     I_BUFFER_ACTIVE        =
+    CHANGING
+      ct_fieldcat            = it_fieldcat
+    EXCEPTIONS
+      inconsistent_interface = 1
+      program_error          = 2
+      OTHERS                 = 3.
+  IF sy-subrc <> 0.
+* Implement suitable error handling here
+  ENDIF.
+
+  LOOP AT it_fieldcat ASSIGNING <fcat>.
+    " AMR 20 - 4491 Modificación ZSE50 versión
+    CASE <fcat>-fieldname.
+      WHEN 'SELEC'.
+        <fcat>-seltext_l = TEXT-8xl.
+        <fcat>-seltext_m = TEXT-8xm.
+        <fcat>-seltext_s = TEXT-8xs.
+      WHEN 'PAY_STATUS'.
+        <fcat>-seltext_l = TEXT-9xl.
+        <fcat>-seltext_m = TEXT-9xm.
+        <fcat>-seltext_s = TEXT-9xs.
+      WHEN 'PAY_METHOD'.
+        <fcat>-seltext_l = TEXT-10l.
+        <fcat>-seltext_m = TEXT-10m.
+        <fcat>-seltext_s = TEXT-10s.
+        <fcat>-reptext_ddic = TEXT-10l.
+      WHEN 'VPRS'.
+        <fcat>-seltext_l = TEXT-701.
+        <fcat>-seltext_m = TEXT-701.
+        <fcat>-seltext_s = TEXT-701.
+        <fcat>-reptext_ddic = TEXT-701.
+
+      WHEN 'ADDRESS'.
+        <fcat>-seltext_l = TEXT-11l.
+        <fcat>-seltext_m = TEXT-11m.
+        <fcat>-seltext_s = TEXT-11s.
+        <fcat>-reptext_ddic = TEXT-11l.
+      WHEN 'TAX_NUM'.
+        <fcat>-seltext_l = TEXT-12l.
+        <fcat>-seltext_m = TEXT-12m.
+        <fcat>-seltext_s = TEXT-12s.
+        <fcat>-reptext_ddic = TEXT-12l.
+      WHEN 'MATNR2'.
+        <fcat>-seltext_l = TEXT-13l.
+        <fcat>-seltext_m = TEXT-13m.
+        <fcat>-seltext_s = TEXT-13s.
+        <fcat>-reptext_ddic = TEXT-13l.
+      WHEN 'KBETR'.
+        <fcat>-seltext_l = TEXT-14l.
+        <fcat>-seltext_m = TEXT-14m.
+        <fcat>-seltext_s = TEXT-14s.
+        <fcat>-reptext_ddic = TEXT-14l.
+      WHEN 'NAME_VTN'.
+        <fcat>-seltext_l = TEXT-15l.
+        <fcat>-seltext_m = TEXT-15m.
+        <fcat>-seltext_s = TEXT-15s.
+        <fcat>-reptext_ddic = TEXT-15l.
+      WHEN 'NETWR2'.
+        <fcat>-seltext_l = TEXT-16l.
+        <fcat>-seltext_m = TEXT-16m.
+        <fcat>-seltext_s = TEXT-16s.
+        <fcat>-reptext_ddic = TEXT-16l.  "WSDEVERP-2111
+      WHEN 'NETWR'.
+        <fcat>-seltext_l = TEXT-17l.
+        <fcat>-seltext_m = TEXT-17m.
+        <fcat>-seltext_s = TEXT-17s.
+        <fcat>-reptext_ddic = TEXT-17l.
+      WHEN 'DMBTR'.
+        <fcat>-seltext_l    = TEXT-18l.
+        <fcat>-seltext_m    = TEXT-18m.
+        <fcat>-seltext_s    = TEXT-18s.
+        <fcat>-reptext_ddic = TEXT-18l.
+
+* Change ALV column headings
+
+      WHEN 'BSTKD'.
+        <fcat>-seltext_l    = 'Purchase Order'.
+        <fcat>-seltext_m    = 'Purchase Order'.
+        <fcat>-seltext_s    = 'Purchase Order'.
+        <fcat>-reptext_ddic = 'Purchase Order'.
+        <fcat>-ddictxt      = 'L'.
+        <fcat>-outputlen    = 16.
+
+      WHEN 'FKIMG'.
+        <fcat>-seltext_l    = 'Billed Quantity'.
+        <fcat>-seltext_m    = 'Billed Quantity'.
+        <fcat>-seltext_s    = 'Billed Qty'.
+        <fcat>-reptext_ddic = 'Billed Quantity'.
+        <fcat>-ddictxt      = 'L'.
+        <fcat>-outputlen    = 16.
+
+      WHEN 'IRN'.
+        <fcat>-seltext_l    = 'Invoice Registration Number'.
+        <fcat>-seltext_m    = 'IRN'.
+        <fcat>-seltext_s    = 'IRN'.
+        <fcat>-reptext_ddic = 'Invoice Registration Number'.
+        <fcat>-ddictxt      = 'L'.
+        <fcat>-outputlen    = 40.
+
+      WHEN 'EBILLNO'.
+        <fcat>-seltext_l    = 'E-Way Bill Number'.
+        <fcat>-seltext_m    = 'E-Way Bill No'.
+        <fcat>-seltext_s    = 'EWB No'.
+        <fcat>-reptext_ddic = 'E-Way Bill Number'.
+        <fcat>-ddictxt      = 'L'.
+        <fcat>-outputlen    = 20.
+
+      WHEN 'EGEN_DAT'.
+        <fcat>-seltext_l    = 'E-Way Bill Generation Date'.
+        <fcat>-seltext_m    = 'E-Way Bill Date'.
+        <fcat>-seltext_s    = 'EWB Date'.
+        <fcat>-reptext_ddic = 'E-Way Bill Generation Date'.
+        <fcat>-ddictxt      = 'L'.
+        <fcat>-outputlen    = 14.
+      WHEN OTHERS.
+
+    ENDCASE.
+    " FIN AMR 20 - 4491 Modificación ZSE50 versión
+  ENDLOOP.
+* # S.KERR 23.09.2020 11:24:06 - INC0306946 - VTN Decimal issue #
+
+
+  DATA: ls_fieldcat TYPE slis_fieldcat_alv.
+
+  FIELD-SYMBOLS: <fcat_chk> TYPE slis_fieldcat_alv.
+  DATA: ld_found_irn TYPE flag,
+        ld_found_ebl TYPE flag,
+        ld_found_edt TYPE flag.
+
+  LOOP AT it_fieldcat ASSIGNING <fcat_chk>.
+    CASE <fcat_chk>-fieldname.
+      WHEN 'IRN'.      ld_found_irn = 'X'.
+      WHEN 'EBILLNO'.  ld_found_ebl = 'X'.
+      WHEN 'EGEN_DAT'. ld_found_edt = 'X'.
+    ENDCASE.
+  ENDLOOP.
+
+  IF ld_found_irn IS INITIAL.
+    CLEAR ls_fieldcat.
+    ls_fieldcat-fieldname    = 'IRN'.
+    ls_fieldcat-seltext_l    = 'Invoice Registration Number'.
+    ls_fieldcat-seltext_m    = 'IRN'.
+    ls_fieldcat-seltext_s    = 'IRN'.
+    ls_fieldcat-reptext_ddic = 'Invoice Registration Number'.
+    ls_fieldcat-outputlen    = 40.
+    ls_fieldcat-col_pos      = 900.
+    APPEND ls_fieldcat TO it_fieldcat.
+  ENDIF.
+
+  IF ld_found_ebl IS INITIAL.
+    CLEAR ls_fieldcat.
+    ls_fieldcat-fieldname    = 'EBILLNO'.
+    ls_fieldcat-seltext_l    = 'E-Way Bill Number'.
+    ls_fieldcat-seltext_m    = 'E-Way Bill No'.
+    ls_fieldcat-seltext_s    = 'EWB No'.
+    ls_fieldcat-reptext_ddic = 'E-Way Bill Number'.
+    ls_fieldcat-outputlen    = 20.
+    ls_fieldcat-col_pos      = 901.
+    APPEND ls_fieldcat TO it_fieldcat.
+  ENDIF.
+
+  IF ld_found_edt IS INITIAL.
+    CLEAR ls_fieldcat.
+    ls_fieldcat-fieldname    = 'EGEN_DAT'.
+    ls_fieldcat-seltext_l    = 'E-Way Bill Generation Date'.
+    ls_fieldcat-seltext_m    = 'E-Way Bill Date'.
+    ls_fieldcat-seltext_s    = 'EWB Date'.
+    ls_fieldcat-reptext_ddic = 'E-Way Bill Generation Date'.
+    ls_fieldcat-outputlen    = 14.
+    ls_fieldcat-col_pos      = 902.
+    APPEND ls_fieldcat TO it_fieldcat.
+  ENDIF.
+
+  UNASSIGN <fcat_chk>.
+*----------------------------------------------------------------------*
+* END Force-add
+*----------------------------------------------------------------------*
+* # S.KERR 23.09.2020 11:24:28 - INC0306946 - VTN Decimal issue #
+* COMENTAMOS ESTE CÓDIGO - FIELDCAT VIENE DE LA FM AHORA
+
+*  REFRESH it_fieldcat.
+** CVVECC60 -ALICIA NICOLAS 11/05/2007
+** SELECT * FROM DD03L WHERE TABNAME EQ TABLA.
+*  SELECT * FROM dd03l WHERE tabname EQ tabla ORDER BY position.
+**FIN CVVECC60 -ALICIA NICOLAS 11/05/2007
+*    CLEAR ls_fieldcat.
+*    MOVE tabla TO ls_fieldcat-ref_tabname.
+*    MOVE dd03l-fieldname TO ls_fieldcat-fieldname.
+*    SELECT SINGLE * FROM dd04t WHERE rollname EQ dd03l-rollname
+*                                AND ddlanguage EQ sy-langu.
+*    IF sy-subrc NE 0.
+*      dd04t-ddtext = dd03l-fieldname.
+*    ENDIF.
+*
+*    MOVE dd04t-ddtext TO ls_fieldcat-seltext_m.
+*
+*    IF dd03l-fieldname = 'NETWR'.
+*
+*      MOVE 'R' TO ls_fieldcat-just.
+*
+*    ENDIF.
+*
+*    IF dd03l-fieldname = 'FKIMG'.
+*      MOVE 'R' TO ls_fieldcat-just.
+*    ENDIF.
+*
+*    IF dd03l-fieldname = 'MWSBP'.
+*
+*      MOVE 'R' TO ls_fieldcat-just.
+*
+*    ENDIF.
+* " AMR 20 - 4491 Modificación ZSE50 versión
+*    CASE ls_fieldcat-fieldname.
+*      WHEN 'SELEC'.
+*        ls_fieldcat-seltext_l = TEXT-8xl.
+*        ls_fieldcat-seltext_m = TEXT-8xm.
+*        ls_fieldcat-seltext_s = TEXT-8xs.
+*      WHEN 'PAY_STATUS'.
+*       ls_fieldcat-seltext_l = TEXT-9xl.
+*       ls_fieldcat-seltext_m = TEXT-9xm.
+*       ls_fieldcat-seltext_s = TEXT-9xs.
+*      WHEN 'PAY_METHOD'.
+*        ls_fieldcat-seltext_l = TEXT-10l.
+*        ls_fieldcat-seltext_m = TEXT-10m.
+*        ls_fieldcat-seltext_s = TEXT-10s.
+*      WHEN 'ADDRESS'.
+*        ls_fieldcat-seltext_l = TEXT-11l.
+*        ls_fieldcat-seltext_m = TEXT-11m.
+*        ls_fieldcat-seltext_s = TEXT-11s.
+*       WHEN 'TAX_NUM'.
+*        ls_fieldcat-seltext_l = TEXT-12l.
+*        ls_fieldcat-seltext_m = TEXT-12m.
+*        ls_fieldcat-seltext_s = TEXT-12s.
+*        WHEN 'MATNR2'.
+*        ls_fieldcat-seltext_l = TEXT-13l.
+*        ls_fieldcat-seltext_m = TEXT-13m.
+*        ls_fieldcat-seltext_s = TEXT-13s.
+*        WHEN 'KBETR'.
+*        ls_fieldcat-seltext_l = TEXT-14l.
+*        ls_fieldcat-seltext_m = TEXT-14m.
+*        ls_fieldcat-seltext_s = TEXT-14s.
+*      WHEN OTHERS.
+*
+*    ENDCASE.
+* " FIN AMR 20 - 4491 Modificación ZSE50 versión
+*
+*    APPEND ls_fieldcat TO it_fieldcat.
+*
+*  ENDSELECT.
+* # S.KERR 23.09.2020 11:24:30 - INC0306946 - VTN Decimal issue #
+  IF p_jerar = 'X'.
+    CLEAR ls_fieldcat.
+    ls_fieldcat-fieldname = 'HKUNNR1'.
+    ls_fieldcat-seltext_l = TEXT-1xl.
+    ls_fieldcat-seltext_m = TEXT-1xm.
+    ls_fieldcat-seltext_s = TEXT-1xs.
+    ls_fieldcat-reptext_ddic = TEXT-1xl.
+    APPEND ls_fieldcat TO it_fieldcat.
+    CLEAR ls_fieldcat.
+
+    CLEAR ls_fieldcat.
+    ls_fieldcat-fieldname = 'H_KUNNR2'.
+    ls_fieldcat-seltext_l = ' Customer Hierarchy Level 2'.
+    ls_fieldcat-seltext_m = 'Customer Hierarchy Level 2'.
+    ls_fieldcat-seltext_s = ' Customer Hierarchy Level 2'.
+    ls_fieldcat-reptext_ddic = 'Customer Hierarchy Level 2'.
+    APPEND ls_fieldcat TO it_fieldcat.
+
+    CLEAR ls_fieldcat.
+    ls_fieldcat-fieldname = 'H_KUNNR3'.
+    ls_fieldcat-seltext_l = 'Customer Hierarchy Level 3'.
+    ls_fieldcat-seltext_m = 'Customer Hierarchy Level 3'.
+    ls_fieldcat-seltext_s = 'Customer Hierarchy Level 3'.
+    ls_fieldcat-reptext_ddic = 'Customer Hierarchy Level 3'.
+    APPEND ls_fieldcat TO it_fieldcat.
+
+    ls_fieldcat-fieldname = 'HKUNNR4'.
+    ls_fieldcat-seltext_l = TEXT-2xl.
+    ls_fieldcat-seltext_m = TEXT-2xm.
+    ls_fieldcat-seltext_s = TEXT-2xs.
+    ls_fieldcat-reptext_ddic = TEXT-2xl.
+    APPEND ls_fieldcat TO it_fieldcat.
+    CLEAR ls_fieldcat.
+
+    ls_fieldcat-fieldname = 'NAME1_1'.
+    ls_fieldcat-seltext_l = TEXT-6xl.
+    ls_fieldcat-seltext_m = TEXT-6xm.
+    ls_fieldcat-seltext_s = TEXT-6xs.
+    ls_fieldcat-reptext_ddic = TEXT-6xl.
+    APPEND ls_fieldcat TO it_fieldcat.
+    CLEAR ls_fieldcat.
+
+    ls_fieldcat-fieldname = 'NAME1_4'.
+    ls_fieldcat-seltext_l = TEXT-7xl.
+    ls_fieldcat-seltext_m = TEXT-7xm.
+    ls_fieldcat-seltext_s = TEXT-7xs.
+    ls_fieldcat-reptext_ddic = TEXT-7xl.
+    APPEND ls_fieldcat TO it_fieldcat.
+    CLEAR ls_fieldcat.
+
+    ls_fieldcat-fieldname = 'COM1'.
+    ls_fieldcat-seltext_l = TEXT-3xl.
+    ls_fieldcat-seltext_m = TEXT-3xm.
+    ls_fieldcat-seltext_s = TEXT-3xs.
+    ls_fieldcat-reptext_ddic = TEXT-3xl.
+    APPEND ls_fieldcat TO it_fieldcat.
+    CLEAR ls_fieldcat.
+
+    ls_fieldcat-fieldname = 'COM4'.
+    ls_fieldcat-seltext_l = TEXT-4xl.
+    ls_fieldcat-seltext_m = TEXT-4xm.
+    ls_fieldcat-seltext_s = TEXT-4xs.
+    ls_fieldcat-reptext_ddic = TEXT-4xl.
+    APPEND ls_fieldcat TO it_fieldcat.
+    CLEAR ls_fieldcat.
+
+    ls_fieldcat-fieldname = 'CONTROLER'.
+    ls_fieldcat-seltext_l = TEXT-5xl.
+    ls_fieldcat-seltext_m = TEXT-5xm.
+    ls_fieldcat-seltext_s = TEXT-5xs.
+    ls_fieldcat-reptext_ddic = TEXT-5xl.
+    APPEND ls_fieldcat TO it_fieldcat.
+    CLEAR ls_fieldcat.
+
+  ENDIF.
+  "**************************
+
+  "**************************
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'MVGR3'.
+  ls_fieldcat-ref_fieldname = 'MVGR3'.
+  ls_fieldcat-seltext_l = TEXT-vin.
+  ls_fieldcat-seltext_m = TEXT-vin.
+  ls_fieldcat-seltext_s = TEXT-vin.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'ZNUMVEHIC'.
+  ls_fieldcat-ref_fieldname = 'ZNUMVEHIC'.
+  ls_fieldcat-seltext_l = TEXT-tvl.
+  ls_fieldcat-seltext_m = TEXT-tvl.
+  ls_fieldcat-seltext_s = TEXT-tvs.
+  APPEND ls_fieldcat TO it_fieldcat.
+  CLEAR ls_fieldcat.
+
+
+  CLEAR ls_fieldcat.
+  "BILL_TP
+  ls_fieldcat-fieldname = 'BILL_TP'.
+  ls_fieldcat-ref_fieldname = 'BILL_TP'.
+  ls_fieldcat-seltext_l = TEXT-tp1.
+  ls_fieldcat-seltext_m = TEXT-tp2.
+  ls_fieldcat-seltext_s = TEXT-tp3.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+*  Begin of insert, DEVELOP05, 20/11/2025, WSDEVERP-2163
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'BOLNR'.
+  ls_fieldcat-ref_fieldname = 'BOLNR'.
+  ls_fieldcat-seltext_l = TEXT-tp4.
+  ls_fieldcat-seltext_m = TEXT-tp4.
+  ls_fieldcat-seltext_s = TEXT-tp4.
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname     = 'VTWEG'.
+  ls_fieldcat-ref_tabname   = 'VBRK'.
+  ls_fieldcat-ref_fieldname = 'VTWEG'.
+  ls_fieldcat-seltext_l     = 'Distribution Channel'.
+  ls_fieldcat-seltext_m     = 'Distribution Channel'.
+  ls_fieldcat-seltext_s     = 'Dist.Chnl'.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+
+*  End of insert, DEVELOP05, 20/11/2025, WSDEVERP-2163
+
+ENDFORM. "CABECERA
+*&---------------------------------------------------------------------*
+*&      Form  leer_datos_pedido
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM leer_datos_pedido.
+
+* Modificacion GAI6 - tomamos el tipo de pedido. leeremos la tabla de
+* pedios siempre y cuando no lo tengamos en memoria actual.
+  IF vbak-vbeln NE i_facturas-aubel.
+    SELECT SINGLE augru INTO i_facturas2-augru FROM vbak
+           WHERE vbeln = i_facturas-aubel.
+  ENDIF.
+
+  CLEAR vbap.
+  SELECT SINGLE kdmat INTO i_facturas2-kdmat FROM vbap
+     WHERE vbeln = i_facturas-aubel AND
+           posnr = i_facturas-aupos.
+
+
+ENDFORM.                    " leer_datos_pedido
+*&---------------------------------------------------------------------*
+*&      Form  obtener_cuenta_fi
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM obtener_cuenta_fi.
+
+
+  SELECT SINGLE sakn1 FROM c001 INTO i_facturas-hkont
+                     WHERE kappl = 'V'
+                    AND kschl = 'KOFI' AND
+                    vkorg = i_facturas-bukrs AND
+                    ktgrd = i_facturas-ktgrd AND
+                    ktgrm = vbrp-ktgrm AND
+                    kvsl1 = t683s-kvsl1.
+
+ENDFORM.                    " obtener_cuenta_fi
+*&---------------------------------------------------------------------*
+*&      Form  fras_solicitante_mat
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM fras_solicitante_mat.
+  DATA: i_vrpma TYPE TABLE OF vrpma WITH HEADER LINE.
+  DATA: i_vbpa TYPE TABLE OF vbpa.
+  REFRESH i_vrpma.
+  IF p_cuadre NE 'X'.              "Facturas del cuadre.
+    SELECT * FROM vrpma INTO TABLE i_vrpma
+                     WHERE matnr IN s_matnr
+*                     AND kunag IN s_respon
+                     AND kunag IN s_kunag
+                     AND kunnr IN s_kunrg
+                     AND fkart NOT IN ('FERR', 'Z9', 'ZR', 'Z1',
+                                 'Z2', 'GERR', 'F5')
+                     AND vkorg IN s_vkorg
+                     AND vbeln IN s_vbeln
+                     AND fkart IN s_fkart
+                     AND fkdat IN s_fecha.
+
+    IF i_vrpma[] IS NOT INITIAL.
+      SELECT vbeln kunnr FROM vbpa
+        INTO CORRESPONDING FIELDS OF TABLE i_vbpa
+        FOR ALL ENTRIES IN i_vrpma
+        WHERE vbeln EQ i_vrpma-vbeln
+        AND posnr EQ space
+        AND parvw EQ 'WE'.
+    ENDIF.
+
+    LOOP AT i_vrpma INTO vrpma.
+      CLEAR i_facturas.
+      READ TABLE i_facturas WITH KEY factura = vrpma-vbeln
+                            posnr   = vrpma-posnr.
+      CHECK sy-subrc <> 0.
+
+      PERFORM mover_campos_vrpma USING i_vbpa.
+      PERFORM mover_campos.
+    ENDLOOP.
+
+  ELSE.
+    SELECT * FROM vrpma INTO TABLE i_vrpma
+                     WHERE matnr IN s_matnr
+                     AND kunag IN s_kunag
+                     AND kunnr IN s_kunrg
+                     AND fkart IN ('Z9', 'ZR', 'Z1', 'Z2')
+                     AND vkorg IN s_vkorg
+                     AND vbeln IN s_vbeln
+                     AND fkart IN s_fkart
+                     AND fkdat IN s_fecha.
+* Begin of modification, DEVELOP05, 10/08/2024
+    IF i_vrpma[] IS NOT INITIAL.
+      SELECT vbeln kunnr FROM vbpa
+        INTO CORRESPONDING FIELDS OF TABLE i_vbpa
+        FOR ALL ENTRIES IN i_vrpma
+        WHERE vbeln EQ i_vrpma-vbeln
+        AND posnr EQ space
+        AND parvw EQ 'WE'.
+    ENDIF.
+
+    LOOP AT i_vrpma INTO vrpma.
+      CLEAR i_facturas.
+      READ TABLE i_facturas WITH KEY factura = vrpma-vbeln
+                            posnr   = vrpma-posnr.
+      CHECK sy-subrc <> 0.
+
+      PERFORM mover_campos_vrpma USING i_vbpa.
+      PERFORM mover_campos.
+    ENDLOOP.
+
+  ENDIF.      "facturas del cuadre
+
+
+ENDFORM.                    " fras_solicitante_mat
+*&---------------------------------------------------------------------*
+*&      Form  fras_pagador_mat
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+*FORM fras_pagador_mat.
+*  DATA: i_vrpma TYPE TABLE OF vrpma WITH HEADER LINE.
+*  DATA: i_vbpa TYPE TABLE OF vbpa.
+*  REFRESH i_vrpma.
+*  IF p_cuadre NE 'X'.              "Facturas del cuadre.
+*    SELECT * FROM vrpma INTO TABLE i_vrpma
+*      WHERE matnr IN s_matnr
+*                  AND kunnr IN s_respon
+*                  AND fkart NOT IN ('FERR', 'Z9', 'ZR', 'Z1', 'Z2',
+*                               'GERR', 'F5')
+*                  AND vkorg IN s_vkorg
+*                  AND fkart IN s_fkart
+*                  AND vbeln IN s_vbeln
+*                  AND fkdat IN s_fecha.
+**    SELECT * FROM vrpma WHERE matnr IN s_matnr
+**                  AND kunnr IN s_respon
+**                  AND fkart NOT IN ('FERR', 'Z9', 'ZR', 'Z1', 'Z2',
+**                               'GERR', 'F5')
+**                  AND vkorg IN s_vkorg
+**                  AND fkart IN s_fkart
+**                  AND vbeln IN s_vbeln
+**                  AND fkdat IN s_fecha.
+*
+*    IF i_vrpma[] IS NOT INITIAL.
+*      SELECT vbeln kunnr FROM vbpa
+*      INTO CORRESPONDING FIELDS OF TABLE i_vbpa
+*      FOR ALL ENTRIES IN i_vrpma
+*      WHERE vbeln EQ i_vrpma-vbeln
+*      AND posnr EQ space
+*      AND parvw EQ 'WE'.
+*    ENDIF.
+*
+*    LOOP AT i_vrpma INTO vrpma.
+*      CLEAR i_facturas.
+*      READ TABLE i_facturas WITH KEY factura = vrpma-vbeln
+*                            posnr   = vrpma-posnr.
+*      CHECK sy-subrc <> 0.
+*
+*      PERFORM mover_campos_vrpma USING i_vbpa.
+*      PERFORM mover_campos.
+**    ENDSELECT.           "De VRPMA
+*    ENDLOOP.
+*  ELSE.
+*    SELECT * FROM vrpma INTO TABLE i_vrpma
+*      WHERE matnr IN s_matnr
+*                  AND kunnr IN s_respon
+*                  AND fkart IN ('Z9', 'ZR', 'Z1', 'Z2')
+*                  AND fkart IN s_fkart
+*                  AND vkorg IN s_vkorg
+*                  AND vbeln IN s_vbeln
+*                  AND fkdat IN s_fecha.
+**    SELECT * FROM vrpma WHERE matnr IN s_matnr
+**                  AND kunnr IN s_respon
+**                  AND fkart IN ('Z9', 'ZR', 'Z1', 'Z2')
+**                  AND fkart IN s_fkart
+**                  AND vkorg IN s_vkorg
+**                  AND vbeln IN s_vbeln
+**                  AND fkdat IN s_fecha.
+*    IF i_vrpma[] IS NOT INITIAL.
+*      SELECT vbeln kunnr FROM vbpa
+*      INTO CORRESPONDING FIELDS OF TABLE i_vbpa
+*      FOR ALL ENTRIES IN i_vrpma
+*      WHERE vbeln EQ i_vrpma-vbeln
+*      AND posnr EQ space
+*      AND parvw EQ 'WE'.
+*    ENDIF.
+*    LOOP AT i_vrpma INTO vrpma.
+*      CLEAR i_facturas.
+*      READ TABLE i_facturas WITH KEY factura = vrpma-vbeln
+*                            posnr   = vrpma-posnr.
+*      CHECK sy-subrc <> 0.
+*
+*      PERFORM mover_campos_vrpma USING i_vbpa.
+*      PERFORM mover_campos.
+*    ENDLOOP.
+**    ENDSELECT.           "De VRPMA
+*  ENDIF. "Facturas del cuadre.
+*
+*
+*ENDFORM.                    " fras_pagador_mat
+*&---------------------------------------------------------------------*
+*&      Form  fras_solicitante_cli
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM fras_solicitante_cli.
+  DATA: i_vrkpa TYPE TABLE OF vrkpa WITH HEADER LINE.
+
+  REFRESH i_vrkpa.
+  IF p_cuadre NE 'X'.              "Facturas del cuadre.
+* si se ha incluido el destinatario de la factura hay que buscar
+    IF s_kunre IS INITIAL.
+      SELECT * FROM vrkpa INTO TABLE i_vrkpa
+                   WHERE kunag IN s_kunag AND
+                       parvw = 'RG'                        " added by deepak
+                       AND kunnr IN s_kunrg
+                       AND vkorg IN s_vkorg
+                       AND fkart NOT IN ('FERR', 'Z9', 'ZR', 'Z1', 'Z2',
+                                 'GERR', 'F5')
+                       AND vbeln IN s_vbeln
+                       AND fkart IN s_fkart
+                       AND fkdat IN s_fecha.
+    ELSE.
+      SELECT vrkpa~kunde vrkpa~parvw vrkpa~vkorg vrkpa~fkdat vrkpa~vtweg vrkpa~fkart vrkpa~kunnr vrkpa~kunag vrkpa~vbtyp vrkpa~ernam vrkpa~vbeln
+        vrkpa~fktyp vrkpa~adrnr  vrkpa~belnr vrkpa~gjahr vbpa~kunnr
+         FROM vrkpa JOIN vbpa ON vrkpa~vbeln  = vbpa~vbeln INTO
+       ( i_vrkpa-kunde, i_vrkpa-parvw,  i_vrkpa-vkorg, i_vrkpa-fkdat, i_vrkpa-vtweg, i_vrkpa-fkart, i_vrkpa-kunnr, i_vrkpa-kunag,
+        i_vrkpa-vbtyp, i_vrkpa-ernam, i_vrkpa-vbeln, i_vrkpa-fktyp,  i_vrkpa-adrnr,  i_vrkpa-belnr , i_vrkpa-gjahr,   vrkpa-adrnr_rg )
+                         WHERE kunag IN s_kunag
+                             AND vbpa~parvw = 'RE'
+                             AND vbpa~kunnr IN s_kunre
+                             AND vrkpa~kunnr IN s_kunrg
+                             AND vkorg IN s_vkorg
+                             AND fkart NOT IN ('FERR', 'Z9', 'ZR', 'Z1', 'Z2', 'GERR', 'F5')
+                             AND vrkpa~vbeln IN s_vbeln
+                             AND fkart IN s_fkart
+                             AND fkdat IN s_fecha.
+
+        APPEND i_vrkpa.
+      ENDSELECT.
+
+
+
+    ENDIF.
+
+    LOOP AT i_vrkpa INTO vrkpa.
+      PERFORM mover_campos_vrkpa.
+      PERFORM mover_campos.
+    ENDLOOP.
+*    ENDSELECT.
+  ELSE.  "Facturas del cuadre.
+    SELECT * FROM vrkpa INTO TABLE i_vrkpa
+               WHERE kunag IN s_kunag
+                     AND kunnr IN s_kunrg
+                     AND vkorg IN s_vkorg
+                     AND fkart IN ('Z9', 'ZR', 'Z1', 'Z2')
+                     AND vbeln IN s_vbeln
+                     AND fkart IN s_fkart
+                     AND fkdat IN s_fecha.
+*
+    LOOP AT i_vrkpa INTO vrkpa.
+      PERFORM mover_campos_vrkpa.
+      PERFORM mover_campos.
+    ENDLOOP.
+*    ENDSELECT.
+  ENDIF. "Facturas del cuadre.
+
+
+ENDFORM.                    " fras_solicitante_cli
+*&---------------------------------------------------------------------*
+*&      Form  fras_pagador_cli
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM fras_pagador_cli.
+  DATA: i_vrkpa TYPE TABLE OF vrkpa WITH HEADER LINE.
+  REFRESH i_vrkpa.
+  IF p_cuadre NE 'X'.              "Facturas del cuadre.
+    SELECT * FROM vrkpa INTO TABLE i_vrkpa
+*                WHERE kunnr IN s_respon
+                 WHERE kunag IN s_kunag
+                     AND kunnr IN s_kunrg
+                  AND vkorg IN s_vkorg
+                  AND fkart NOT IN ('FERR', 'Z9', 'ZR', 'Z1', 'Z2',
+                                     'GERR', 'F5')
+                  AND fkart IN s_fkart
+                  AND vbeln IN s_vbeln
+                  AND fkdat IN s_fecha.
+*    SELECT * FROM vrkpa WHERE kunnr IN s_respon
+*                  AND vkorg IN s_vkorg
+*                  AND fkart NOT IN ('FERR', 'Z9', 'ZR', 'Z1', 'Z2',
+*                                     'GERR', 'F5')
+*                  AND fkart IN s_fkart
+*                  AND vbeln IN s_vbeln
+*                  AND fkdat IN s_fecha.
+    LOOP AT i_vrkpa INTO vrkpa.
+      PERFORM mover_campos_vrkpa.
+      PERFORM mover_campos.
+    ENDLOOP.
+*    ENDSELECT.           "De VRKPA
+  ELSE.  "Facturas del cuadre.
+    SELECT * FROM vrkpa INTO TABLE i_vrkpa
+*                WHERE kunnr IN s_respon
+                     WHERE kunag IN s_kunag
+                     AND kunnr IN s_kunrg
+                  AND vkorg IN s_vkorg
+                  AND fkart IN ('Z9', 'ZR', 'Z1', 'Z2')
+                  AND fkart IN s_fkart
+                  AND vbeln IN s_vbeln
+                  AND fkdat IN s_fecha.
+*    SELECT * FROM vrkpa WHERE kunnr IN s_respon
+*                  AND vkorg IN s_vkorg
+*                  AND fkart IN ('Z9', 'ZR', 'Z1', 'Z2')
+*                  AND fkart IN s_fkart
+*                  AND vbeln IN s_vbeln
+*                  AND fkdat IN s_fecha.
+*16/12/2022 CSDPASAPD-83 - Cambio Loop ini
+    LOOP AT i_vrkpa INTO vrkpa.
+*16/12/2022 CSDPASAPD-83 - Cambio Loop fin
+      PERFORM mover_campos_vrkpa.
+      PERFORM mover_campos.
+    ENDLOOP.
+*    ENDSELECT.           "De VRKPA
+  ENDIF. "Facturas del cuadre.
+
+
+ENDFORM.                    " fras_pagador_cli
+*&---------------------------------------------------------------------*
+*&      Form  fras_solicitante_fra
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM fras_solicitante_fra.
+  DATA: i_vbrk TYPE TABLE OF vbrk WITH HEADER LINE.
+  REFRESH i_vbrk.
+  IF p_cuadre NE 'X'.              "Facturas del cuadre.
+    SELECT * FROM vbrk INTO TABLE i_vbrk
+*               WHERE kunag IN s_respon
+                WHERE kunag IN s_kunag
+                     AND kunrg IN s_kunrg
+                     AND vkorg IN s_vkorg
+                     AND fkart NOT IN ('FERR', 'Z9', 'ZR', 'Z1', 'Z2',
+                                     'GERR', 'F5')
+                     AND vbeln IN s_vbeln
+                     AND fkart IN s_fkart
+                     AND fkdat IN s_fecha
+                     AND erdat IN s_erdat
+* WSBUP-956
+                     AND xblnr IN s_xblnr .
+* WSBUP-956
+    LOOP AT i_vbrk INTO vbrk.
+      PERFORM mover_campos_vbrk.
+      PERFORM mover_campos.
+    ENDLOOP.
+*    ENDSELECT.
+  ELSE.  "Facturas del cuadre.
+    SELECT * FROM vbrk INTO TABLE i_vbrk
+*               WHERE kunag IN s_respon
+                WHERE kunag IN s_kunag
+                     AND kunrg IN s_kunrg
+                     AND vkorg IN s_vkorg
+                     AND fkart IN ('Z9', 'ZR', 'Z1', 'Z2')
+                     AND vbeln IN s_vbeln
+                     AND fkart IN s_fkart
+                     AND fkdat IN s_fecha
+                     AND erdat IN s_erdat
+* WSBUP-956
+                     AND xblnr IN s_xblnr.
+* WSBUP-956
+*    SELECT * FROM vbrk WHERE
+*                     kunag IN s_respon
+*                     AND vkorg IN s_vkorg
+*                     AND fkart IN ('Z9', 'ZR', 'Z1', 'Z2')
+*                     AND vbeln IN s_vbeln
+*                     AND fkart IN s_fkart
+*                     AND fkdat IN s_fecha
+*                     AND erdat IN s_erdat.
+    LOOP AT i_vbrk INTO vbrk.
+      PERFORM mover_campos_vbrk.
+      PERFORM mover_campos.
+    ENDLOOP.
+*    ENDSELECT.
+  ENDIF. "Facturas del cuadre.
+
+
+
+ENDFORM.                    " fras_solicitante_fra
+*&---------------------------------------------------------------------*
+*&      Form  fras_pagador_mat_fra
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+*FORM fras_pagador_mat_fra.
+*  DATA: i_vbrk TYPE TABLE OF vbrk WITH HEADER LINE.
+*  REFRESH i_vbrk.
+*  IF p_cuadre NE 'X'.              "Facturas del cuadre.
+*    SELECT * FROM vbrk INTO TABLE i_vbrk
+*                WHERE kunrg IN s_respon
+*                  AND vkorg IN s_vkorg
+*                  AND fkart NOT IN ('FERR', 'Z9', 'ZR', 'Z1', 'Z2',
+*                                    'GERR', 'F5')
+*                  AND vbeln IN s_vbeln
+*                  AND fkart IN s_fkart
+*                  AND fkdat IN s_fecha
+*                  AND erdat IN s_erdat.
+**    SELECT * FROM vbrk WHERE kunrg IN s_respon
+**                  AND vkorg IN s_vkorg
+**                  AND fkart NOT IN ('FERR', 'Z9', 'ZR', 'Z1', 'Z2',
+**                                    'GERR', 'F5')
+**                  AND vbeln IN s_vbeln
+**                  AND fkart IN s_fkart
+**                  AND fkdat IN s_fecha
+**                  AND erdat IN s_erdat.
+*    LOOP AT i_vbrk INTO vbrk.
+*      PERFORM mover_campos_vbrk.
+*      PERFORM mover_campos.
+*    ENDLOOP.
+**    ENDSELECT.           "De VBRK
+*  ELSE.  "Facturas del cuadre.
+*    SELECT * FROM vbrk INTO TABLE i_vbrk
+*                WHERE kunrg IN s_respon
+*                  AND vkorg IN s_vkorg
+*                  AND fkart IN ('Z9', 'ZR', 'Z1', 'Z2')
+*                  AND vbeln IN s_vbeln
+*                  AND fkart IN s_fkart
+*                  AND fkdat IN s_fecha
+*                  AND erdat IN s_erdat.
+**    SELECT * FROM vbrk WHERE kunrg IN s_respon
+**                  AND vkorg IN s_vkorg
+**                  AND fkart IN ('Z9', 'ZR', 'Z1', 'Z2')
+**                  AND vbeln IN s_vbeln
+**                  AND fkart IN s_fkart
+**                  AND fkdat IN s_fecha
+**                  AND erdat IN s_erdat.
+*    LOOP AT i_vbrk INTO vbrk.
+*      PERFORM mover_campos_vbrk.
+*      PERFORM mover_campos.
+*    ENDLOOP.
+**    ENDSELECT.           "De VBRK
+*  ENDIF. "Facturas del cuadre.
+*
+*
+*
+*ENDFORM.                    " fras_pagador_mat_fra
+*&---------------------------------------------------------------------*
+*&      Form  MOVER_CAMPOS_VBRK
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM mover_campos_vbrk.
+
+*  "Se especificó numero de factura (VBRK)
+
+  i_facturas-solicit = vbrk-kunag.
+  i_facturas-respons = vbrk-kunrg.
+  i_facturas-factura = vbrk-vbeln.
+  i_facturas-fecha = vbrk-fkdat.
+  i_facturas-organiz = vbrk-vkorg.
+  i_facturas-solicit = vbrk-kunag.
+  i_facturas-waerk = vbrk-waerk.
+  i_facturas-fkart = vbrk-fkart.
+  i_facturas-zterm = vbrk-zterm.
+  i_facturas-land1 = vbrk-land1.
+  i_facturas-sfakn = vbrk-sfakn.
+  i_facturas-fksto = vbrk-fksto.
+  i_facturas-ktgrd = vbrk-ktgrd.
+  i_facturas-erdat = vbrk-erdat.
+  i_facturas-land1 = vbrk-land1.
+  i_facturas-inco1 = vbrk-inco1.
+  i_facturas-inco2 = vbrk-inco2.
+  i_facturas-kurrf = vbrk-kurrf.
+  i_facturas-knumv = vbrk-knumv.
+  i_facturas-xblnr = vbrk-xblnr.
+* ABG Inc 172865
+  i_facturas-ernam = vbrk-ernam.
+*  SELECT SINGLE name_textc FROM user_addr INTO i_facturas-name1_res
+*    WHERE bname = i_facturas-ernam.
+* ABG Inc 172865
+ENDFORM.                    " MOVER_CAMPOS_VBRK
+*&---------------------------------------------------------------------*
+*&      Form  obtener_datos_financieros
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM obtener_datos_financieros.
+  DATA: lt_hkont TYPE TABLE OF hkont.
+  DATA: d_cuenta(2) TYPE n.
+
+  CLEAR d_cuenta.
+
+* Obtener su documento financiero.
+  CLEAR bkpf.
+  CLEAR: i_facturas-bukrs,
+         i_facturas-gjahr,
+         i_facturas-hkont,
+         i_facturas-belnr.
+  SELECT SINGLE bukrs gjahr belnr xblnr INTO
+      (i_facturas-bukrs, i_facturas-gjahr, i_facturas-belnr ,
+        i_facturas-xblnr2)
+                  FROM bkpf WHERE bukrs = vbrk-bukrs AND
+                                  gjahr = vbrk-fkdat(4) AND
+*                                  blart IN ('RV','YT') AND
+                                  bstat = ' ' AND
+*                                     XBLNR = I_FACTURAS-FACTURA.
+                                  awkey = i_facturas-factura AND
+                                  awtyp = 'VBRK'.
+  IF sy-subrc <> 0.
+* Por si es una anulación de factura:
+    SELECT SINGLE bukrs gjahr belnr xblnr INTO
+        (i_facturas-bukrs, i_facturas-gjahr, i_facturas-belnr,
+            i_facturas-xblnr2)
+                    FROM bkpf WHERE bukrs = vbrk-bukrs AND
+                                    gjahr = vbrk-fkdat(4) AND
+                                    ( tcode = 'VF11' OR
+                                      tcode = 'VF02' ) AND
+                                    bstat = ' ' AND
+                                    awkey = i_facturas-factura AND
+                                    awtyp = 'VBRK'.
+    IF sy-subrc <> 0. "No hay documento contable
+      i_facturas-bukrs = vbrk-bukrs.
+      i_facturas-gjahr = vbrk-fkdat(4).
+    ENDIF.
+  ENDIF.
+* si hemos obtenido el numero de documento FI, miramos su cuenta.
+  IF sy-subrc = 0.
+    CLEAR lt_hkont.
+    SELECT hkont INTO TABLE lt_hkont
+                FROM bseg
+                      WHERE bukrs = i_facturas-bukrs AND
+                            belnr = i_facturas-belnr AND
+                            gjahr = i_facturas-gjahr AND
+                            koart = 'S' AND "cuenta de mayor
+                            mwart = ' '. "no impuesto..
+    IF sy-subrc EQ 0.
+      SORT lt_hkont. DELETE ADJACENT DUPLICATES FROM lt_hkont.
+      d_cuenta = lines( lt_hkont ).
+      IF d_cuenta EQ 1.
+        READ TABLE lt_hkont INTO i_facturas-hkont INDEX 1.
+      ENDIF.
+    ENDIF.
+
+  ENDIF.
+* Obtener la clave de cuenta para el caso de tener que obtenerlo
+* de los materiales.
+  CLEAR t683s-kvsl1.
+  SELECT SINGLE kvsl1 INTO t683s-kvsl1 FROM t683s
+            WHERE   kvewe = 'A' AND
+                    kappl = 'V' AND
+                    kalsm = vbrk-kalsm AND
+                   ( kschl = 'PR00' OR kschl = 'ZPR0' ).
+* if d_cuenta es > 1 entonces tiene dos cuentas de FI.
+* Lo tomaremos de la tabla
+  IF d_cuenta > 1.
+    PERFORM obtener_cuenta_fi.
+  ENDIF.
+
+
+ENDFORM.                    " obtener_datos_financieros
+*&---------------------------------------------------------------------*
+*&      Form  F_BUSCAR_PRECIO_VENTA
+*&---------------------------------------------------------------------*
+FORM f_buscar_precio_venta
+     USING f_vkorg  f_werks
+           f_kunnr f_kunwe
+           f_matnr  f_wadat_ist
+           f_inco1  f_kschl
+           f_out_kbetr f_out_konwa
+           f_out_kpein f_out_kmein.
+
+  DATA: BEGIN OF i_f_konp.
+          INCLUDE STRUCTURE konp.
+  DATA: END OF i_f_konp.
+
+  CLEAR f_out_kbetr.
+  CLEAR f_out_konwa.
+  CLEAR i_f_konp.
+
+  CALL FUNCTION 'Z_GET_SALES_PRICE'
+    EXPORTING
+      p_vkorg                    = f_vkorg
+      p_vtweg                    = 'ZA'
+      p_werks                    = f_werks
+      p_kunnr                    = f_kunnr
+      p_kunwe                    = f_kunwe
+      p_matnr                    = f_matnr
+*     P_DATAB                    =
+      p_datbi                    = f_wadat_ist
+*     P_VBELN                    =
+      p_inco1                    = f_inco1
+      p_kschl                    = f_kschl
+    IMPORTING
+      konp                       = i_f_konp
+    EXCEPTIONS
+      no_condition_record_number = 1
+      OTHERS                     = 2.
+  IF sy-subrc <> 0.
+* MESSAGE ID SY-MSGID TYPE SY-MSGTY NUMBER SY-MSGNO
+*         WITH SY-MSGV1 SY-MSGV2 SY-MSGV3 SY-MSGV4.
+  ELSE.
+    f_out_kbetr = i_f_konp-kbetr.
+    f_out_konwa = i_f_konp-konwa.
+    f_out_kpein = i_f_konp-kpein.
+    f_out_kmein = i_f_konp-kmein.
+  ENDIF.
+
+
+ENDFORM.                    " F_BUSCAR_PRECIO_VENTA
+
+*&---------------------------------------------------------------------*
+*&      Form  USER_COMMAND
+*&---------------------------------------------------------------------*
+FORM user_command USING r_ucomm LIKE sy-ucomm
+                    rs_selfield TYPE slis_selfield.
+
+  DATA: ld_subrc LIKE sy-subrc.
+  READ TABLE i_facturas2 INDEX rs_selfield-tabindex.
+
+
+  CASE r_ucomm.
+
+    WHEN '&IC1'. " Click sobre algun plan de entregas
+
+      CASE rs_selfield-sel_tab_field.
+
+        WHEN '1-VBELN'. "doble click sobre nº de factura.
+          IF i_facturas2-vbeln NE ' '.
+            SET PARAMETER ID 'VF' FIELD i_facturas2-vbeln.
+            PERFORM authority_check USING 'VF02' ld_subrc.
+            IF ld_subrc = 0.
+              CALL TRANSACTION 'VF02' AND SKIP FIRST SCREEN.
+            ELSE.
+              CALL TRANSACTION 'VF03' AND SKIP FIRST SCREEN.
+            ENDIF.
+          ENDIF.
+      ENDCASE.
+  ENDCASE.
+
+ENDFORM.                    "USER_COMMAND
+
+*&---------------------------------------------------------------------*
+*&      Form  authority_check
+*&---------------------------------------------------------------------*
+FORM authority_check USING   u_tcd p_subrc.
+
+  AUTHORITY-CHECK OBJECT 'S_TCODE'
+           ID 'TCD' FIELD u_tcd.
+
+  p_subrc = sy-subrc.
+*  IF sy-subrc NE 0.
+*    MESSAGE I172(00) WITH u_tcd.
+*  ENDIF.
+
+ENDFORM.                    " AUTHORITY_CHECK
+*&---------------------------------------------------------------------*
+*&      Form  obtener_name1
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_VBPA_ADRNR  text
+*      -->P_I_FACTURAS_NAME1  text
+*----------------------------------------------------------------------*
+FORM obtener_name1  USING    p_vbpa_adrnr
+                             p_i_facturas_name1.
+
+  DATA: direccion LIKE addr1_sel.
+  DATA: zsadr LIKE sadr.
+
+  direccion-addrnumber = p_vbpa_adrnr.
+
+  CALL FUNCTION 'ADDR_GET'
+    EXPORTING
+      address_selection = direccion
+      address_group     = 'SD01'
+    IMPORTING
+      sadr              = zsadr
+    EXCEPTIONS
+      OTHERS            = 01.
+  IF sy-subrc = 0.
+    p_i_facturas_name1 = zsadr-name1.
+  ENDIF.
+ENDFORM.                    " obtener_name1
+*&---------------------------------------------------------------------*
+*&      Form  solicitud_rejections
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM solicitud_rejections .
+
+  TABLES: a134,
+          konp.
+
+  DATA: BEGIN OF i_mseg OCCURS 0.
+          INCLUDE STRUCTURE mseg.
+  DATA: END OF i_mseg.
+
+* Pantalla de solicitud o no de rejections...
+  IF p_rejec = 'X' AND  'PUN' IN s_vkorg .
+
+    SELECT  * FROM j_1iexchdr
+                    INTO TABLE i_j_1iexchdr
+                          WHERE trntyp = 'OTHR'
+                           AND bukrs IN s_vkorg
+                           AND werks IN s_werks
+                           AND exnum NE space
+                           AND exdat IN s_fecha
+                           AND lifnr NE space
+                           AND status = 'P'  "Posted
+                           AND tcode = 'J1IV'.
+
+    LOOP AT i_j_1iexchdr.
+      CLEAR i_facturas2.
+      CLEAR lfa1.
+      SELECT SINGLE name1 FROM lfa1 INTO lfa1-name1 WHERE
+                                lifnr = i_j_1iexchdr-lifnr.
+*      refresh i_mseg.
+*      select * from mseg into table i_mseg
+*                  where MBLNR = i_J_1IEXCHDR-rdoc
+*                    and MJAHR = i_J_1IEXCHDR-RYEAR.
+* Guardamos en tabla interna
+      SELECT * FROM  j_1iexcdtl WHERE
+                    trntyp = i_j_1iexchdr-trntyp AND
+                      docyr = i_j_1iexchdr-docyr AND
+                      docno = i_j_1iexchdr-docno.
+        i_facturas2-exnum = i_j_1iexchdr-exnum.
+        i_facturas2-vkorg = i_j_1iexchdr-bukrs.
+        i_facturas2-kunag = i_j_1iexchdr-lifnr.
+        i_facturas2-name1 = lfa1-name1.
+        i_facturas2-kunnr = i_j_1iexchdr-lifnr.
+        i_facturas2-fkdat = i_j_1iexchdr-exdat.
+        i_facturas2-vbeln = i_j_1iexchdr-docno.
+        i_facturas2-waerk = i_j_1iexchdr-excur.
+        i_facturas2-posnr = j_1iexcdtl-zeile.
+        i_facturas2-vrkme = j_1iexcdtl-meins.
+        i_facturas2-fkimg = j_1iexcdtl-menge.
+        i_facturas2-lfimg = j_1iexcdtl-menge.
+        i_facturas2-netwr = j_1iexcdtl-exbas.
+        i_facturas2-matnr = j_1iexcdtl-matnr.
+        i_facturas2-arktx = j_1iexcdtl-maktx.
+        i_facturas2-aubel = i_j_1iexchdr-rdoc.
+*    I_FACTURAS2-AUPOS = I_FACTURAS-AUPOS.
+*    I_FACTURAS2-FKART = I_FACTURAS-FKART.
+*    I_FACTURAS2-SFAKN = I_FACTURAS-SFAKN.
+*    I_FACTURAS2-FKSTO = I_FACTURAS-FKSTO.
+*    I_FACTURAS2-HKONT = I_FACTURAS-HKONT.
+*    I_FACTURAS2-KTGRD = I_FACTURAS-KTGRD.
+*    I_FACTURAS2-KTGRM = I_FACTURAS-KTGRM.
+*    I_FACTURAS2-TAXM1 = I_FACTURAS-TAXM1.
+        i_facturas2-erdat = i_j_1iexchdr-cpudt.
+*    I_FACTURAS2-LAND1 = I_FACTURAS-LAND1.
+*    I_FACTURAS2-INCO1 = I_FACTURAS-INCO1.
+*    I_FACTURAS2-INCO2 = I_FACTURAS-INCO2.
+*    I_FACTURAS2-NTGEW = I_FACTURAS-NTGEW.
+*    I_FACTURAS2-GEWEI = I_FACTURAS-GEWEI.
+* Importes
+*    i_facturas2-zamm = i_facturas-zamm.
+*    i_facturas2-zrmc = i_facturas-zrmc.
+* nc - ps - 97675 - TOMARLO DE CADA LINEA.
+*        i_facturas2-jexp = i_j_1iexchdr-exbed.  "Basic duty
+        i_facturas2-jexp = j_1iexcdtl-exbed.   "Basic duty
+*        i_facturas2-jcep = i_j_1iexchdr-ecs. " edu cess
+        i_facturas2-jcep = j_1iexcdtl-ecs. " edu cess
+*        i_facturas2-jcsh = i_j_1iexchdr-cess. "sec edu cess
+        i_facturas2-jcsh = j_1iexcdtl-exaddtax1. "sec edu cess
+*    i_facturas2-jeaq = i_facturas-jeaq.
+        i_facturas2-zbase = j_1iexcdtl-exbas.
+**    i_facturas2-wrbtr = i_facturas-pr00 + i_facturas-jexp +
+*    i_facturas2-kschl = i_facturas-kschl.
+        IF j_1iexcdtl-menge NE 0.
+          i_facturas2-pr00 = j_1iexcdtl-exbas / j_1iexcdtl-menge.
+        ELSE.
+          i_facturas2-pr00 = j_1iexcdtl-exbas.
+        ENDIF.
+* Impuestos VAT o CEST
+        CLEAR a134-knumh.
+        SELECT SINGLE knumh FROM a134 INTO a134-knumh
+                               WHERE kappl = 'TX'
+                                    AND kschl = 'JVRD'
+                                    AND lifnr = i_j_1iexchdr-lifnr
+                                    AND datbi >= i_j_1iexchdr-exdat
+                                    AND datab <= i_j_1iexchdr-exdat.
+        IF sy-subrc = 0.
+          SELECT SINGLE kbetr FROM konp INTO konp-kbetr
+                              WHERE knumh = a134-knumh
+                                AND kappl = 'TX'
+                                AND kschl = 'JVRD'.
+
+          i_facturas2-mwsbp = ( ( j_1iexcdtl-exbas + i_j_1iexchdr-exbed +
+                           i_j_1iexchdr-ecs + i_j_1iexchdr-cess ) * konp-kbetr )
+                              / 1000.
+        ENDIF.
+        i_facturas2-wrbtr = i_facturas-pr00 + i_facturas-jexp +
+        i_facturas-jcep + i_facturas-jcsh + i_facturas-jeaq +
+* Inc 344965 06.04.2015 Se estaba sumando 2 veces el JEAP
+        i_facturas-mwsbp.
+*        i_facturas-jeaq + i_facturas-mwsbp.
+* Fin Inc 344965 06.04.2015
+
+        SELECT SINGLE prgrp INTO i_facturas2-prgrp FROM pgmi
+          WHERE werks = i_facturas2-vkorg
+            AND nrmit = i_facturas2-matnr.
+* # S.KERR 04.08.2017 10:01:30 - INC0022225 #
+        i_facturas2-wrbtr_pos = i_facturas2-netwr + i_facturas2-mwsbp.
+* # S.KERR 04.08.2017 10:01:42 - INC0022225 #
+        APPEND i_facturas2.
+        CLEAR i_facturas2.
+      ENDSELECT.
+    ENDLOOP.
+
+  ENDIF.
+ENDFORM.                    " solicitud_rejections
+
+*Mod Javi Arce.Dic09.SDR412-Añadir check Fact.Electrónica en ZSE50
+FORM f_check_factura_e.
+
+
+  DATA: d_datvr      LIKE zfactura-datvr,
+        d_uhrvr      LIKE zfactura-uhrvr,
+        d_statusicon LIKE zfactura-statusicon,
+        d_idx        LIKE sy-tabix,
+        ld_msgcnt    LIKE cmfp-msgcnt,
+        ld_msgv1     LIKE cmfp-msgv1.
+
+  LOOP AT i_facturas2.
+    d_idx = sy-tabix.
+    CLEAR i_fra_edi.
+    MOVE-CORRESPONDING i_facturas2 TO i_fra_edi.
+    AT NEW vbeln.
+*      CLEAR d_statusicon.
+      SELECT *
+        FROM nast
+        WHERE kappl = 'V3'
+          AND objky = i_facturas2-vbeln
+          AND nacha = '6'
+        " Ordenamos así porque puede darse el caso de que en la
+        " tabla exista más de un registro que cumpla esa condición.
+        " En ese caso, seleccionar el más reciente (con la fecha/hora que vamos a listar)
+        " con valor de VSTAT = 1.
+        ORDER BY vstat datvr DESCENDING uhrvr DESCENDING.
+
+*        CLEAR: i_facturas2-datvr,
+*               i_facturas2-uhrvr.
+        IF nast-vstat = 1.
+
+*          d_datvr = nast-datvr.
+*          d_uhrvr = nast-uhrvr.
+*          d_statusicon = c_verde.
+          i_fra_edi-datvr = nast-datvr.
+          i_fra_edi-uhrvr = nast-uhrvr.
+          i_fra_edi-usnam = nast-usnam.
+          i_fra_edi-statusicon = c_verde.
+* Idoc ....
+          SELECT  msgv1 msgcnt FROM cmfp
+            INTO (ld_msgv1, ld_msgcnt)
+           WHERE aplid = 'WFMC'
+             AND nr = nast-cmfpnr
+*                 and ARBGB = 'E0'
+*                 and MSGTY = 'I'
+*                 and MSGNR = '097'
+             ORDER BY msgcnt DESCENDING.
+            MOVE ld_msgv1 TO i_fra_edi-docnum.
+            EXIT.
+          ENDSELECT.
+          IF i_fra_edi-docnum IS NOT INITIAL.
+* tomaos ultimo status.
+            SELECT SINGLE status FROM edidc
+               INTO i_fra_edi-status
+                        WHERE docnum = i_fra_edi-docnum.
+            i_fra_edi-status_fi = c_amarillo.
+            IF i_fra_edi-status = '16'.   "verde.
+              i_fra_edi-status_fi = c_verde.
+            ELSEIF i_fra_edi-status = '17'.   "rojo.
+              i_fra_edi-status_fi = c_rojo.
+            ENDIF.
+            IF i_teds2[] IS INITIAL.
+              SELECT * FROM teds2 INTO TABLE i_teds2
+                 WHERE langua = sy-langu.
+            ENDIF.
+
+            CLEAR i_teds2-descrp.
+            READ TABLE i_teds2 WITH KEY status = i_fra_edi-status
+                                        langua = sy-langu.
+            i_fra_edi-descrp =  i_teds2-descrp.
+
+          ENDIF.
+
+          EXIT. "Si encuentra vstat = 1, salimos
+        ELSEIF nast-vstat = 2.
+*          IF d_statusicon IS INITIAL.
+*            d_statusicon = c_rojo.
+*          ENDIF.
+          i_fra_edi-statusicon = c_rojo.
+        ELSE.
+*          IF d_statusicon IS INITIAL.
+*            d_statusicon = c_amarillo.
+*          ENDIF.
+          i_fra_edi-statusicon = c_amarillo.
+        ENDIF.
+        EXIT.
+      ENDSELECT.
+
+      IF i_fra_edi-status IN status.  "parametro por pantalla...
+        APPEND i_fra_edi.
+      ENDIF.
+    ENDAT.
+
+  ENDLOOP.
+ENDFORM.                    "f_check_Factura_e
+*&---------------------------------------------------------------------*
+*&      Form  MANDAR_CORREO
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM mandar_correo .
+
+  DATA: cs_variant LIKE disvariant.
+  DATA: ld_lines TYPE i.
+  DATA: d_acum_dif TYPE netwr.
+
+* borrar datos innecesarios.
+  DELETE i_facturas2 WHERE prdif = 0.
+  DESCRIBE TABLE i_facturas2 LINES ld_lines.
+
+  IF correo = '2' AND ld_lines NE 0.
+
+*  Ordenamos la tabla I_Facturas2 por planta/comercial1.
+
+    SORT i_facturas2 BY werks hkunnr1.
+
+    REFRESH i_log.
+
+* Correo para mandar por correo las diferencias de facturación
+* por precios de venta para cada cambio en planta /comercial 4
+* los introducimos en la tabla i_log_aux
+* Inicio Mod SD884 David Marcos 09/12/2012
+    DATA: rc LIKE sy-subrc.
+    DATA: BEGIN OF is_log_aux,
+            vkorg   TYPE vkorg,
+            hkunnr1 LIKE zvestal-hkunnr,
+            kunag	  TYPE kunag,
+            name1	  TYPE name1,
+            kunnr	  TYPE kunrg,
+            fkdat	  TYPE fkdat,
+            vbeln	  TYPE vbeln_vf,
+            vrkme	  TYPE vrkme,
+            netwr	  TYPE netwr,
+            netwr2  TYPE  ad01rvwrt1,
+            konwa	  TYPE konwa,
+            prdif	  TYPE ck_prdif,
+            matnr   TYPE  matnr,
+            arktx	  TYPE arktx,
+          END OF is_log_aux .
+
+    DATA: i_log_aux LIKE is_log_aux OCCURS 0 WITH HEADER LINE,
+          w_hkunnr1 LIKE zvestal-hkunnr.
+
+    REFRESH: i_log_aux, i_log.
+
+    LOOP AT i_facturas2.
+      MOVE-CORRESPONDING i_facturas2 TO i_log_aux.
+      APPEND i_log_aux.
+    ENDLOOP.
+
+    CLEAR d_acum_dif.
+    LOOP AT i_log_aux.
+* variable aux para tener valores en el mensjae.
+      i_facturas2-vkorg = i_log_aux-vkorg.
+      i_facturas2-hkunnr1 = i_log_aux-hkunnr1.
+
+      MOVE-CORRESPONDING i_log_aux TO i_log.
+      MOVE i_log_aux-hkunnr1 TO w_hkunnr1.
+      ADD i_log_aux-prdif TO d_acum_dif.
+
+      APPEND i_log.
+      AT END OF hkunnr1.
+        d_acum_dif = abs( d_acum_dif ).
+        IF d_acum_dif > toler.
+          PERFORM e_mail TABLES i_log USING w_hkunnr1.
+          REFRESH i_log.
+          MESSAGE i398(00) WITH i_facturas2-vkorg
+                                i_facturas2-hkunnr1
+                                'Enviado ' 'mail'.
+*   &
+        ENDIF.
+        CLEAR d_acum_dif.
+*      ENDAT.
+      ENDAT.
+    ENDLOOP.
+
+* Fin Mod SD884 David Marcos 09/12/2012
+
+
+
+  ELSE.
+    cs_variant-variant = '/DIF_PRECIOS'.
+    cs_variant-report = 'ZSDC000040'.
+    CALL FUNCTION 'LT_VARIANT_DESCRIPTION_LOAD'
+      EXPORTING
+        i_dialog        = 'N'      "Never
+*       I_USER_SPECIFIC = 'ESGAI0066'
+        i_user_specific = space
+        i_default       = space
+      CHANGING
+        cs_variant      = cs_variant
+      EXCEPTIONS
+        wrong_input     = 1
+        not_found       = 2
+        OTHERS          = 3.
+
+    is_variant = cs_variant.
+
+    IF sy-subrc = 0.
+      PERFORM listado_interactivo.
+    ENDIF.
+  ENDIF.
+
+ENDFORM.                    " MANDAR_CORREO
+*&---------------------------------------------------------------------*
+*&      Form  OBTENER_ENTREGA_DEVOLUCION
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM obtener_entrega_devolucion .
+  TABLES: vbfa.
+
+  SELECT SINGLE * FROM vbfa WHERE vbelv = i_facturas-vgbel
+                       AND posnv = i_facturas-vgpos
+                       AND vbtyp_n = 'T'.
+  IF sy-subrc = 0.
+    SELECT SINGLE lifex kunnr vstel wadat_ist lfdat
+                  inco1 traid
+          INTO (i_facturas2-lifex, i_facturas2-kunnr2,
+                  i_facturas2-vstel, i_facturas2-wadat_ist,
+                  i_facturas2-lfdat, likp-inco1, i_facturas2-traid)
+          FROM likp WHERE vbeln = vbfa-vbeln.
+    IF sy-subrc = 0.
+      i_facturas2-vgbel = vbfa-vbeln.
+      CLEAR lips.
+*      SELECT SINGLE KDMAT LFIMG VRKME WERKS INTO
+*       (LIPS-KDMAT, LIPS-LFIMG, LIPS-VRKME, LIPS-WERKS)
+*        FROM LIPS WHERE VBELN = I_FACTURAS-VGBEL AND
+*                                       POSNR = I_FACTURAS-VGPOS .
+      SELECT SINGLE kdmat lfimg vrkme INTO
+       (lips-kdmat, lips-lfimg, lips-vrkme)
+        FROM lips WHERE vbeln = vbfa-vbeln AND
+                                       posnr = vbfa-posnn .
+
+      IF sy-subrc = 0.
+        i_facturas2-vgpos = vbfa-posnn.
+        i_facturas2-kdmat = lips-kdmat.
+*       I_FACTURAS2-WERKS = LIPS-WERKS.
+*       I_FACTURAS2-LFIMG = LIPS-LFIMG.
+        WRITE lips-lfimg TO i_facturas2-lfimg.
+        i_facturas2-vrkme2 = lips-vrkme.
+      ENDIF.
+    ENDIF.
+  ENDIF.
+
+ENDFORM.                    " OBTENER_ENTREGA_DEVOLUCION
+*&---------------------------------------------------------------------*
+*&      Form  MODE_VISIBLE
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM mode_visible .
+  DATA: BEGIN OF ls_para OCCURS 30.
+          INCLUDE    STRUCTURE usparam.
+  DATA: END OF  ls_para.
+  CALL FUNCTION 'SUSR_USER_PARAMETERS_GET'
+    EXPORTING
+      user_name       = sy-uname
+    TABLES
+      user_parameters = ls_para.
+  IF sy-subrc = 0.
+    READ TABLE  ls_para WITH KEY parid = 'ZEP'.
+    IF sy-subrc <> 0 OR ls_para-parva = space.
+      LOOP AT SCREEN.
+        IF screen-name = 'CORREO' OR screen-name = '%_CORREO_%_APP_%-TEXT'.
+          screen-invisible = 1.
+          screen-input = 0.
+          screen-active = 0.
+          MODIFY SCREEN.
+        ELSEIF  screen-name = 'TOLER' OR screen-name = '%_TOLER_%_APP_%-TEXT'.
+          screen-invisible = 1.
+          screen-input = 0.
+          screen-active = 0.
+          MODIFY SCREEN.
+        ENDIF.
+      ENDLOOP.
+    ENDIF.
+  ENDIF.
+
+
+ENDFORM.                    " MODE_VISIBLE
+
+*&---------------------------------------------------------------------*
+*&      Form  F_GET_JERARQUIA_CLI
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_D_KUNAG  text
+*      -->P_I_BILLS_VKORG  text
+*      <--P_I_BILLS_HKUNNR  text
+*----------------------------------------------------------------------*
+
+
+FORM f_get_jerarquia_cli  USING    d_kunag
+                                   i_bills_vkorg
+                          CHANGING i_bills_hkunnr1
+                                   i_bills_hkunnr2
+                                   i_bills_hkunnr3
+                                   i_bills_hkunnr4.
+
+  DATA: i_bills_hkunnr LIKE knvh-hkunnr,
+        d_aux_hkunnr   LIKE knvh-hkunnr.
+
+  CLEAR: i_bills_hkunnr,
+         d_aux_hkunnr,
+         i_bills_hkunnr1,
+         i_bills_hkunnr2,
+         i_bills_hkunnr3,
+         i_bills_hkunnr4.
+
+  "Initial lookup = Level 4
+  PERFORM f_get_jerarquia_cliente
+    USING d_kunag
+          i_bills_vkorg
+    CHANGING i_bills_hkunnr.
+
+  IF i_bills_hkunnr IS NOT INITIAL.
+
+    i_bills_hkunnr4 = i_bills_hkunnr.
+
+    "Find Level 3
+    d_aux_hkunnr = i_bills_hkunnr.
+
+    PERFORM f_get_jerarquia_cliente
+      USING d_aux_hkunnr
+            '0001'
+      CHANGING i_bills_hkunnr.
+
+    IF i_bills_hkunnr IS NOT INITIAL.
+
+      i_bills_hkunnr3 = i_bills_hkunnr.
+
+      "Find Level 2
+      d_aux_hkunnr = i_bills_hkunnr.
+
+      PERFORM f_get_jerarquia_cliente
+        USING d_aux_hkunnr
+              '0001'
+        CHANGING i_bills_hkunnr.
+
+      IF i_bills_hkunnr IS NOT INITIAL.
+
+        i_bills_hkunnr2 = i_bills_hkunnr.
+
+        "Find Level 1
+        d_aux_hkunnr = i_bills_hkunnr.
+
+        PERFORM f_get_jerarquia_cliente
+          USING d_aux_hkunnr
+                '0001'
+          CHANGING i_bills_hkunnr.
+
+        IF i_bills_hkunnr IS NOT INITIAL.
+          i_bills_hkunnr1 = i_bills_hkunnr.
+        ENDIF.
+
+      ENDIF.
+    ENDIF.
+  ENDIF.
+
+ENDFORM.
+
+
+*&---------------------------------------------------------------------*
+*&      Form  f_get_jerarquia_cliente
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_KUNAG    text
+*      -->P_VKORG    text
+*      -->P_HKUNNR   text
+*----------------------------------------------------------------------*
+FORM  f_get_jerarquia_cliente
+  USING p_kunag LIKE vbrk-kunag
+        p_vkorg LIKE vbrk-vkorg
+  CHANGING p_hkunnr LIKE knvh-hkunnr.
+
+  CLEAR p_hkunnr.
+
+  SELECT SINGLE hkunnr
+    INTO p_hkunnr
+  FROM knvh
+  WHERE vkorg = p_vkorg
+    AND kunnr = p_kunag
+    AND hityp = 'A'
+    AND datab <= sy-datum
+    AND datbi >= sy-datum.
+
+ENDFORM.                    "f_get_jerarquia_cliente
+
+*&---------------------------------------------------------------------*
+*&      Form  E_mail
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM e_mail TABLES itab STRUCTURE i_log
+                  USING p_hkunnr1.
+  .
+
+  DATA: my_row_header LIKE w3head   OCCURS 10 WITH HEADER LINE,
+        my_fields     LIKE w3fields OCCURS 10 WITH HEADER LINE,
+        my_header     LIKE w3head.
+  DATA: html TYPE w3html OCCURS 0 WITH HEADER LINE.
+
+
+  CONSTANTS:
+    c_check    TYPE char1 VALUE 'X',
+*  c_mode TYPE char3 VALUE 'INT',
+    c_doc_type TYPE char3 VALUE 'HTM'.
+
+
+  TYPES: BEGIN OF t_mail_body.
+           INCLUDE TYPE solisti1.
+  TYPES: END OF t_mail_body.
+
+
+  DATA : i_mail_body TYPE STANDARD TABLE OF t_mail_body,
+         k_doc_data  TYPE sodocchgi1,
+         v_subject   TYPE char255.
+  DATA:
+    lv_cnt              TYPE i,
+    lv_sub              TYPE string,
+    lv_receiver         TYPE ad_smtpadr,
+    lv_sender           TYPE ad_smtpadr,
+    l_ref_send_request  TYPE REF TO cl_bcs,
+    l_ref_document      TYPE REF TO cl_document_bcs,
+    l_ref_sender        TYPE REF TO cl_cam_address_bcs,
+    l_ref_recipient     TYPE REF TO if_recipient_bcs,
+    l_ref_bcs_exception TYPE REF TO cx_bcs,
+    lv_sent_to_all      TYPE os_boolean.
+
+  DATA: w_fecha(12).
+
+  REFRESH my_row_header.
+  CLEAR: my_header, k_doc_data, w_fecha,lv_sub.
+*Obtenemos las direcciones de correo para enviar el mail
+  READ TABLE i_facturas2 WITH KEY vkorg = itab-vkorg
+                                  hkunnr1 =  p_hkunnr1.
+
+  CHECK sy-subrc = 0.
+
+  DATA: l_oref_structure TYPE REF TO cl_abap_structdescr,
+        lt_components    TYPE abap_compdescr_tab,
+        ls_components    LIKE LINE OF lt_components,
+        lt_types         TYPE ddfields,
+        ls_types         LIKE LINE OF lt_types,
+        w_indice         TYPE i.
+
+*Obtenemos la cabecera de la tabla que se va a mostrar en el mail
+*para ello tomamos los tipos de datos de la estructura ZFACTURA y se rellenan
+*en la cabecera de la tabla los que aparecen en la tabla I_LOG en el mismo orden
+  REFRESH lt_types.
+
+  l_oref_structure ?= cl_abap_typedescr=>describe_by_name( 'ZFACTURA' ).
+  lt_components = l_oref_structure->components.
+  lt_types  = l_oref_structure->get_ddic_field_list( ).
+  LOOP AT lt_types INTO ls_types.
+    CLEAR w_indice.
+    CASE ls_types-fieldname.
+      WHEN 'VKORG'. w_indice = 1.
+      WHEN 'KUNAG'.w_indice = 2.
+      WHEN 'NAME1'.w_indice = 3.
+      WHEN 'KUNNR'.w_indice = 4.
+      WHEN 'FKDAT'.w_indice = 5.
+      WHEN 'VBELN'.w_indice = 6.
+      WHEN 'VRKME'.w_indice = 7.
+      WHEN 'NETWR'.w_indice = 8.
+      WHEN 'NETWR2'.w_indice = 9.
+      WHEN 'KONWA'.w_indice = 10.
+      WHEN 'PRDIF'.w_indice = 11.
+      WHEN 'MATNR'.w_indice = 12.
+      WHEN 'ARKTX'.w_indice = 13.
+    ENDCASE.
+    IF w_indice IS NOT INITIAL.
+      CLEAR my_row_header.
+      my_row_header-nr = w_indice.
+      my_row_header-bg_color  = 'blue'.
+      SELECT  SINGLE ddtext INTO my_row_header-text
+          FROM dd04t WHERE rollname EQ ls_types-rollname AND
+                           ddlanguage EQ sy-langu.
+      APPEND my_row_header.
+    ENDIF.
+
+  ENDLOOP.
+
+  MOVE sy-title                    TO my_header-text.
+  MOVE 'Arial'                     TO my_header-font.
+  MOVE '2'                         TO my_header-size.
+  MOVE '100%'                      TO my_header-just.
+
+
+  REFRESH html.
+  CALL FUNCTION 'WWW_ITAB_TO_HTML'
+    EXPORTING
+      table_header = my_header
+    TABLES
+      html         = html
+      fields       = my_fields
+      row_header   = my_row_header
+      itable       = itab.
+
+
+
+  DESCRIBE TABLE html LINES lv_cnt.
+
+  k_doc_data-doc_size = ( lv_cnt - 1 ) * 255.
+
+  TRY.
+
+***************    Realizamos el envío del mail *****************
+
+* --------  persistent send request ------------------------
+      l_ref_send_request = cl_bcs=>create_persistent( ).
+
+      l_ref_document = cl_document_bcs=>create_document(
+      i_type = c_doc_type
+      i_text = html[]
+      i_length = k_doc_data-doc_size
+      i_subject = '' ).
+
+* Subject para el email
+      CONCATENATE sy-datum+6(2) '/' sy-datum+4(2) '/' sy-datum(4) INTO w_fecha.
+      CONCATENATE sy-title w_fecha
+      INTO lv_sub SEPARATED BY space.
+
+      CALL METHOD l_ref_send_request->set_message_subject
+        EXPORTING
+          ip_subject = lv_sub.
+
+
+* add document to send request
+      CALL METHOD l_ref_send_request->set_document( l_ref_document ).
+
+* --------- set sender -------------------------------------------
+*    lv_sender = 'david.marcos@grupoantolin.com'.
+*    lv_sender = 'nacho.cano@grupoantolin.com'.
+      IF lv_sender IS NOT INITIAL.
+
+        l_ref_sender =  cl_cam_address_bcs=>create_internet_address(
+        lv_sender ).
+
+        CALL METHOD l_ref_send_request->set_sender
+          EXPORTING
+            i_sender = l_ref_sender.
+
+      ENDIF.
+      CLEAR lv_receiver.
+
+
+      lv_receiver = i_facturas2-com1.  "Comercial
+*    lv_receiver = 'nacho.cano@grupoantolin.com'.
+      IF lv_receiver IS NOT INITIAL.
+* --------- añadimos recipient (e-mail address) -----------------------
+* creamos receptor de mail
+        l_ref_recipient = cl_cam_address_bcs=>create_internet_address(
+        lv_receiver ).
+
+        CALL METHOD l_ref_send_request->add_recipient
+          EXPORTING
+            i_recipient = l_ref_recipient.
+      ENDIF.
+
+*Enviamos mail en copia a los siguientes usuarios
+      CLEAR lv_receiver.
+
+*    lv_receiver = 'maria.garcia2@grupoantolin.com'.
+      lv_receiver = i_facturas2-com4.  "Comercial
+
+      IF lv_receiver IS NOT INITIAL.
+
+        l_ref_recipient = cl_cam_address_bcs=>create_internet_address(
+        lv_receiver ).
+
+        CALL METHOD l_ref_send_request->add_recipient
+          EXPORTING
+            i_recipient = l_ref_recipient
+            i_copy      = c_check.
+
+      ENDIF.
+
+*    lv_receiver = 'maria.garcia2@grupoantolin.com'.
+      lv_receiver = i_facturas2-controler.  "Controler FI de planta
+
+      IF lv_receiver IS NOT INITIAL.
+
+        l_ref_recipient = cl_cam_address_bcs=>create_internet_address(
+        lv_receiver ).
+
+        CALL METHOD l_ref_send_request->add_recipient
+          EXPORTING
+            i_recipient = l_ref_recipient
+            i_copy      = c_check.
+
+      ENDIF.
+
+*Modificamos los atributos del mail
+      CALL METHOD l_ref_send_request->set_status_attributes
+        EXPORTING
+          i_requested_status = 'E'.
+* ---------- enviamos mail ---------------------------------------
+      CALL METHOD l_ref_send_request->send(
+        EXPORTING
+          i_with_error_screen = c_check
+        RECEIVING
+          result              = lv_sent_to_all ).
+
+      COMMIT WORK.
+  ENDTRY.
+
+*  ENDIF.
+
+
+ENDFORM.                    " E_mail
+
+*
+*&---------------------------------------------------------------------*
+*&      Form  STATUS_FACTURA
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM status_factura .
+  DATA: ri_medium      TYPE TABLE OF msg3 WITH HEADER LINE,
+        ri_type        TYPE TABLE OF msg2 WITH HEADER LINE,
+        ri_object      TYPE TABLE OF msg1 WITH HEADER LINE,
+        ri_application TYPE TABLE OF msg4 WITH HEADER LINE,
+        tx_messages    TYPE TABLE OF msg0 WITH HEADER LINE,
+        w_nast         LIKE nast.
+  LOOP AT i_facturas2.
+    SELECT SINGLE * FROM nast INTO w_nast
+      WHERE kappl = 'V3'
+        AND objky = i_facturas2-vbeln
+        AND ( kschl LIKE 'F%' OR kschl LIKE 'M%' )
+        AND ( nacha = '1' OR nacha = '5' )
+        AND vstat = '1'.
+
+    IF sy-subrc = 0.
+      i_facturas2-status = '@08@'.
+    ELSE.
+      i_facturas2-status = '@0A@'.
+    ENDIF.
+* ABG WSFIN-572 18.12.2025
+    IF ( i_facturas2-fkart EQ 'BP' OR i_facturas2-fkart EQ 'BN' OR i_facturas2-fkart EQ 'ZBP' OR i_facturas2-fkart EQ 'ZBN' ).
+      i_facturas2-retro = 'X'.
+    ELSE.
+      CLEAR i_facturas2-retro.
+    ENDIF.
+
+* ABG WSBUP-255 07.05.2026
+    " OGF NEW LOGIC: Semáforo ZSDBILLING_SHEET
+    DATA: lv_hkunnr TYPE knvh-hkunnr.
+
+
+    DATA(ld_tabix_sheet) = sy-tabix.
+    CLEAR: lv_hkunnr.
+
+    " Obtenemos la jerarquía principal del cliente solicitante (kunag)
+    SELECT SINGLE hkunnr INTO lv_hkunnr
+      FROM knvh
+     WHERE vkorg = i_facturas2-vkorg
+       AND kunnr = i_facturas2-kunag
+       AND hityp = 'A'
+       AND datab <= sy-datum
+       AND datbi >= sy-datum.
+
+    " Verificamos la jerarquía y la tabla ZSDBILLING_SHEET
+    IF lv_hkunnr NP '9997*'. " Distinta de 9997xxxx
+      SELECT SINGLE * INTO @DATA(w_sheet)
+        FROM zsdbilling_sheet
+       WHERE kunnr = @i_facturas2-kunag. " O el campo que relacione al cliente en ZSDBILLING_SHEET
+
+      IF sy-subrc <> 0. " No tiene registro
+        i_facturas2-zicon_sheet = c_rojo.
+      ELSE.
+        i_facturas2-zicon_sheet = c_verde.
+      ENDIF.
+    ELSE.
+      i_facturas2-zicon_sheet = c_verde. " Jerarquías 9997* están exentas
+    ENDIF.
+
+
+
+* Fin ABG 07.05.2026
+* ABG WSFIN-572 18.12.2025
+*    CLEAR: ri_medium, ri_type, ri_object, tx_messages.
+*    REFRESH: ri_medium, ri_type, ri_object, tx_messages.
+** Modo de envío
+*    ri_medium-sign = 'I'.
+*    ri_medium-option = 'EQ'.
+*    ri_medium-low = '1'. " Impresión
+*    APPEND ri_medium.
+*    CLEAR ri_medium.
+*    ri_medium-sign = 'I'.
+*    ri_medium-option = 'EQ'.
+*    ri_medium-low = '5'. " Mandar factura
+*    APPEND ri_medium.
+*    CLEAR ri_medium.
+** Clase de mensaje
+*    ri_type-sign = 'I'.
+*    ri_type-option = 'EQ'.
+*    ri_type-low = 'FCBA'.
+*    APPEND ri_type.
+*    CLEAR ri_type.
+*    ri_type-sign = 'I'.
+*    ri_type-option = 'EQ'.
+*    ri_type-low = 'MCBA'.
+*    APPEND ri_type.
+*    CLEAR ri_type.
+** Factura
+*    ri_object-sign = 'I'.
+*    ri_object-option = 'EQ'.
+*    ri_object-low = i_facturas2-vbeln.
+*    APPEND ri_object.
+*    CLEAR ri_object.
+*
+*
+*    CALL FUNCTION 'WFMC_MESSAGES_SELECT'
+*      EXPORTING
+*        pi_application       = 'V3'
+*        pi_processing        = '1'
+**       PI_PRINTER           = ' '
+*      TABLES
+*       ri_medium            = ri_medium
+*       ri_type              = ri_type
+*       ri_object            = ri_object
+**       RI_APPLICATION       =
+*       tx_messages          = tx_messages.
+*
+*    READ TABLE tx_messages INDEX 1.
+*    IF sy-subrc = 0.
+*      i_facturas2-status = '@08@'.
+*    ELSE.
+*      CALL FUNCTION 'WFMC_MESSAGES_SELECT'
+*        EXPORTING
+*          pi_application       = 'V3'
+*          pi_processing        = '2' " Si no tiene primera lectura, miramos la segunda
+**       PI_PRINTER           = ' '
+*        TABLES
+*         ri_medium            = ri_medium
+*         ri_type              = ri_type
+*         ri_object            = ri_object
+**       RI_APPLICATION       =
+*         tx_messages          = tx_messages.
+*
+*      READ TABLE tx_messages INDEX 1.
+*      IF sy-subrc = 0.
+*        i_facturas2-status = '@08@'.
+*      ELSE.
+*        i_facturas2-status = '@0A@'.
+*      ENDIF.
+*    ENDIF.
+
+    MODIFY i_facturas2.
+  ENDLOOP.
+ENDFORM.                    " STATUS_FACTURA
+*&---------------------------------------------------------------------*
+*&      Form  ADITIONAL_HEADER_TEXT
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM aditional_header_text .
+
+  DATA: lt_text       TYPE tline_tab,
+        lv_spras      TYPE spras,
+        lt_string_tab LIKE i_facturas-cab_text OCCURS 0,
+        lv_string     TYPE string,
+        lv_name       TYPE tdobname.
+
+
+  LOOP AT i_facturas2.
+
+    CLEAR lt_text[].
+
+    lv_name = i_facturas2-vbeln.
+
+    SELECT SINGLE spras
+      INTO lv_spras
+      FROM kna1
+      WHERE kunnr EQ i_facturas2-kunag.
+
+
+    CALL FUNCTION 'READ_TEXT'
+      EXPORTING
+        id                      = 'Z003'
+        language                = lv_spras
+        name                    = lv_name
+        object                  = 'VBBK'
+      TABLES
+        lines                   = lt_text
+      EXCEPTIONS
+        id                      = 1
+        language                = 2
+        name                    = 3
+        not_found               = 4
+        object                  = 5
+        reference_check         = 6
+        wrong_access_to_archive = 7
+        OTHERS                  = 8.
+    IF sy-subrc <> 0.
+* MESSAGE ID SY-MSGID TYPE SY-MSGTY NUMBER SY-MSGNO
+*         WITH SY-MSGV1 SY-MSGV2 SY-MSGV3 SY-MSGV4.
+      IF lv_spras NE sy-langu.
+        CALL FUNCTION 'READ_TEXT'
+          EXPORTING
+            id                      = 'Z003'
+            language                = sy-langu
+            name                    = lv_name
+            object                  = 'VBBK'
+          TABLES
+            lines                   = lt_text
+          EXCEPTIONS
+            id                      = 1
+            language                = 2
+            name                    = 3
+            not_found               = 4
+            object                  = 5
+            reference_check         = 6
+            wrong_access_to_archive = 7
+            OTHERS                  = 8.
+      ENDIF.
+    ENDIF.
+
+
+
+    IF lt_text IS NOT INITIAL.
+      CALL FUNCTION 'CONVERT_ITF_TO_STREAM_TEXT'
+        EXPORTING
+          language    = lv_spras
+*         IMPORTING
+*         stream_lines = lt_string_tab[]
+        TABLES
+          itf_text    = lt_text
+          text_stream = lt_string_tab.
+
+      READ TABLE lt_string_tab INTO i_facturas2-cab_text INDEX 1.
+      MODIFY i_facturas2.
+    ENDIF.
+  ENDLOOP.
+ENDFORM.                    " ADITIONAL_HEADER_TEXT
+*&---------------------------------------------------------------------*
+*&      Form  LISTADO_EDI
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM listado_edi .
+
+  DATA: ls_fieldcat        TYPE slis_fieldcat_alv.
+
+************************************************************************
+*Definición de cabeceras del listado
+************************************************************************
+  REFRESH it_fieldcat.
+
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'VKORG'.  "organizacion de ventas
+  ls_fieldcat-ref_fieldname = 'VKORG'.
+  ls_fieldcat-ref_tabname = 'ZFACTURA'.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'WERKS'. "centro
+  ls_fieldcat-ref_fieldname = 'WERKS'.
+  ls_fieldcat-ref_tabname = 'ZFACTURA'.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'VBELN'.  "FRA
+  ls_fieldcat-ref_fieldname = 'VBELN'.
+  ls_fieldcat-ref_tabname = 'ZFACTURA'.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'XBLNR'.  "FRA
+  ls_fieldcat-ref_fieldname = 'XBLNR'.
+  ls_fieldcat-ref_tabname = 'ZFACTURA'.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'KUNNR'.  "CLIENTE
+  ls_fieldcat-ref_fieldname = 'KUNNR'.
+  ls_fieldcat-ref_tabname = 'ZFACTURA'.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'NAME1'.  "NOMBRE
+  ls_fieldcat-ref_fieldname = 'NAME1'.
+  ls_fieldcat-ref_tabname = 'ZFACTURA'.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'FKDAT'.  "FECHA FACTURA
+  ls_fieldcat-ref_fieldname = 'FKDAT'.
+  ls_fieldcat-ref_tabname = 'ZFACTURA'.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'FKART'.  "TIPO FACTURA
+  ls_fieldcat-ref_fieldname = 'FKART'.
+  ls_fieldcat-ref_tabname = 'ZFACTURA'.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'DATVR'. "
+  ls_fieldcat-ref_fieldname = 'DATVR'.
+  ls_fieldcat-ref_tabname = 'ZFACTURA'.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'UHRVR'.  "HORA
+  ls_fieldcat-ref_fieldname = 'UHRVR'.
+  ls_fieldcat-ref_tabname = 'ZFACTURA'.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'USNAM'.  "USUARIO
+  ls_fieldcat-ref_fieldname = 'USNAM'.
+  ls_fieldcat-ref_tabname = 'ZFACTURA'.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'STATUSICON'.
+  ls_fieldcat-ref_fieldname = 'STATUSICON'.
+  ls_fieldcat-ref_tabname = 'DV70A'.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'DOCNUM'.
+  ls_fieldcat-ref_fieldname = 'DOCNUM'.
+  ls_fieldcat-ref_tabname = 'EDIDC'.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'STATUS_FI'.
+  ls_fieldcat-ref_fieldname = 'EXSTA_NEW'.
+  ls_fieldcat-ref_tabname = 'CJIT06'.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'STATUS'.
+  ls_fieldcat-ref_fieldname = 'STATUS'.
+  ls_fieldcat-ref_tabname = 'EDIDS'.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+  CLEAR ls_fieldcat.
+  ls_fieldcat-fieldname = 'DESCRP'.
+  ls_fieldcat-ref_fieldname = 'DESCRP'.
+  ls_fieldcat-ref_tabname = 'TEDS2'.
+  APPEND ls_fieldcat TO it_fieldcat.
+
+
+  DATA: d_save(1).
+  IF sy-uname = 'ESGAI0066' OR sy-uname = 'J15004' OR sy-uname = 'J98001'.
+    d_save = 'A'.
+  ELSE.
+    d_save = 'U'.
+  ENDIF.
+
+  IF variant IS INITIAL.
+    gs_var-variant = '\STD_EDI'.
+  ELSE.
+    gs_var-variant = variant.
+  ENDIF.
+
+  MOVE 'X' TO is_layout-colwidth_optimize.
+  MOVE 'X' TO is_layout-zebra.
+
+*CARGA DE CAMPOS
+*  PERFORM CARGA_CAMPOS CHANGING CT_FIELDCAT.
+
+  SORT  i_fra_edi.                                            """Added by pranit 04.12.2026
+  DELETE ADJACENT DUPLICATES FROM i_fra_edi COMPARING ALL FIELDS. """Added by pranit 04.12.2026
+
+* Llamada a la función
+  CALL FUNCTION 'REUSE_ALV_GRID_DISPLAY'
+    EXPORTING
+*     I_INTERFACE_CHECK        = ' '
+*     I_BYPASSING_BUFFER       =
+*     I_BUFFER_ACTIVE          = ' '
+      i_callback_program       = sy-repid "'ZSDC000040'
+      i_callback_pf_status_set = 'STATUS'
+      i_callback_user_command  = 'USER_COMMAND'
+*     I_CALLBACK_TOP_OF_PAGE   = ' '
+*     I_CALLBACK_HTML_TOP_OF_PAGE       = ' '
+*     I_CALLBACK_HTML_END_OF_LIST       = ' '
+*     I_STRUCTURE_NAME         =
+*     I_BACKGROUND_ID          = ' '
+      i_grid_title             = sy-title
+      i_grid_settings          = i_grid_settings
+      is_layout                = is_layout
+      it_fieldcat              = it_fieldcat
+*     IT_EXCLUDING             =
+*     IT_SPECIAL_GROUPS        =
+      it_sort                  = gt_sort
+*     IT_FILTER                =
+*     IS_SEL_HIDE              =
+*     I_DEFAULT                = 'X'
+      i_save                   = d_save
+      is_variant               = gs_var
+*     it_events                =
+*     IT_EVENT_EXIT            =
+*     IS_PRINT                 =
+*     IS_REPREP_ID             =
+*     I_SCREEN_START_COLUMN    = 0
+*     I_SCREEN_START_LINE      = 0
+*     I_SCREEN_END_COLUMN      = 0
+*     I_SCREEN_END_LINE        = 0
+*     IT_ALV_GRAPHICS          =
+*     IT_ADD_FIELDCAT          =
+*     IT_HYPERLINK             =
+*   IMPORTING
+*     E_EXIT_CAUSED_BY_CALLER  =
+*     ES_EXIT_CAUSED_BY_USER   =
+    TABLES
+      t_outtab                 = i_fra_edi
+*   EXCEPTIONS
+*     PROGRAM_ERROR            = 1
+*     OTHERS                   = 2
+    .
+  IF sy-subrc <> 0.
+* MESSAGE ID SY-MSGID TYPE SY-MSGTY NUMBER SY-MSGNO
+*         WITH SY-MSGV1 SY-MSGV2 SY-MSGV3 SY-MSGV4.
+  ENDIF.
+
+
+
+ENDFORM.                    " LISTADO_EDI
+*&---------------------------------------------------------------------*
+*&      Form  DATOS_IRN
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM datos_irn.
+  LOOP AT i_facturas.
+    SELECT SINGLE irn ack_no ack_date FROM j_1ig_invrefnum
+    INTO (i_facturas-irn, i_facturas-ack_no, i_facturas-ack_date)
+    WHERE bukrs = i_facturas-bukrs
+      AND docno = i_facturas-factura.
+    IF sy-subrc = 0.
+      MODIFY i_facturas.
+    ENDIF.
+  ENDLOOP.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  PUT_J_1IG_EWAYBILL_DATA
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+*FORM put_j_1ig_ewaybill_data .
+*
+*  CHECK i_facturas[] IS NOT INITIAL.
+*  TYPES: BEGIN OF ty_facturas,
+*           docno TYPE j_1ig_docno,
+*           bukrs TYPE bukrs,
+*         END OF ty_facturas.
+*
+*
+*  DATA: lt_j_1ig_ewaybill TYPE STANDARD TABLE OF j_1ig_ewaybill,
+*        lt_facturas       TYPE STANDARD TABLE OF ty_facturas,
+*        ls_facturas       TYPE ty_facturas,
+*        i_facturas_aux    LIKE TABLE OF i_facturas,
+*        lv_tabix          TYPE sy-tabix.
+*
+*  REFRESH: lt_j_1ig_ewaybill, lt_facturas, i_facturas_aux.
+**Seleccionamos los datos según i_facturas
+*  i_facturas_aux[] = i_facturas[].
+*
+*  LOOP AT i_facturas_aux INTO DATA(is_facturas_aux).
+*
+*    WRITE is_facturas_aux-factura TO ls_facturas-docno.
+*    WRITE is_facturas_aux-bukrs TO ls_facturas-bukrs.
+*    APPEND ls_facturas TO lt_facturas.
+*
+*  ENDLOOP.
+*
+*  SELECT *
+*    INTO CORRESPONDING FIELDS OF TABLE lt_j_1ig_ewaybill
+*    FROM j_1ig_ewaybill
+*    FOR ALL ENTRIES IN lt_facturas
+*    WHERE docno = lt_facturas-docno
+*    AND bukrs = lt_facturas-bukrs.
+**Miramos todos los registros de la tabla i_factura.
+*  CHECK lt_j_1ig_ewaybill[] IS NOT INITIAL.
+*  LOOP AT i_facturas INTO DATA(is_facturas).
+*    CLEAR: lv_tabix.
+*    lv_tabix = sy-tabix.
+*
+*    READ TABLE  lt_j_1ig_ewaybill INTO DATA(ls_j_1ig_ewaybill)
+*    WITH KEY docno = is_facturas-factura
+*             bukrs = is_facturas-bukrs.
+*    IF sy-subrc = 0.
+*      is_facturas-ebillno = ls_j_1ig_ewaybill-ebillno.
+*      is_facturas-egen_dat = ls_j_1ig_ewaybill-egen_dat.
+*      MODIFY i_facturas FROM is_facturas
+*      INDEX lv_tabix.
+*    ENDIF.
+*
+*  ENDLOOP.
+*
+*
+*ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  PUT_J_1IG_EWAYBILL_DATA
+*&---------------------------------------------------------------------*
+FORM put_j_1ig_ewaybill_data .
+
+  CHECK i_facturas[] IS NOT INITIAL.
+
+  TYPES: BEGIN OF ty_facturas,
+           docno TYPE j_1ig_docno,
+           bukrs TYPE bukrs,
+         END OF ty_facturas.
+
+  DATA: lt_j_1ig_ewaybill TYPE STANDARD TABLE OF j_1ig_ewaybill,
+        lt_facturas       TYPE STANDARD TABLE OF ty_facturas,
+        ls_facturas       TYPE ty_facturas,
+        i_facturas_aux    LIKE TABLE OF i_facturas,
+        lv_tabix          TYPE sy-tabix.
+
+*----------------------------------------------------------------------*
+* NEW LOGIC - Read IRN, E-Way Bill No, E-Way Bill Date
+*             from /CLR/YT_EINV_EWB  (SD Document = VBELN)
+*----------------------------------------------------------------------*
+  DATA: ls_einv_ewb TYPE /clr/yt_einv_ewb.
+
+  LOOP AT i_facturas ASSIGNING FIELD-SYMBOL(<fs_fact>).
+
+    CLEAR ls_einv_ewb.
+
+    " Key of the table is the SD Document (VBELN)
+    SELECT SINGLE *
+      FROM /clr/yt_einv_ewb
+      INTO ls_einv_ewb
+      WHERE vbeln = <fs_fact>-factura.        " <-- field name: verify with SE11
+
+    IF sy-subrc = 0.
+      " IRN  (Invoice Registration Number)
+      <fs_fact>-irn        = ls_einv_ewb-zirn.
+
+      " E-Way Bill Number
+      <fs_fact>-ebillno    = ls_einv_ewb-zewaybill_no.     " <-- verify field name
+
+      " E-Way Bill Generation Date
+      <fs_fact>-egen_dat   = ls_einv_ewb-zewaybill_dt.   " <-- verify field name
+    ENDIF.
+
+  ENDLOOP.
+*----------------------------------------------------------------------*
+* END NEW LOGIC
+*----------------------------------------------------------------------*
+
+*----------------------------------------------------------------------*
+* Fallback : legacy table j_1ig_ewaybill (kept as-is)
+*----------------------------------------------------------------------*
+  REFRESH: lt_j_1ig_ewaybill, lt_facturas, i_facturas_aux.
+  i_facturas_aux[] = i_facturas[].
+
+  LOOP AT i_facturas_aux INTO DATA(is_facturas_aux).
+    WRITE is_facturas_aux-factura TO ls_facturas-docno.
+    WRITE is_facturas_aux-bukrs   TO ls_facturas-bukrs.
+    APPEND ls_facturas TO lt_facturas.
+  ENDLOOP.
+
+  SELECT *
+    INTO CORRESPONDING FIELDS OF TABLE lt_j_1ig_ewaybill
+    FROM j_1ig_ewaybill
+    FOR ALL ENTRIES IN lt_facturas
+    WHERE docno = lt_facturas-docno
+      AND bukrs = lt_facturas-bukrs.
+
+  CHECK lt_j_1ig_ewaybill[] IS NOT INITIAL.
+
+  LOOP AT i_facturas INTO DATA(is_facturas).
+    CLEAR lv_tabix.
+    lv_tabix = sy-tabix.
+
+    READ TABLE lt_j_1ig_ewaybill INTO DATA(ls_j_1ig_ewaybill)
+      WITH KEY docno = is_facturas-factura
+               bukrs = is_facturas-bukrs.
+    IF sy-subrc = 0.
+      " only fill when /CLR/YT_EINV_EWB had no value
+      IF is_facturas-ebillno IS INITIAL.
+        is_facturas-ebillno = ls_j_1ig_ewaybill-ebillno.
+      ENDIF.
+      IF is_facturas-egen_dat IS INITIAL.
+        is_facturas-egen_dat = ls_j_1ig_ewaybill-egen_dat.
+      ENDIF.
+      MODIFY i_facturas FROM is_facturas INDEX lv_tabix.
+    ENDIF.
+  ENDLOOP.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  SELECCIONAR_DATOS2
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM seleccionar_datos2 .
+
+  DATA: lt_gt_data TYPE TABLE OF zsdc000040_2 WITH HEADER LINE.
+  DATA: ld_conta(1).
+
+  CLEAR: i_t001, i_t001[].
+  REFRESH: lt_mvke, lt_marc, lt_kna1_knvv.
+  SELECT * FROM t001 INTO TABLE i_t001
+                     WHERE bukrs IN s_vkorg.
+
+
+
+
+  REFRESH: gt_data.
+
+  CLEAR p_cuadre.
+  CLEAR ld_conta.
+
+  IF s_vbeln[] IS INITIAL AND
+      ( s_matnr[] IS NOT INITIAL OR
+      s_kunrg[] IS NOT INITIAL OR
+      s_kunag[] IS NOT INITIAL ) .
+
+
+    IF s_matnr[] IS NOT INITIAL.
+
+      SELECT * FROM vrpma INTO CORRESPONDING FIELDS OF TABLE gt_data
+                       WHERE matnr IN s_matnr
+*                     AND kunag IN s_respon
+                       AND kunag IN s_kunag
+                       AND kunnr IN s_kunrg
+
+                       AND fkart NOT IN ('FERR', 'Z9', 'ZR', 'Z1',
+                                   'Z2', 'GERR', 'F5')
+                       AND vkorg IN s_vkorg
+                       AND vbeln IN s_vbeln
+                       AND fkart IN s_fkart
+                       AND fkdat IN s_fecha.
+
+*      PERFORM fras_solicitante_mat.
+
+    ELSE.             "Se especificó CLIENTE pero no material
+*      PERFORM fras_solicitante_cli.
+      SELECT * FROM vrkpa INTO CORRESPONDING FIELDS OF TABLE gt_data
+*               WHERE kunag IN s_respon
+                   WHERE kunag IN s_kunag
+                       AND kunnr IN s_kunrg
+                       AND vkorg IN s_vkorg
+                       AND fkart NOT IN ('FERR', 'Z9', 'ZR', 'Z1', 'Z2',
+                                 'GERR', 'F5')
+                       AND vbeln IN s_vbeln
+                       AND fkart IN s_fkart
+                       AND fkdat IN s_fecha.
+    ENDIF.
+
+  ELSE.  "seleccion por la tabla VBRK.
+    SELECT * FROM vbrk INTO CORRESPONDING FIELDS OF TABLE gt_data
+*               WHERE kunag IN s_respon
+            WHERE kunag IN s_kunag
+                 AND kunrg IN s_kunrg
+                 AND vkorg IN s_vkorg
+                 AND fkart NOT IN ('FERR', 'Z9', 'ZR', 'Z1', 'Z2',
+                                 'GERR', 'F5')
+                 AND vbeln IN s_vbeln
+                 AND fkart IN s_fkart
+                 AND fkdat IN s_fecha
+                 AND erdat IN s_erdat
+                 AND rfbsk IN s_rfbsk.
+    ld_conta = 'X'.
+*    PERFORM fras_solicitante_fra.
+
+
+  ENDIF.
+
+* Borrar registros duplicados.
+  DELETE ADJACENT DUPLICATES FROM gt_data.
+
+  IF ld_conta NE 'X' AND p_posted = 'X' AND gt_data[] IS NOT INITIAL. "opcion conta, necesitamos status factura.
+    REFRESH lt_gt_data.
+    SELECT * FROM vbrk INTO  CORRESPONDING FIELDS OF TABLE lt_gt_data
+               FOR ALL ENTRIES IN gt_data
+                 WHERE vbeln = gt_data-vbeln
+                 AND rfbsk IN s_rfbsk.
+    gt_data[] = lt_gt_data[].
+  ENDIF.
+  IF gt_data[] IS INITIAL.
+    MESSAGE s205(fb_icrc).
+*   No existen datos para la selección
+
+  ELSE.
+
+* tabla interna con objeto para leer la NAST.
+* NA_OBJKEY
+    DATA: BEGIN OF lt_na_objky OCCURS 0,
+            objky LIKE nast-objky,
+          END OF lt_na_objky.
+
+    DATA: lt_nast  TYPE TABLE OF nast WITH HEADER LINE.
+    DATA: ld_tabix LIKE sy-tabix.
+
+    RANGES: lr_crdat FOR sood-crdat.  "fecha creacion
+    RANGES: lr_objdes FOR sood-objdes. "titulo
+    DATA: lt_found(1).
+
+    DATA: BEGIN OF  lt_mail_fra OCCURS 0,
+            kunnr     LIKE kna1-kunnr,
+            smtp_addr LIKE adr6-smtp_addr,
+          END OF lt_mail_fra.
+    DATA: ltm_kna1 LIKE kna1.
+    DATA: ltm_adr6 TYPE TABLE OF adr6 WITH HEADER LINE.
+    DATA: gt2_data TYPE zsdc000040_2 OCCURS 0 WITH HEADER LINE.
+
+* Mensaje de las factuas todo nast- en tres tipos luego.
+    IF p_output = 'X'.
+
+      LOOP AT gt_data.
+        lt_na_objky-objky = gt_data-vbeln.
+        APPEND lt_na_objky.
+      ENDLOOP.
+      REFRESH lt_nast.
+      SELECT * FROM nast INTO TABLE lt_nast FOR ALL ENTRIES IN lt_na_objky
+                      WHERE kappl = 'V3'
+                       AND objky = lt_na_objky-objky
+                       AND kschl IN s_kschl.
+      """""""""""ADDED BYBTUSHAR
+*        * Begin of output message type filter - Tushar
+      IF s_kschl[] IS NOT INITIAL.
+        SORT lt_nast BY objky.
+        LOOP AT gt_data.
+          READ TABLE lt_nast
+            WITH KEY objky = gt_data-vbeln
+            BINARY SEARCH
+            TRANSPORTING NO FIELDS.
+          IF sy-subrc <> 0.
+            DELETE gt_data.
+          ENDIF.
+        ENDLOOP.
+      ENDIF.
+* End of output message type filter - Tushar
+      IF lt_nast[] IS NOT INITIAL.
+        LOOP AT gt_data.
+          ld_tabix = sy-tabix.  "indice
+* el campo NACHA - es el tipo de mensaje
+* VSTAT es el semafforo
+*         0	No procesado
+*         1	Procesado correctamente
+*         2	Procesado con errores
+          LOOP AT lt_nast WHERE objky = gt_data-vbeln.
+            CASE lt_nast-nacha.
+              WHEN '6'. "edi
+                gt_data-zkschl_edi = lt_nast-kschl.
+                IF lt_nast-vstat = 0.
+                  gt_data-zicon_edi = c_amarillo.
+                ELSEIF   lt_nast-vstat = 1.
+                  gt_data-zicon_edi = c_verde.
+                ELSE.
+                  gt_data-zicon_edi = c_rojo.
+                ENDIF.
+              WHEN '5'. "mail
+                gt_data-zkschl_mail = lt_nast-kschl.
+                IF lt_nast-vstat = 0.
+                  gt_data-zicon_mail = c_amarillo.
+                ELSEIF   lt_nast-vstat = 1.
+                  gt_data-zicon_mail = c_verde.
+* MOdif NC - 28/10/2024 - revisar estatus envio del mail-
+* tabla sood junto con sost que tiene el status final.
+                  IF lt_nast-datvr NOT IN lr_crdat OR lr_crdat[] IS INITIAL.
+                    lr_crdat-low = lt_nast-datvr. lr_crdat-sign = 'I'.  lr_crdat-option = 'EQ'. APPEND lr_crdat.
+                  ENDIF.
+* Modif NC 29/11/2024
+                  PERFORM revisar_tdcovtitle USING gt_data-vbeln lt_nast-tdcovtitle lt_nast-spras lt_nast-kappl lt_nast-kschl.
+
+                  lr_objdes-low = lt_nast-tdcovtitle. lr_objdes-sign = 'I'.  lr_objdes-option = 'EQ'. APPEND lr_objdes.
+                  gt_data-zstatus_mail = c_rojo.
+                  gt_data-objdes = lt_nast-tdcovtitle.
+                ELSE.
+                  gt_data-zicon_mail = c_rojo.
+                ENDIF.
+* Destinatarios de la factura...
+                CLEAR lt_found.
+
+                LOOP AT lt_mail_fra WHERE kunnr = lt_nast-parnr.  "interlocutor del mensaje destiantario
+
+                  IF lt_found NE 'X'.  "primer vez.
+                    gt_data-smtp_addr = lt_mail_fra-smtp_addr.
+                  ELSE.
+                    gt2_data = gt_data.
+                    gt2_data-smtp_addr = lt_mail_fra-smtp_addr.
+                    APPEND gt2_data.
+                  ENDIF.
+
+                  lt_found = 'X'.
+
+                ENDLOOP.
+                IF lt_found NE 'X'.
+
+                  CLEAR: ltm_kna1.
+                  lt_mail_fra-kunnr = lt_nast-parnr.
+                  SELECT SINGLE * FROM kna1 INTO ltm_kna1 WHERE kunnr = lt_nast-parnr.
+                  REFRESH ltm_adr6.
+                  SELECT * FROM adr6 INTO TABLE ltm_adr6 WHERE addrnumber = ltm_kna1-adrnr.
+                  LOOP AT ltm_adr6.
+                    IF sy-tabix = 1.
+                      gt_data-smtp_addr = ltm_adr6-smtp_addr.
+                    ELSE.
+                      gt2_data = gt_data.
+                      gt2_data-smtp_addr = ltm_adr6-smtp_addr.
+                      APPEND gt2_data.
+                    ENDIF.
+                    lt_mail_fra-smtp_addr = ltm_adr6-smtp_addr.
+                    APPEND lt_mail_fra.
+
+                  ENDLOOP.
+                  IF ltm_adr6[] IS INITIAL.
+                    CLEAR lt_mail_fra-smtp_addr.
+                    APPEND lt_mail_fra.
+                  ENDIF.
+
+
+                ENDIF.
+
+
+              WHEN '1'.  "Print
+                gt_data-zkschl_print = lt_nast-kschl.
+                IF lt_nast-vstat = 0.
+                  gt_data-zicon_print = c_amarillo.
+                ELSEIF   lt_nast-vstat = 1.
+                  gt_data-zicon_print = c_verde.
+                ELSE.
+                  gt_data-zicon_print = c_rojo.
+                ENDIF.
+            ENDCASE.
+          ENDLOOP.
+          MODIFY gt_data INDEX ld_tabix.
+
+        ENDLOOP.
+      ENDIF.
+* ABG WSBUP-700 03.10.2025 Buscamos los datos del IDOC
+      IF p_output = 'X'.
+        LOOP AT gt_data.
+          SELECT * FROM srrelroles INTO TABLE @DATA(i_srrelroles) WHERE objkey = @gt_data-vbeln.
+          IF i_srrelroles[] IS NOT INITIAL.
+            SELECT * FROM idocrel INTO TABLE @DATA(i_docrel) FOR ALL ENTRIES IN @i_srrelroles WHERE role_a = @i_srrelroles-roleid.
+            SORT i_docrel BY utctime DESCENDING.
+            TRY.
+                DATA(w_docrel) = i_docrel[ 1 ].
+                SELECT SINGLE * FROM srrelroles INTO @DATA(w_srrelroles) WHERE roleid = @w_docrel-role_b.
+                IF sy-subrc = 0.
+                  gt_data-edi_docnum = w_srrelroles-objkey.
+                  SELECT SINGLE * FROM edidc INTO @DATA(w_edidc) WHERE docnum = @gt_data-edi_docnum.
+                  SELECT SINGLE descrp FROM teds2 INTO gt_data-descrp WHERE status = w_edidc-status AND langua = sy-langu.
+                  gt_data-status = w_edidc-status.
+
+                  CASE w_edidc-status.
+                    WHEN '03' OR '06' OR '10' OR '12' OR '14' OR '16' OR '18' OR '22' OR '55' OR '41' OR '53' OR '52'.
+                      gt_data-statusicon = c_verde.
+                      " Rojos
+                    WHEN '02' OR '05' OR '09' OR '11' OR '15' OR '17' OR '20' OR '54' OR '40' OR '51'.
+                      gt_data-statusicon = c_rojo.
+                    WHEN OTHERS.
+                      gt_data-statusicon = c_amarillo.
+                  ENDCASE.
+                  SELECT * FROM edids INTO TABLE @DATA(i_edids) WHERE docnum = @w_edidc-docnum AND status = @w_edidc-status ORDER BY credat DESCENDING, cretim DESCENDING.
+                  IF sy-subrc = 0 AND i_edids[] IS NOT INITIAL.
+                    gt_data-custext = i_edids[ 1 ]-statxt.
+                  ENDIF.
+                  MODIFY gt_data.
+                ENDIF.
+              CATCH cx_sy_itab_line_not_found.
+
+            ENDTRY.
+          ENDIF.
+* ABG WSFIN-572 18.12.2025
+          IF ( gt_data-fkart EQ 'BP' OR gt_data-fkart EQ 'BN' OR gt_data-fkart EQ 'ZBP' OR gt_data-fkart EQ 'ZBN' ).
+            gt_data-retro = 'X'.
+          ELSE.
+            CLEAR gt_data-retro.
+          ENDIF.
+* ABG WSFIN-572 18.12.2025
+        ENDLOOP.
+      ENDIF.
+* ABG WSBUP-700 03.10.2025 Buscamos los datos del IDOC
+* gestion del envio por mail.
+      IF gt2_data[] IS NOT INITIAL.
+
+        LOOP AT gt2_data.
+          APPEND gt2_data TO gt_data.
+        ENDLOOP.
+
+        SORT gt_data BY vbeln ASCENDING.
+
+      ENDIF.
+
+      IF lr_objdes[] IS NOT INITIAL.
+        DATA: BEGIN OF lt_mail_status OCCURS 0,
+                objtp  LIKE sood-objtp,
+                objyr  LIKE sood-objyr,
+                objno  LIKE sood-objno,
+                objdes LIKE sood-objdes,
+                msgid  LIKE sost-msgid,
+                msgty  LIKE sost-msgty,
+                msgno  LIKE sost-msgno,
+*                msgv1  LIKE sost-msgv1,
+              END OF lt_mail_status.
+        REFRESH lt_mail_status.
+        SELECT sood~objtp sood~objyr sood~objdes sood~objdes
+               sost~msgid sost~msgty sost~msgno sost~msgv1
+          APPENDING CORRESPONDING FIELDS OF TABLE lt_mail_status
+       FROM sood
+          JOIN sost ON  sood~mandt EQ sost~mandt
+                 AND sood~objtp EQ sost~objtp
+                 AND sood~objyr EQ sost~objyr
+                 AND sood~objno EQ sost~objno
+          WHERE crdat IN lr_crdat
+            AND objdes IN lr_objdes.
+
+        LOOP AT gt_data WHERE  zicon_mail = c_verde.  "ver resultado mail.
+          ld_tabix = sy-tabix.
+          READ TABLE lt_mail_status WITH KEY objdes = gt_data-objdes.
+          IF sy-subrc = 0.
+            gt_data-zstatus_mail = c_amarillo.
+*            gt_data-msgv1 = lt_mail_status-msgv1.
+            IF lt_mail_status-msgid = 'XS' AND lt_mail_status-msgno = '718'.
+              gt_data-zstatus_mail = c_verde.
+            ENDIF.
+            MODIFY gt_data INDEX ld_tabix.
+
+          ENDIF.
+
+        ENDLOOP.
+
+      ENDIF.
+    ELSE.  "estamos hablando de facturas con pase a contabilidad.
+      DATA: lt_dd07t TYPE TABLE OF dd07t  WITH HEADER LINE.
+      SELECT * FROM dd07t INTO TABLE lt_dd07t WHERE domname = 'RFBSK' AND ddlanguage = sy-langu.
+      LOOP AT gt_data.
+        ld_tabix = sy-tabix.
+        CLEAR lt_dd07t.
+        READ TABLE lt_dd07t WITH KEY domvalue_l = gt_data-rfbsk.
+
+        gt_data-ddtext = lt_dd07t-ddtext.
+        MODIFY gt_data INDEX ld_tabix.
+
+      ENDLOOP.
+    ENDIF.
+
+  ENDIF.
+
+
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*&      Form  F_PRINT_REPORT_ALV_2
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      <--P_I_RESULT2  text
+*----------------------------------------------------------------------*
+FORM f_print_report_alv_2 .
+  DATA: lv_title TYPE lvc_title.
+
+  DATA: ls_fieldcat TYPE slis_fieldcat_alv,
+        lt_fieldcat TYPE slis_t_fieldcat_alv,
+        ls_layout   TYPE slis_layout_alv,
+        ls_variant  TYPE disvariant,
+        lt_sort     TYPE  slis_t_sortinfo_alv,
+        ls_sort     TYPE  slis_sortinfo_alv.
+  DATA: lt_event TYPE slis_t_event,
+        ls_event TYPE slis_alv_event.
+  DATA: d_idx LIKE sy-tabix.
+
+  FIELD-SYMBOLS: <fcat> TYPE slis_fieldcat_alv.
+
+*ajustar campos
+  CALL FUNCTION 'REUSE_ALV_FIELDCATALOG_MERGE'
+    EXPORTING
+      i_program_name     = sy-repid
+      i_internal_tabname = 'GT_DATA'
+*     i_structure_name   = 'ZJITHDV'
+      i_structure_name   = 'ZSDC000040_2'
+    CHANGING
+      ct_fieldcat        = lt_fieldcat[].
+
+
+  LOOP AT lt_fieldcat INTO ls_fieldcat.
+    d_idx = sy-tabix.
+    CASE ls_fieldcat-fieldname.
+
+      WHEN 'ZKSCHL_EDI' OR 'ZICON_EDI'.
+
+        ls_fieldcat-emphasize = 'C100'. "Azul
+*
+
+
+      WHEN 'ZKSCHL_MAIL' OR 'ZICON_MAIL'
+           OR 'ZSTATUS_MAIL' OR 'OBJDES' OR 'SMTP_ADDR'.
+
+        ls_fieldcat-emphasize = 'C700'.
+*
+      WHEN 'ZKSCHL_PRINT' OR 'ZICON_PRINT'.
+        ls_fieldcat-emphasize = 'C300'.  "amarillo
+
+      WHEN 'RFBSK' OR 'DDTEXT'.
+        ls_fieldcat-emphasize = 'C110'.  "Azul oscuro
+      WHEN 'ZICON_SHEET'.
+        ls_fieldcat-icon = 'X'.          " Marcar campo como icono
+        ls_fieldcat-seltext_m = 'Sheet'. " Texto de cabecera
+    ENDCASE.
+    MODIFY lt_fieldcat INDEX d_idx FROM ls_fieldcat.
+
+  ENDLOOP.
+
+
+  ls_layout-zebra             = 'X'.
+  ls_layout-colwidth_optimize             = 'X'.
+*  ls_layout-coltab_fieldname = 'COLOR'. "campo con color.
+  ls_layout-box_fieldname = 'SELFIELD'.
+  DELETE lt_fieldcat WHERE fieldname = 'SELFIELD'.
+
+  DATA: d_save(1).
+  IF sy-uname = 'J98001' OR sy-uname = 'DGANPCO02'.
+    d_save = 'A'.
+  ELSE.
+    d_save = 'U'.
+  ENDIF.
+
+  IF variant IS NOT INITIAL.
+    ls_variant-variant = variant.
+  ELSE.
+
+    IF p_output = 'X'.
+      ls_variant-variant = '/STD_OUTPUT'.
+    ELSEIF p_posted = 'X'.
+      ls_variant-variant = '/STD_CONTA'.
+
+    ENDIF.
+  ENDIF.
+*  ls_variant = variant.
+
+** TOTALS WITH %
+*  CLEAR ls_event.
+*  ls_event-name = 'TOP_OF_PAGE'.
+*  ls_event-form = 'F_SUBTOTALS'.
+*  APPEND ls_event TO lt_event.
+
+  SORT  gt_data.                                            """Added by pranit 04.12.2026
+  DELETE ADJACENT DUPLICATES FROM gt_data COMPARING ALL FIELDS. """Added by pranit 04.12.2026
+
+
+  CALL FUNCTION 'REUSE_ALV_GRID_DISPLAY'
+    EXPORTING
+      i_callback_program       = sy-repid
+*     i_callback_pf_status_set = 'STATUS'
+*     i_callback_user_command  = 'TRATAR'
+*I_CALLBACK_TOP_OF_PAGE = 'f_subtotals'
+      i_callback_pf_status_set = 'STATUS_2'
+      i_callback_user_command  = 'TRATAR_2'
+*     i_structure_name         = 'ZGISTK_OBJ'
+      i_grid_title             = lv_title
+*     i_grid_settings          = i_grid_settings
+      it_events                = lt_event
+      is_layout                = ls_layout
+      it_fieldcat              = lt_fieldcat
+      it_sort                  = lt_sort
+      i_default                = ' '
+      i_save                   = d_save
+      is_variant               = ls_variant
+    TABLES
+      t_outtab                 = gt_data.
+
+
+
+ENDFORM.
+
+*PERFORM DONDE SE DEFINE ES STATUS
+FORM status_2 USING ftip_excl TYPE kkblo_t_extab .
+  SET PF-STATUS 'STANDARD_FULLSCREEN'.
+ENDFORM.                    "STATUS
+
+FORM tratar_2 USING r_ucomm LIKE sy-ucomm
+      rs_selfield TYPE slis_selfield.
+
+  DATA: ld_subrc LIKE sy-subrc.
+
+
+  CASE r_ucomm.
+
+
+    WHEN '&IC1'. " Click sobre alguna entrega
+
+*      READ TABLE gt_data INDEX rs_selfield-tabindex.
+
+      CASE rs_selfield-sel_tab_field.
+
+        WHEN 'GT_DATA-VBELN'. "CLICK SOBRE entrega
+
+          IF rs_selfield-value NE ' '.
+
+            SET PARAMETER ID 'VF' FIELD rs_selfield-value.
+            PERFORM authority_check USING 'VF02' ld_subrc.
+            IF sy-subrc = 0.
+              CALL TRANSACTION 'VF02' AND SKIP FIRST SCREEN.
+            ELSE.
+              CALL TRANSACTION 'VF03' AND SKIP FIRST SCREEN.
+            ENDIF.
+          ENDIF.
+      ENDCASE.
+    WHEN 'FKFR'.  "contabilizar facturas.
+
+      PERFORM contabilizar_facturas USING ld_subrc.
+      IF ld_subrc = 0.
+        rs_selfield-refresh    = 'X'.
+        rs_selfield-col_stable = 'X'.
+        rs_selfield-row_stable = 'X'.
+      ENDIF.
+
+    WHEN 'SEND1'.  "mandar edi....
+      PERFORM mandar_message USING 1 ld_subrc.
+      IF ld_subrc = 0.
+        rs_selfield-refresh    = 'X'.
+        rs_selfield-col_stable = 'X'.
+        rs_selfield-row_stable = 'X'.
+      ENDIF.
+
+    WHEN 'SEND2'.  "mandar edi....
+      PERFORM mandar_message USING 2 ld_subrc.
+      IF ld_subrc = 0.
+        rs_selfield-refresh    = 'X'.
+        rs_selfield-col_stable = 'X'.
+        rs_selfield-row_stable = 'X'.
+      ENDIF.
+
+    WHEN 'SEND3'.  "mandar edi....
+      PERFORM mandar_message USING 3 ld_subrc.
+      IF ld_subrc = 0.
+        rs_selfield-refresh    = 'X'.
+        rs_selfield-col_stable = 'X'.
+        rs_selfield-row_stable = 'X'.
+      ENDIF.
+
+
+  ENDCASE.
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  CONTABILIZAR_FACTURAS
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_LD_SUBRC  text
+*----------------------------------------------------------------------*
+FORM contabilizar_facturas  USING    p_ld_subrc.
+
+
+  DATA: BEGIN OF icols OCCURS 0.
+          INCLUDE STRUCTURE help_value.
+  DATA: END OF icols.
+  DATA: v_indx      LIKE sy-index.
+
+  DATA: ld_tabix LIKE sy-tabix.
+
+
+  DATA: BEGIN OF i_facturas_err OCCURS 0,
+          vbeln LIKE vbrk-vbeln,
+          mess  TYPE t100-text,
+        END OF i_facturas_err.
+
+
+
+  p_ld_subrc = 9.
+
+  LOOP AT gt_data  WHERE selfield = 'X' AND rfbsk NE 'C'.
+    ld_tabix = sy-tabix.
+
+    PERFORM contabilizar_fra USING gt_data-vbeln p_ld_subrc i_facturas_err-mess.
+
+    IF p_ld_subrc = 0.
+      gt_data-rfbsk = 'C'.
+      MODIFY gt_data INDEX ld_tabix.
+    ENDIF.
+  ENDLOOP.
+
+  IF p_ld_subrc = 9.
+    MESSAGE i301(0m).
+*   No se ha seleccionado ninguna línea válida
+  ELSEIF i_facturas_err[] IS NOT INITIAL.  "error..
+
+
+
+    icols-tabname = 'VBRK'.
+    icols-fieldname = 'VBELN'.
+    icols-selectflag = 'X'.
+    APPEND icols.
+
+
+    icols-tabname = 'T100'.
+    icols-fieldname = 'TEXT'.
+    APPEND icols.
+
+
+* Sacamos un popup con las facturas creadas
+    CALL FUNCTION 'MD_POPUP_SHOW_INTERNAL_TABLE'
+      EXPORTING
+        title   = TEXT-047
+      IMPORTING
+        index   = v_indx
+      TABLES
+        values  = i_facturas_err
+        columns = icols
+      EXCEPTIONS
+        leave   = 1
+        OTHERS  = 2.
+
+
+
+  ENDIF.
+
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  CONTABILIZAR_FRA
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_LD_VBELN  text
+*      -->P_P_SUBRC  text
+*      -->P_LD_MESS  text
+*----------------------------------------------------------------------*
+FORM contabilizar_fra  USING    p_i_facturas_sc_vbeln
+                                p_p_subrc
+                                p_i_facturas_sc_mess.
+
+
+  DATA: d_mode(1).
+
+  p_p_subrc = 0.
+  CLEAR p_i_facturas_sc_mess.
+  DATA: i_mens TYPE TABLE OF bdcmsgcoll WITH HEADER LINE.
+  DATA: ld_vbfs LIKE vbfs.
+
+  CLEAR i_bdcdata.
+  REFRESH i_bdcdata.
+
+
+* Cargamos la pantalla inicial.
+  PERFORM bdc_dynpro USING 'SAPMV60A' '0101'.
+  PERFORM bdc_field USING 'BDC_OKCODE' '=FKFR'.
+  PERFORM bdc_field USING 'VBRK-VBELN'
+                           p_i_facturas_sc_vbeln.
+
+
+*  perform BDC_TRANSACTION using 'FB05'.
+  d_mode ='N'.
+  CALL TRANSACTION 'VF02'
+             USING i_bdcdata
+             MODE d_mode      " 'A' para visualizar ejecución / N
+             UPDATE 'S'
+          MESSAGES INTO i_mens.
+
+  READ TABLE i_mens WITH KEY msgtyp = 'E'.
+  IF sy-subrc = 0.
+    p_p_subrc = 4.  "error
+    MOVE-CORRESPONDING i_mens TO ld_vbfs.
+    ld_vbfs-msgno = i_mens-msgnr.
+
+    CALL FUNCTION 'MESSAGE_PREPARE'
+      EXPORTING
+        language               = sy-langu
+        msg_id                 = ld_vbfs-msgid
+        msg_no                 = ld_vbfs-msgno
+        msg_var1               = ld_vbfs-msgv1
+        msg_var2               = ld_vbfs-msgv2
+        msg_var3               = ld_vbfs-msgv3
+        msg_var4               = ld_vbfs-msgv4
+      IMPORTING
+        msg_text               = p_i_facturas_sc_mess
+      EXCEPTIONS
+        function_not_completed = 1
+        message_not_found      = 2
+        OTHERS                 = 3.
+
+  ENDIF.
+
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  MANDAR_message
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_1      text
+*      -->P_LD_SUBRC  text
+*----------------------------------------------------------------------*
+FORM mandar_message  USING    p_tipo    p_ld_subrc.
+
+
+  DATA: BEGIN OF icols OCCURS 0.
+          INCLUDE STRUCTURE help_value.
+  DATA: END OF icols.
+  DATA: v_indx      LIKE sy-index.
+
+  DATA: ld_tabix LIKE sy-tabix.
+
+
+  DATA: BEGIN OF i_facturas_err OCCURS 0,
+          vbeln LIKE vbrk-vbeln,
+          mess  TYPE t100-text,
+        END OF i_facturas_err.
+
+  DATA: ld_respuesta(1).
+* miramos si ha selccionada uno.
+
+  DATA: ld_kschl TYPE kschl,
+        ld_nacha TYPE na_nacha. "tipo envio
+
+  IF p_tipo = 1.
+    LOOP AT gt_data WHERE selfield = 'X' AND
+         (  zicon_edi = c_amarillo OR zicon_edi = c_rojo ).
+      ld_respuesta = '5'.
+      EXIT.
+    ENDLOOP.
+  ELSEIF p_tipo = 2.
+    LOOP AT gt_data WHERE selfield = 'X' AND
+         ( zicon_mail = c_amarillo OR zicon_mail = c_rojo ).
+      ld_respuesta = '5'.
+      EXIT.
+    ENDLOOP.
+
+  ELSEIF p_tipo = 3.
+    LOOP AT gt_data WHERE selfield = 'X' AND
+         ( zicon_print = c_amarillo OR zicon_print = c_rojo ).
+      ld_respuesta = '5'.
+      EXIT.
+    ENDLOOP .
+  ENDIF.
+
+  IF ld_respuesta NE '5'.
+    MESSAGE i301(0m).
+*   No se ha seleccionado ninguna línea válida
+  ELSE.
+* si ha seleccionado mensaje de confirmacion...
+    CALL FUNCTION 'POPUP_TO_CONFIRM'
+      EXPORTING
+        titlebar       = TEXT-205
+        text_question  = TEXT-208
+        text_button_1  = TEXT-206
+        icon_button_1  = 'ICON_CHECKED'
+        text_button_2  = TEXT-207
+        icon_button_2  = 'ICON_CANCEL'
+        default_button = '2'
+      IMPORTING
+        answer         = ld_respuesta.
+
+    IF ld_respuesta = '1'.
+
+
+      LOOP AT gt_data  WHERE selfield = 'X' .
+        ld_tabix = sy-tabix.
+        CLEAR: ld_kschl, ld_nacha.
+        IF p_tipo = 1 AND (  gt_data-zicon_edi = c_amarillo OR gt_data-zicon_edi = c_rojo ).
+          ld_kschl = gt_data-zkschl_edi.
+          ld_nacha = '6'.
+        ELSEIF p_tipo = 2 AND (  gt_data-zicon_mail = c_amarillo OR gt_data-zicon_mail = c_rojo ). .
+          ld_kschl = gt_data-zkschl_mail.
+          ld_nacha = '5'.
+        ELSEIF p_tipo = 3 AND (  gt_data-zicon_print = c_amarillo OR gt_data-zicon_print = c_rojo ).
+          ld_kschl = gt_data-zkschl_print.
+          ld_nacha = '1'.
+        ENDIF.
+
+        IF ld_kschl IS NOT INITIAL.
+
+          PERFORM enviar_message USING gt_data-vbeln ld_kschl ld_nacha p_ld_subrc i_facturas_err-mess.
+
+          IF p_ld_subrc = 0.
+            IF p_tipo = 1.
+              gt_data-zicon_edi = c_verde.
+            ELSEIF  p_tipo = 2.
+              gt_data-zicon_mail = c_verde.
+            ELSEIF p_tipo = 3.
+              gt_data-zicon_print = c_verde.
+            ENDIF.
+
+            MODIFY gt_data INDEX ld_tabix.
+          ENDIF.
+        ENDIF.
+      ENDLOOP.
+
+
+      IF i_facturas_err[] IS NOT INITIAL.  "error..
+
+
+
+        icols-tabname = 'VBRK'.
+        icols-fieldname = 'VBELN'.
+        icols-selectflag = 'X'.
+        APPEND icols.
+
+
+        icols-tabname = 'T100'.
+        icols-fieldname = 'TEXT'.
+        APPEND icols.
+
+
+* Sacamos un popup con las facturas creadas
+        CALL FUNCTION 'MD_POPUP_SHOW_INTERNAL_TABLE'
+          EXPORTING
+            title   = TEXT-047
+          IMPORTING
+            index   = v_indx
+          TABLES
+            values  = i_facturas_err
+            columns = icols
+          EXCEPTIONS
+            leave   = 1
+            OTHERS  = 2.
+
+
+
+      ENDIF.
+    ENDIF.
+  ENDIF.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  ENVIAR_MESSAGE
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_GT_DATA_VBELN  text
+*      -->P_LD_KSCHL  text
+*      -->P_P_LD_SUBRC  text
+*      -->P_I_FACTURAS_ERR_MESS  text
+*----------------------------------------------------------------------*
+FORM enviar_message  USING    p_gt_data_vbeln
+                              p_ld_kschl
+                              p_ld_nacha
+                              p_p_ld_subrc
+                              p_i_facturas_err_mess.
+
+  DATA: ld_msgs LIKE msg0   OCCURS 100 WITH HEADER LINE.
+  DATA: ld_disp LIKE naliv2 OCCURS 100 WITH HEADER LINE.
+
+  DATA: ld_vbfs LIKE vbfs.
+  RANGES: ld_rg_objky FOR nast-objky.
+  RANGES: ld_rg_nacha FOR nast-nacha.
+  RANGES: ld_rg_kschl FOR nast-kschl.
+
+  p_p_ld_subrc = '4'.
+* Funcion para seleccionar mensajes.
+  REFRESH ld_msgs.
+
+
+  REFRESH: ld_rg_objky, ld_rg_nacha, ld_rg_kschl, ld_msgs.
+
+  ld_rg_objky-sign   = 'I'.  ld_rg_objky-option = 'EQ'.
+  ld_rg_objky-low    = p_gt_data_vbeln.   APPEND ld_rg_objky.
+
+  ld_rg_nacha-sign   = 'I'.  ld_rg_nacha-option = 'EQ'.
+  ld_rg_nacha-low    = p_ld_nacha.    APPEND ld_rg_nacha.   "EDI
+
+
+
+  ld_rg_kschl-sign   = 'I'.   ld_rg_kschl-option = 'EQ'.
+  ld_rg_kschl-low    = p_ld_kschl.   APPEND ld_rg_kschl.
+
+
+  CALL FUNCTION 'WFMC_MESSAGES_SELECT'
+    EXPORTING
+      pi_application = 'V3'  "Entrega entrante
+      pi_processing  = '1' "tipo de tratamiento pendiente de enviar..
+    TABLES
+      ri_medium      = ld_rg_nacha
+      ri_type        = ld_rg_kschl
+      ri_object      = ld_rg_objky
+      tx_messages    = ld_msgs.
+
+* mandamos el mensaje.
+  CALL FUNCTION 'WFMC_MESSAGES_PROCESS'
+    EXPORTING
+      pi_display_id = 'NALIE1'
+      pi_no_dialog  = 'X' "PM_VERDI
+      pi_vermo      = '1' "PM_VERMO
+    TABLES
+      tx_messages   = ld_msgs
+      tx_display    = ld_disp.
+  IF sy-subrc = '0'.
+    p_p_ld_subrc = '0'.
+
+  ELSE.
+    p_p_ld_subrc = '4'.
+*             MESSAGE ID sy-msgid TYPE 'I' NUMBER sy-msgno WITH
+*                       sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4.
+
+    ld_vbfs-msgid = sy-msgid .
+    ld_vbfs-msgno = sy-msgno .
+    ld_vbfs-msgv1 = sy-msgv1.
+    ld_vbfs-msgv2 = sy-msgv2.
+    ld_vbfs-msgv3 = sy-msgv3.
+    ld_vbfs-msgv4 = sy-msgv4.
+
+    CALL FUNCTION 'MESSAGE_PREPARE'
+      EXPORTING
+        language               = sy-langu
+        msg_id                 = ld_vbfs-msgid
+        msg_no                 = ld_vbfs-msgno
+        msg_var1               = ld_vbfs-msgv1
+        msg_var2               = ld_vbfs-msgv2
+        msg_var3               = ld_vbfs-msgv3
+        msg_var4               = ld_vbfs-msgv4
+      IMPORTING
+        msg_text               = p_i_facturas_err_mess
+      EXCEPTIONS
+        function_not_completed = 1
+        message_not_found      = 2
+        OTHERS                 = 3.
+
+
+  ENDIF.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  REVISAR_TDCOVTITLE
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_GT_DATA_VBELN  text
+*      -->P_LT_NAST_TDCOVTITLE  text
+*      -->P_T_NAST_SPRAS  text
+*      -->P_LT_NAST_KAPPL  text
+*      -->P_LT_NAST_KSCHL  text
+*----------------------------------------------------------------------*
+FORM revisar_tdcovtitle  USING    p_gt_data_vbeln
+                                  p_lt_nast_tdcovtitle
+                                  p_lt_nast_spras
+                                  p_lt_nast_kappl
+                                  p_lt_nast_kschl.
+
+  DATA: ld_char10(10).
+  DATA: ld_tnati LIKE tnati.
+
+* CONVERSION_EXIT_ALPHA_OUTPUT
+  CALL FUNCTION 'CONVERSION_EXIT_ALPHA_OUTPUT'
+    EXPORTING
+      input  = p_gt_data_vbeln
+    IMPORTING
+      output = ld_char10.
+  .
+
+  IF NOT p_lt_nast_tdcovtitle CS ld_char10. "lt_nast-objky.
+    "
+
+* poner el titulo..
+
+
+
+    SELECT SINGLE * FROM tnati INTO ld_tnati WHERE spras = p_lt_nast_spras
+                                               AND kappl = p_lt_nast_kappl
+                                               AND kschl = p_lt_nast_kschl.
+    IF sy-subrc = 0.
+      IF ld_tnati-objdes CS '&XVBRK-VBELN&'.
+        REPLACE '&XVBRK-VBELN&' WITH ld_char10 INTO ld_tnati-objdes.
+        p_lt_nast_tdcovtitle = ld_tnati-objdes.
+
+      ELSEIF ld_tnati-objdes CS '&VBRK-VBELN&'.
+        REPLACE '&VBRK-VBELN&' WITH ld_char10 INTO ld_tnati-objdes.
+        p_lt_nast_tdcovtitle = ld_tnati-objdes.
+
+      ENDIF.
+    ENDIF.
+
+  ENDIF.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*&      Form  F_GET_DATA_OTHERS
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM f_get_data_others .
+  DATA: t_kna1 TYPE TABLE OF kna1 WITH HEADER LINE.
+
+  SELECT vbeln,posnr,parvw,kunnr
+    INTO TABLE @DATA(it_vbpa)
+    FROM vbpa
+    FOR ALL ENTRIES IN @i_facturas2
+    WHERE vbeln = @i_facturas2-vbeln
+    AND parvw = 'RE'.
+*
+  SELECT * FROM kna1 INTO TABLE t_kna1 FOR ALL ENTRIES IN it_vbpa  WHERE kunnr = it_vbpa-kunnr.
+  LOOP AT i_facturas2 ASSIGNING FIELD-SYMBOL(<lfs_i_facturas2>).
+
+    IF line_exists( it_vbpa[ vbeln = <lfs_i_facturas2>-vbeln
+*                            posnr = <lfs_i_facturas2>-posnr
+                             parvw = 'RE'] ) .
+      <lfs_i_facturas2>-bill_tp = it_vbpa[ vbeln = <lfs_i_facturas2>-vbeln
+*                            posnr = <lfs_i_facturas2>-posnr
+                             parvw = 'RE']-kunnr .
+      READ TABLE t_kna1 WITH KEY kunnr = <lfs_i_facturas2>-bill_tp.
+      IF sy-subrc = 0.
+        <lfs_i_facturas2>-bill_tpn = t_kna1-name1.
+      ENDIF.
+      CALL FUNCTION 'CONVERSION_EXIT_ALPHA_OUTPUT'
+        EXPORTING
+          input  = <lfs_i_facturas2>-bill_tp
+        IMPORTING
+          output = <lfs_i_facturas2>-bill_tp.
+
+    ENDIF.
+
+  ENDLOOP.
+
+
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*& Form F_EXPAND_MATNR_WILDCARDS
+*&---------------------------------------------------------------------*
+* Added by Tushar - Material wildcard enhancement
+*&---------------------------------------------------------------------*
+FORM f_expand_matnr_wildcards
+  CHANGING ct_matnr TYPE STANDARD TABLE.
+
+  DATA: lt_new    LIKE STANDARD TABLE OF s_matnr,
+        ls_matnr  LIKE LINE OF s_matnr,
+        lv_len    TYPE i,
+        lv_off    TYPE i,
+        lv_times  TYPE i,
+        lv_zeros  TYPE i,
+        lv_value  TYPE string,
+        lv_prefix TYPE string,
+        lv_zstr   TYPE string.
+
+  DESCRIBE FIELD ls_matnr-low
+    LENGTH lv_len IN CHARACTER MODE.
+  LOOP AT ct_matnr INTO ls_matnr.
+    lv_value = ls_matnr-low.
+    IF ls_matnr-option = 'CP'.
+      FIND FIRST OCCURRENCE OF '*'
+        IN lv_value MATCH OFFSET lv_off.
+      IF sy-subrc = 0 AND lv_off > 0.
+        lv_prefix = lv_value(lv_off).
+        IF lv_prefix CO '0123456789'.
+          lv_times = lv_len - strlen( lv_value ) + 1.
+          DO lv_times TIMES.
+            lv_zeros = sy-index - 1.
+            lv_zstr = repeat( val = '0'
+                             occ = lv_zeros ).
+            ls_matnr-low = lv_zstr && lv_value.
+            APPEND ls_matnr TO lt_new.
+          ENDDO.
+*         Handle exact numeric prefix at full field length
+          IF lv_value = lv_prefix && '*'.
+            lv_zeros = lv_len - strlen( lv_prefix ).
+            lv_zstr = repeat( val = '0'
+                             occ = lv_zeros ).
+            ls_matnr-option = 'EQ'.
+            ls_matnr-low = lv_zstr && lv_prefix.
+            APPEND ls_matnr TO lt_new.
+          ENDIF.
+          CONTINUE.
+        ENDIF.
+      ENDIF.
+    ENDIF.
+    APPEND ls_matnr TO lt_new.
+  ENDLOOP.
+
+  ct_matnr = lt_new.
+
+ENDFORM.
+*&---------------------------------------------------------------------*
+*& Form f_auth_restrict_plants
+*&---------------------------------------------------------------------*
+*& text
+*&---------------------------------------------------------------------*
+*& -->  p1        text
+*& <--  p2        text
+*&---------------------------------------------------------------------*
+FORM f_auth_restrict_plants .
+  CHECK s_werks[] IS NOT INITIAL.
+
+  SELECT bukrs FROM zenhtable
+    INTO TABLE @DATA(lt_bukrs)
+    WHERE werks IN @s_werks.
+
+  LOOP AT lt_bukrs INTO DATA(ls_bukrs).
+    AUTHORITY-CHECK OBJECT 'ZSD_WERKS'
+      ID 'BUKRS' FIELD ls_bukrs-bukrs
+      ID 'ACTVT' FIELD '03'.
+    IF sy-subrc <> 0.
+      MESSAGE e398(00) WITH 'No authorization for Company Code' ls_bukrs-bukrs.
+    ENDIF.
+  ENDLOOP.
+ENDFORM.
