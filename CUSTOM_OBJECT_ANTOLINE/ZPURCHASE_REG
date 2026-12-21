@@ -1,0 +1,1285 @@
+*&---------------------------------------------------------------------*
+*& Report ZPURCHASE_REG
+*&---------------------------------------------------------------------*
+*& CLIENT         : SPR Auto Interiors
+*& REPORT         : ZPURCHASE_REG
+*& DESCRIPTION    : Purchase Register Report
+*& DEVELOPER NAME : Ganesh Pise
+*& FUNCTIONAL     : Vrushali Nalavde
+*& DATE           : 08/07/2026.
+*&---------------------------------------------------------------------*
+REPORT zpurchase_reg.
+
+TABLES: bseg, bkpf, rseg.
+
+INCLUDE zpurchase_top.
+
+INCLUDE zpurchase_sel.
+
+INCLUDE zpurchase_data.
+
+*----------------------------------------------------------------------*
+* AT SELECTION-SCREEN - Authorization Check
+*----------------------------------------------------------------------*
+*AT SELECTION-SCREEN. PERFORM f_auth_check.
+*----------------------------------------------------------------------*
+* INITIALIZATION & SELECTION
+*----------------------------------------------------------------------*
+START-OF-SELECTION.
+  DATA(ob1) = NEW lcl_data( ).
+  ob1->get_data( ).
+  ob1->display_alv( ).
+
+
+*&---------------------------------------------------------------------*
+*& Include          ZPURCHASE_TOP.
+*&---------------------------------------------------------------------*
+
+    TYPES: BEGIN OF ty_break,
+             awkey TYPE rseg-belnr,
+             gjahr TYPE bkpf-gjahr,
+           END OF ty_break.
+
+    TYPES: BEGIN OF ty_final,
+             bukrs       TYPE bseg-bukrs,
+             bupla       TYPE bseg-bupla,
+             belnr       TYPE bkpf-belnr,
+             belnr_miro  TYPE bkpf-belnr,
+             belnr1      TYPE bkpf-belnr,
+*             BUZEI      TYPE BSEG-BUZEI,
+             gjahr       TYPE bkpf-gjahr,
+             prctr       TYPE bseg-prctr,
+             budat       TYPE bkpf-budat,
+             bldat       TYPE bkpf-bldat,
+             blart       TYPE bkpf-blart,
+             umskz       TYPE bseg-umskz,
+             matnr       TYPE rseg-matnr,
+             qty         TYPE rseg-menge,
+             value       TYPE rseg-wrbtr,
+             value1      TYPE rseg-wrbtr,
+             ebeln       TYPE rseg-ebeln,
+             ebelp       TYPE rseg-ebelp,
+             usnam       TYPE bkpf-usnam,
+             tcode       TYPE bkpf-tcode,
+             xblnr       TYPE bkpf-xblnr,
+             kursf       TYPE bkpf-kursf,
+             waers       TYPE bkpf-waers,
+             werks       TYPE rseg-werks,
+             bklas       TYPE rseg-bklas,
+             maktx       TYPE makt-maktx,
+             buzei       TYPE bseg-buzei,
+             hwste       TYPE bset-hwste,
+             hwste_x0    TYPE bset-hwste,
+             lifnr       TYPE ekko-lifnr,
+             name1       TYPE lfa1-name1,
+             mwskz       TYPE rseg-mwskz,
+             stunr       TYPE rseg-stunr,
+             mtart       TYPE t134t-mtbez,
+             matkl       TYPE t023t-wgbez,
+             short_text  TYPE ekpo-txz01,
+             stceg       TYPE lfa1-stceg,
+             meins       TYPE mara-meins,
+             form31no    TYPE zmm_truck_dtls-form31no,
+             dorderno    TYPE zmm_truck_dtls-dorderno,
+             invno       TYPE zmm_truck_dtls-invno,
+             reference   TYPE zmm_truck_dtls-reference,
+             refwerks    TYPE zmm_truck_dtls-refwerks,
+             form31no2   TYPE zmm_truck_dtls-form31no2,
+             form31no1   TYPE zmm_truck_dtls-form31no1,
+             lfbnr       TYPE zmigo_doc,    "rseg-lfbnr,
+             lfgja       TYPE rseg-lfgja,
+             hsn         TYPE zfi_mattype_hsn-hsn,
+             cgst        TYPE zfi_pbook_tds-cgst,
+             sgst        TYPE zfi_pbook_tds-sgst,
+             igst        TYPE zfi_pbook_tds-igst,
+             cgst_rcm    TYPE zfi_pbook_tds-cgst,
+             sgst_rcm    TYPE zfi_pbook_tds-sgst,
+             igst_rcm    TYPE zfi_pbook_tds-igst,
+             totre       TYPE zfi_pbook_tds-totre,
+             text1       TYPE t007s-text1,
+             witht       TYPE with_item-witht,
+             wt_qbshh    TYPE with_item-wt_qbshh,
+             text40      TYPE t059zt-text40,
+             tcsmt       TYPE bsik-skfbt,
+             stcd3       TYPE lfa1-stcd3,
+             hkont       TYPE bseg-hkont,
+             txt50       TYPE skat-txt50,
+             anln1       TYPE ekkn-anln1,
+             anln2       TYPE ekkn-anln2,
+             eaufn       TYPE anla-eaufn,
+             kostl       TYPE anlz-kostl,
+             wrbtr       TYPE rseg-wrbtr,
+             aedat       TYPE ekko-aedat,
+             txgrp       TYPE bset-txgrp,
+             bedat       TYPE zpur_date,
+             netpr       TYPE ekpo-netpr,
+             peinh       TYPE ekpo-peinh,
+             netpr_price TYPE znetpr_price,
+             QSATZ       TYPE T059Z-QSATZ,
+           END OF ty_final.
+
+    TYPES: BEGIN OF ty_tax,
+             gjahr      TYPE bset-gjahr,
+             belnr      TYPE bset-belnr,
+             txgrp      TYPE bset-txgrp,
+             hwste      TYPE bset-hwste,
+             hwste1     TYPE bset-hwste,
+             hwste_stax TYPE bset-hwste,
+           END OF ty_tax.
+
+    TYPES: BEGIN OF ty_pan,
+             lifnr TYPE lifnr,
+             panno TYPE stcd3,
+           END OF ty_pan.
+
+    TYPES: BEGIN OF ty_final1,
+             bukrs       TYPE bseg-bukrs,
+             bupla       TYPE bseg-bupla,
+             belnr       TYPE bkpf-belnr,
+             belnr_miro  TYPE bkpf-belnr,
+             gjahr       TYPE bkpf-gjahr,
+             prctr       TYPE bseg-prctr,
+             budat       TYPE bkpf-budat,
+             bldat       TYPE bkpf-bldat,
+             blart       TYPE bkpf-blart,
+             umskz       TYPE bseg-umskz,
+             matnr       TYPE rseg-matnr,
+             qty         TYPE rseg-menge,
+             value       TYPE zamount_foreign,  "rseg-wrbtr,
+             value1      TYPE zamount_local,   "rseg-wrbtr,
+             ebeln       TYPE rseg-ebeln,
+             ebelp       TYPE rseg-ebelp,
+             bedat       TYPE zpur_date,
+             netpr       TYPE ekpo-netpr,
+             peinh       TYPE ekpo-peinh,
+             netpr_price TYPE znetpr_price,
+             tcode       TYPE bkpf-tcode,
+             xblnr       TYPE bkpf-xblnr,
+             kursf       TYPE bkpf-kursf,
+             waers       TYPE bkpf-waers,
+             werks       TYPE rseg-werks,
+             bklas       TYPE rseg-bklas,
+             buzei       TYPE rseg-buzei,
+             stunr       TYPE rseg-stunr,
+             hwste_x0    TYPE zfi_pbook_tds-hwste_x0,
+             lifnr       TYPE ekko-lifnr,
+             name1       TYPE lfa1-name1,
+             mwskz       TYPE rseg-mwskz,
+             mtart       TYPE t134t-mtbez,
+             matkl       TYPE t023t-wgbez,
+             short_text  TYPE ekpo-txz01,
+             meins       TYPE mara-meins,
+             lfbnr       TYPE rseg-lfbnr,
+             lfgja       TYPE rseg-lfgja,
+             hsn         TYPE zfi_mattype_hsn-hsn,
+             cgst        TYPE zfi_pbook_tds-cgst,
+             sgst        TYPE zfi_pbook_tds-sgst,
+             igst        TYPE zfi_pbook_tds-igst,
+             cgst_rcm    TYPE zfi_pbook_tds-cgst,
+             sgst_rcm    TYPE zfi_pbook_tds-sgst,
+             igst_rcm    TYPE zfi_pbook_tds-igst,
+             totre       TYPE zfi_pbook_tds-totre,
+             witht       TYPE with_item-witht,
+             wt_withcd   TYPE with_item-wt_withcd,
+             QSATZ       TYPE T059Z-QSATZ,
+             text40      TYPE t059zt-text40,
+             wt_qbshh    TYPE with_item-wt_qbshh,
+             tcsmt       TYPE zfi_pbook_tds-tcsmt,
+             wt_qsshh    TYPE with_item-wt_qsshh,
+             stcd3       TYPE lfa1-stcd3,
+             j_1ipanno   TYPE j_1ipanno,
+             hkont       TYPE bseg-hkont,
+             txt50       TYPE skat-txt50,
+             anln1       TYPE ekkn-anln1,
+             anln2       TYPE ekkn-anln2,
+             eaufn       TYPE anla-eaufn,
+             kostl       TYPE anlz-kostl,
+             wrbtr       TYPE rseg-wrbtr,
+             aedat       TYPE ekko-aedat,
+             usnam       TYPE bkpf-usnam,
+*             QSATZ       TYPE T059Z-QSATZ,
+*             bedat       TYPE ZPUR_DATE,
+*             netpr       TYPE ekpo-netpr,
+*             peinh       TYPE ekpo-peinh,
+*             netpr_price TYPE znetpr_price,
+           END OF ty_final1.
+
+    TYPES: BEGIN OF ty_ekpo,
+             ebeln TYPE ekpo-ebeln,
+             ebelp TYPE ekpo-ebelp,
+             matnr TYPE ekpo-matnr,
+             txz01 TYPE ekpo-txz01,
+             pstyp TYPE ekpo-pstyp,
+           END OF ty_ekpo,
+
+           BEGIN OF ty_ekko,
+             ebeln TYPE ekko-ebeln,
+             lifnr TYPE ekko-lifnr,
+             aedat TYPE ekko-aedat,
+           END OF ty_ekko,
+
+           BEGIN OF ty_ekkn,
+             ebeln TYPE ekkn-ebeln,
+             ebelp TYPE ekkn-ebelp,
+             anln1 TYPE ekkn-anln1,
+             anln2 TYPE ekkn-anln2,
+           END OF ty_ekkn,
+
+           BEGIN OF ty_anla,
+             anln1 TYPE anla-anln1,
+             eaufn TYPE anla-eaufn,
+           END OF ty_anla,
+
+           BEGIN OF ty_anlz,
+             anln1 TYPE anlz-anln1,
+             kostl TYPE anlz-kostl,
+           END OF ty_anlz,
+
+           BEGIN OF ty_lfa1,
+             lifnr TYPE lfa1-lifnr,
+             name1 TYPE lfa1-name1,
+             stceg TYPE lfa1-stceg,
+             stcd3 TYPE lfa1-stcd3,
+           END OF ty_lfa1,
+
+           BEGIN OF ty_makt,
+             matnr TYPE makt-matnr,
+             maktx TYPE makt-maktx,
+           END OF ty_makt,
+
+           BEGIN OF ty_mara,
+             matnr TYPE mara-matnr,
+             mtart TYPE mara-mtart,
+             matkl TYPE mara-matkl,
+             meins TYPE mara-meins,
+           END OF ty_mara.
+
+    DATA: it_panno  TYPE TABLE OF ty_pan,
+          wa_panno  TYPE ty_pan,
+          it_final1 TYPE TABLE OF ty_final1,
+          wa_final1 TYPE ty_final1,
+          lv_key    TYPE salv_s_layout_key,
+          gr_layout TYPE REF TO cl_salv_layout,
+          it_tax    TYPE TABLE OF ty_tax,
+          wa_tax    TYPE ty_tax,
+          it_tax3   TYPE TABLE OF ty_tax,
+          it_final  TYPE TABLE OF ty_final,
+          wa_final  TYPE ty_final,
+          it_lifnr  TYPE TABLE OF ty_final,
+          it_final3 TYPE TABLE OF ty_final,
+          wa_final3 TYPE ty_final,
+          it_break  TYPE TABLE OF ty_break,
+          wa_break  TYPE ty_break,
+          it_rseg3  TYPE TABLE OF rseg,
+          it_rseg1  TYPE TABLE OF rseg,
+          it_rseg2  TYPE TABLE OF rseg,
+          alv       TYPE REF TO cl_salv_table.  
+
+
+
+
+
+
+
+
+
+*&---------------------------------------------------------------------*
+*&      Form  F_AUTH_CHECK
+*&---------------------------------------------------------------------*
+*       Authorization check for Company Code (ZSD_WERKS)
+*----------------------------------------------------------------------*
+FORM f_auth_check.
+
+  DATA: lt_bukrs TYPE STANDARD TABLE OF t001-bukrs,
+        lv_bukrs TYPE t001-bukrs.
+
+* 1. Derive Company Codes from the selected Plants (zenhtable logic)
+  IF so_werks[] IS NOT INITIAL.
+    SELECT bukrs FROM zenhtable
+      INTO TABLE @lt_bukrs
+      WHERE werks IN @so_werks.
+  ENDIF.
+
+* 2. Add the Company Codes explicitly entered by the user
+  IF so_bukrs[] IS NOT INITIAL.
+    LOOP AT so_bukrs.
+      CHECK so_bukrs-sign = 'I'. " Only check Include values
+      APPEND so_bukrs-low TO lt_bukrs.
+    ENDLOOP.
+  ENDIF.
+
+* 3. Perform the Authorization Check
+  IF lt_bukrs IS NOT INITIAL.
+    SORT lt_bukrs.
+    DELETE ADJACENT DUPLICATES FROM lt_bukrs. " Avoid redundant checks
+
+    LOOP AT lt_bukrs INTO lv_bukrs.
+
+      AUTHORITY-CHECK OBJECT 'ZSD_WERKS'
+        ID 'BUKRS' FIELD lv_bukrs
+        ID 'ACTVT' FIELD '03'.
+
+      IF sy-subrc <> 0.
+        MESSAGE e398(00) WITH 'No authorization for Company Code' lv_bukrs.
+      ENDIF.
+
+    ENDLOOP.
+  ENDIF.
+
+*&---------------------------------------------------------------------*
+*& Include          ZPURCHASE_SEL.
+*&---------------------------------------------------------------------*
+
+*----------------------------------------------------------------------*
+* SELECTION SCREEN
+*----------------------------------------------------------------------*
+SELECTION-SCREEN BEGIN OF BLOCK b1 WITH FRAME TITLE TEXT-001.
+  SELECT-OPTIONS: so_bukrs FOR bseg-bukrs OBLIGATORY,
+                  so_prctr FOR bseg-prctr OBLIGATORY,
+                  so_budat FOR bkpf-budat OBLIGATORY,
+                  so_belnr FOR bkpf-belnr,
+                  so_gjahr FOR bkpf-gjahr OBLIGATORY,
+                  so_blart FOR bkpf-blart,
+                  so_usnam FOR bkpf-usnam,
+                  so_werks FOR rseg-werks, " Plant
+                  so_lifnr FOR rseg-lifnr.
+SELECTION-SCREEN END OF BLOCK b1.
+
+
+*&---------------------------------------------------------------------*
+*& Include          ZPURCHASE_DATA.
+*&---------------------------------------------------------------------*
+
+
+*----------------------------------------------------------------------*
+* CLASS DEFINITION
+*----------------------------------------------------------------------*
+CLASS lcl_data DEFINITION.
+  PUBLIC SECTION.
+    METHODS: get_data,
+      display_alv.
+
+*  PROTECTED SECTION.
+
+ENDCLASS.
+
+*----------------------------------------------------------------------*
+* CLASS IMPLEMENTATION
+*----------------------------------------------------------------------*
+CLASS lcl_data IMPLEMENTATION.
+
+  METHOD get_data.
+
+    " 1. Fetch Header Financial Documents
+    SELECT bukrs, belnr, gjahr, blart, budat, bldat, usnam, tcode, xblnr, kursf, waers, awkey,cpudt
+      FROM bkpf
+      INTO TABLE @DATA(it_bkpf)
+      WHERE budat IN @so_budat
+        AND belnr IN @so_belnr
+        AND gjahr IN @so_gjahr
+        AND blart IN @so_blart
+        AND usnam IN @so_usnam
+        AND bukrs IN @so_bukrs
+        AND blart IN ('ZP', 'RE', 'BP', 'KR', 'ZR', 'KZ', 'DZ', 'KG','SA' ).
+
+    IF it_bkpf IS INITIAL.
+      RETURN.
+    ENDIF.
+
+    " 2. Fetch ACDOCA Items
+    SELECT rbukrs, belnr, docln, ebeln, ebelp, rldnr, gjahr, matnr, blart, ktosl, hsl, wsl, awref, budat, bldat, usnam, rwcur,vrgng
+      FROM acdoca
+      INTO TABLE @DATA(it_acdoca_main)
+      FOR ALL ENTRIES IN @it_bkpf
+      WHERE belnr  = @it_bkpf-belnr
+        AND rbukrs = @it_bkpf-bukrs
+        AND gjahr  = @it_bkpf-gjahr
+        AND rldnr  = 'S1'.
+
+**    DELETE it_acdoca_main WHERE ebelp = ' '.
+
+    " Populate Breaker Table
+    LOOP AT it_bkpf INTO DATA(wa_bkpf) WHERE blart = 'RE'.
+      wa_break-awkey = wa_bkpf-awkey+0(10).
+      wa_break-gjahr = wa_bkpf-gjahr.
+      APPEND wa_break TO it_break.
+      CLEAR: wa_break, wa_bkpf.
+    ENDLOOP.
+
+    SORT it_bkpf BY belnr gjahr.
+
+    " 3. Fetch Withholding Tax Items
+    SELECT belnr, gjahr, buzei, witht, wt_qsshh, wt_withcd, wt_qbshh, j_1ibuzei
+      FROM with_item
+      INTO TABLE @DATA(it_item)
+      FOR ALL ENTRIES IN @it_bkpf
+      WHERE belnr = @it_bkpf-belnr
+        AND gjahr = @it_bkpf-gjahr
+        AND wt_withcd NE ''
+        AND bukrs IN @so_bukrs.
+
+    " 4. Fetch BSEG Line Items
+    IF it_acdoca_main IS NOT INITIAL.
+      SELECT belnr, gjahr, buzei, buzid, koart, dmbtr, ktosl, shkzg, umskz, bukrs, werks, lifnr, prctr, mwskz, qsskz, sgtxt, hsn_sac, hkont, bupla, wrbtr, kostl, txgrp
+        FROM bseg
+        INTO TABLE @DATA(it_bseg)
+        FOR ALL ENTRIES IN @it_acdoca_main
+        WHERE belnr = @it_acdoca_main-belnr
+          AND gjahr = @it_acdoca_main-gjahr
+          AND bukrs IN @so_bukrs
+        ORDER BY PRIMARY KEY.
+
+      DATA(it_prctr) = it_bseg.
+      DELETE it_prctr WHERE prctr = ' '.
+
+      " Fetch G/L Account Texts
+      IF it_bseg IS NOT INITIAL.
+        SELECT saknr, txt50
+          FROM skat
+          INTO TABLE @DATA(it_skat)
+          FOR ALL ENTRIES IN @it_bseg
+          WHERE saknr = @it_bseg-hkont
+            AND ktopl = '2000'.
+      ENDIF.
+
+**      SELECT HWSTE , BELNR , BUZEI, KTOSL FROM bset INTO TABLE @DATA(it_bset)
+    ENDIF.
+
+    " 5. Fetch Withholding Tax Descriptions
+    IF it_item IS NOT INITIAL.
+      SELECT DISTINCT * FROM t059zt
+        INTO TABLE @DATA(it_wtext)
+        FOR ALL ENTRIES IN @it_item
+        WHERE witht     = @it_item-witht
+          AND wt_withcd = @it_item-wt_withcd
+          AND spras     = 'E'
+          AND land1     = 'IN'.
+    ENDIF.
+
+    IF it_item IS NOT INITIAL.
+      SELECT DISTINCT * FROM t059z
+        INTO TABLE @DATA(it_rate)
+        FOR ALL ENTRIES IN @it_item
+        WHERE witht     = @it_item-witht
+          AND wt_withcd = @it_item-wt_withcd
+*          AND spras     = 'E'
+          AND land1     = 'IN'.
+    ENDIF.
+
+    " Filter out headers based on profit center authorization/selection
+    DATA(it_bseg2) = it_bseg.
+    SORT it_bseg2 BY belnr gjahr.
+    DELETE it_bseg2 WHERE prctr IS INITIAL.
+    SORT it_bkpf BY belnr gjahr.
+
+    LOOP AT it_bseg2 INTO DATA(wa_bseg_del) WHERE prctr NOT IN so_prctr AND ktosl NE 'DIF'.
+      DELETE it_bkpf WHERE belnr = wa_bseg_del-belnr AND gjahr = wa_bseg_del-gjahr.
+    ENDLOOP.
+
+    " 6. Fetch Logistics Invoices (RSEG)
+    IF it_break IS NOT INITIAL.
+      SELECT * FROM rseg
+        INTO TABLE @DATA(it_rseg)
+        FOR ALL ENTRIES IN @it_break
+        WHERE belnr = @it_break-awkey
+          AND gjahr = @it_break-gjahr
+          AND werks IN @so_werks
+          AND lifnr IN @so_lifnr.
+
+      IF it_rseg IS NOT INITIAL.
+        SELECT belnr, awref, rbukrs, gjahr, blart
+          FROM acdoca
+          INTO TABLE @DATA(it_acdoca)
+          FOR ALL ENTRIES IN @it_rseg
+          WHERE awref  = @it_rseg-belnr
+            AND rbukrs = @it_rseg-bukrs
+            AND gjahr  = @it_rseg-gjahr.
+      ENDIF.
+    ENDIF.
+
+    " 7. Fetch Purchasing & Logistics Documents
+    IF it_rseg IS NOT INITIAL.
+      SELECT ebeln, lifnr, aedat,bedat
+        FROM ekko
+        INTO TABLE @DATA(it_ekko)
+        FOR ALL ENTRIES IN @it_rseg
+        WHERE ebeln = @it_rseg-ebeln.
+
+      SELECT ebeln, ebelp, anln1, anln2
+        FROM ekkn
+        INTO TABLE @DATA(it_ekkn)
+        FOR ALL ENTRIES IN @it_rseg
+        WHERE ebeln = @it_rseg-ebeln.
+
+      IF it_ekkn IS NOT INITIAL.
+        SELECT anln1, eaufn
+          FROM anla
+          INTO TABLE @DATA(it_anla)
+          FOR ALL ENTRIES IN @it_ekkn
+          WHERE anln1 = @it_ekkn-anln1.
+
+        SELECT anln1, kostl
+          FROM anlz
+          INTO TABLE @DATA(it_anlz)
+          FOR ALL ENTRIES IN @it_ekkn
+          WHERE anln1 = @it_ekkn-anln1.
+      ENDIF.
+
+      SELECT ebeln, ebelp, matnr, txz01, pstyp, netpr , peinh
+        FROM ekpo
+        INTO TABLE @DATA(it_ekpo)
+        FOR ALL ENTRIES IN @it_rseg
+        WHERE ebeln = @it_rseg-ebeln
+          AND pstyp NOT IN ('3', '9').
+
+      SELECT * FROM zmm_truck_dtls
+        INTO TABLE @DATA(it_zmm_truck_dtls)
+        FOR ALL ENTRIES IN @it_rseg
+        WHERE mblnr = @it_rseg-lfbnr
+          AND mjahr = @it_rseg-lfgja.
+    ENDIF.
+
+    " 8. Fetch Vendor Master Data
+    IF it_bseg IS NOT INITIAL.
+      SELECT lifnr, name1, stceg, stcd3
+        FROM lfa1
+        INTO TABLE @DATA(it_lfa1)
+        FOR ALL ENTRIES IN @it_bseg
+        WHERE lifnr = @it_bseg-lifnr.
+    ENDIF.
+
+    it_rseg3[] = it_rseg[].
+
+    " 9. Fetch Material Master Data
+    IF it_rseg3 IS NOT INITIAL.
+      SELECT matnr, maktx
+        FROM makt
+        INTO TABLE @DATA(it_makt)
+        FOR ALL ENTRIES IN @it_rseg3
+        WHERE matnr = @it_rseg3-matnr.
+
+      SELECT matnr, mtart, matkl, meins
+        FROM mara
+        INTO TABLE @DATA(it_mara)
+        FOR ALL ENTRIES IN @it_rseg3
+        WHERE matnr = @it_rseg3-matnr.
+    ENDIF.
+
+    IF it_mara IS NOT INITIAL.
+      SELECT mtart, mtbez,spras FROM t134t
+        INTO TABLE @DATA(it_t134t)
+        FOR ALL ENTRIES IN @it_mara
+        WHERE mtart = @it_mara-mtart.
+
+      SELECT * FROM zfi_mattype_hsn
+        INTO TABLE @DATA(it_hsn)
+        FOR ALL ENTRIES IN @it_mara
+        WHERE mtart = @it_mara-mtart.
+
+      SELECT matkl, wgbez, spras FROM t023t
+        INTO TABLE @DATA(it_t023t)
+        FOR ALL ENTRIES IN @it_mara
+        WHERE matkl = @it_mara-matkl.
+    ENDIF.
+
+    LOOP AT it_rseg ASSIGNING FIELD-SYMBOL(<fs_rseg>).
+      CONCATENATE <fs_rseg>-belnr <fs_rseg>-gjahr INTO <fs_rseg>-txjcd.
+      SHIFT <fs_rseg>-txjcd LEFT DELETING LEADING space.
+    ENDLOOP.
+
+    it_rseg1 = it_rseg.
+    it_rseg2 = it_rseg.
+
+    REFRESH it_rseg.
+    DATA: wa_rseg TYPE rseg.
+
+    SORT it_rseg1 BY gjahr belnr buzei.
+    DELETE ADJACENT DUPLICATES FROM it_rseg1 COMPARING gjahr belnr buzei.
+    it_rseg3 = it_rseg1.
+
+    SORT it_rseg3 BY gjahr belnr.
+    DELETE ADJACENT DUPLICATES FROM it_rseg3 COMPARING gjahr belnr.
+
+    LOOP AT it_rseg3 INTO DATA(wa_rseg3).
+      wa_rseg3-stunr = 1.
+      LOOP AT it_rseg1 INTO DATA(wa_rseg1) WHERE gjahr = wa_rseg3-gjahr AND belnr = wa_rseg3-belnr.
+        wa_rseg1-stunr = wa_rseg3-stunr.
+        MODIFY it_rseg1 FROM wa_rseg1 TRANSPORTING stunr.
+        wa_rseg3-stunr = wa_rseg3-stunr + 1.
+      ENDLOOP.
+    ENDLOOP.
+
+    LOOP AT it_rseg1 INTO wa_rseg1.
+      READ TABLE it_ekpo INTO DATA(wa_ekpo) WITH KEY ebeln = wa_rseg1-ebeln ebelp = wa_rseg1-ebelp.
+
+      LOOP AT it_rseg2 INTO DATA(wa_rseg2) WHERE gjahr = wa_rseg1-gjahr
+                                             AND belnr = wa_rseg1-belnr
+                                             AND buzei = wa_rseg1-buzei.
+        IF wa_rseg2-shkzg = 'H'.
+          wa_rseg2-wrbtr = - wa_rseg2-wrbtr.
+          wa_rseg2-menge = - wa_rseg2-menge.
+        ELSEIF wa_rseg2-shkzg = 'S'.
+          wa_rseg2-wrbtr =   wa_rseg2-wrbtr.
+          wa_rseg2-menge =   wa_rseg2-menge.
+        ENDIF.
+
+        wa_rseg-wrbtr         = wa_rseg-wrbtr + wa_rseg2-wrbtr.
+        wa_rseg-menge         = wa_rseg-menge + wa_rseg2-menge.
+        wa_rseg-stock_posting = wa_rseg-stock_posting + wa_rseg2-stock_posting.
+      ENDLOOP.
+
+      wa_rseg-belnr = wa_rseg1-belnr.
+      wa_rseg-matnr = wa_rseg1-matnr.
+      wa_rseg-gjahr = wa_rseg1-gjahr.
+      wa_rseg-ebeln = wa_rseg1-ebeln.
+      wa_rseg-ebelp = wa_rseg1-ebelp.
+      wa_rseg-txjcd = wa_rseg1-txjcd.
+      wa_rseg-werks = wa_rseg1-werks.
+      wa_rseg-bklas = wa_rseg1-bklas.
+      wa_rseg-buzei = wa_rseg1-buzei.
+      wa_rseg-lifnr = wa_rseg1-lifnr.
+      wa_rseg-mwskz = wa_rseg1-mwskz.
+      wa_rseg-stunr = wa_rseg1-stunr.
+      wa_rseg-lfbnr = wa_rseg1-lfbnr.
+      wa_rseg-lfgja = wa_rseg1-lfgja.
+
+      APPEND wa_rseg TO it_rseg.
+      CLEAR: wa_rseg, wa_rseg1, wa_rseg2.
+    ENDLOOP.
+
+    IF it_rseg IS NOT INITIAL.
+      SELECT matnr, steuc FROM marc
+              INTO TABLE @DATA(it_marc)
+              FOR ALL ENTRIES IN @it_rseg
+              WHERE matnr = @it_rseg-matnr.
+    ENDIF.
+
+
+    SORT it_acdoca_main ASCENDING BY belnr docln.
+    DATA(it_bseg_N) = it_bseg[].
+    SORT it_bseg_N BY belnr.
+    DELETE it_bseg_N WHERE lifnr EQ space.
+    LOOP AT it_acdoca_main INTO DATA(wa_acdoca_main).
+
+      DATA(lv_input) = wa_acdoca_main-docln.
+      DATA(lv_item) = lv_input+3(3).
+
+      " --- Case RE: Invoice Verification Documents ---
+      IF ( wa_acdoca_main-blart = 'RE' OR wa_acdoca_main-blart = 'SA' ) AND wa_acdoca_main-ebelp IS NOT INITIAL. "PK 16.12.2026
+        LOOP AT it_rseg INTO wa_rseg WHERE belnr = wa_acdoca_main-awref AND gjahr = wa_acdoca_main-gjahr AND ebelp = wa_acdoca_main-ebelp.
+          READ TABLE it_ekko INTO DATA(wa_ekko) WITH KEY ebeln = wa_rseg-ebeln.
+          IF wa_rseg-lifnr IS NOT INITIAL.
+            READ TABLE it_lfa1 INTO DATA(wa_lfa1) WITH KEY lifnr = wa_rseg-lifnr.
+          ELSE.
+            READ TABLE it_lfa1 INTO wa_lfa1 WITH KEY lifnr = wa_ekko-lifnr.
+          ENDIF.
+
+          READ TABLE it_ekpo INTO wa_ekpo WITH KEY ebeln = wa_rseg-ebeln ebelp = wa_rseg-ebelp.
+          READ TABLE it_ekkn INTO DATA(wa_ekkn) WITH KEY ebeln = wa_rseg-ebeln ebelp = wa_rseg-ebelp.
+          READ TABLE it_bseg INTO DATA(wa_bseg1) WITH KEY belnr = wa_acdoca_main-belnr gjahr = wa_acdoca_main-gjahr buzei = lv_item.
+          READ TABLE it_bseg_n INTO DATA(wa_bseg1_N) WITH KEY belnr = wa_acdoca_main-belnr gjahr = wa_acdoca_main-gjahr ." buzei = lv_item.
+          READ TABLE it_prctr INTO DATA(wa_prctr) WITH KEY belnr = wa_acdoca_main-belnr gjahr = wa_acdoca_main-gjahr.
+          READ TABLE it_skat INTO DATA(wa_skat) WITH KEY saknr = wa_bseg1-hkont.
+          READ TABLE it_anla INTO DATA(wa_anla) WITH KEY anln1 = wa_ekkn-anln1.
+          READ TABLE it_anlz INTO DATA(wa_anlz) WITH KEY anln1 = wa_ekkn-anln1.
+          READ TABLE it_acdoca INTO DATA(wa_acdoca) WITH KEY awref = wa_rseg-belnr gjahr = wa_rseg-gjahr.
+          READ TABLE it_bkpf INTO wa_bkpf WITH KEY belnr = wa_acdoca_main-belnr gjahr = wa_acdoca_main-gjahr.
+
+          wa_final-bupla      = wa_bseg1-bupla.
+          wa_final-buzei      = wa_bseg1-buzei.
+          wa_final-bukrs      = wa_bseg1-bukrs.
+          wa_final-txgrp      = wa_bseg1-txgrp.
+          wa_final-belnr      = wa_rseg-belnr.
+          wa_final-belnr_miro = wa_acdoca-belnr.
+          wa_final-belnr1     = wa_acdoca_main-belnr.
+          wa_final-budat      = wa_acdoca_main-budat.
+          wa_final-bldat      = wa_acdoca_main-bldat.
+          wa_final-gjahr      = wa_acdoca_main-gjahr.
+          wa_final-blart      = wa_acdoca_main-blart.
+          wa_final-totre      = wa_acdoca_main-hsl.
+          wa_final-wrbtr      = wa_acdoca_main-hsl.
+          wa_final-ebeln      = wa_rseg-ebeln.
+          wa_final-ebelp      = wa_rseg-ebelp.
+          wa_final-tcode      = wa_bkpf-tcode.
+          wa_final-xblnr      = wa_bkpf-xblnr.
+          wa_final-kursf      = wa_bkpf-kursf.
+          wa_final-aedat      = wa_bkpf-cpudt.
+          wa_final-waers      = wa_acdoca_main-rwcur.
+          wa_final-usnam      = wa_acdoca_main-usnam.
+          wa_final-qty        = wa_rseg-menge.
+          wa_final-stcd3      = wa_lfa1-stcd3.
+          wa_final-prctr      = wa_prctr-prctr.
+          wa_final-hkont      = wa_bseg1-hkont.
+          wa_final-txt50      = wa_skat-txt50.
+          wa_final-anln1      = wa_ekkn-anln1.
+          wa_final-anln2      = wa_ekkn-anln2.
+          wa_final-eaufn      = wa_anla-eaufn.
+          wa_final-kostl      = wa_prctr-kostl.
+          wa_final-bedat      = wa_ekko-bedat.
+          wa_final-netpr      = wa_ekpo-netpr.
+          wa_final-peinh      = wa_ekpo-peinh.
+          wa_final-netpr_price = wa_final-netpr / wa_final-peinh.
+
+          READ TABLE it_marc INTO DATA(wa_marc) WITH KEY matnr = wa_rseg-matnr.
+          IF sy-subrc = 0.
+            wa_final-hsn = wa_marc-steuc.
+          ENDIF.
+
+          READ TABLE it_zmm_truck_dtls INTO DATA(wa_zmm_truck_dtls)
+            WITH KEY mblnr = wa_rseg-lfbnr
+                     mjahr = wa_rseg-lfgja.
+
+          IF wa_final-waers = 'INR'.
+            wa_final-value1 = wa_acdoca_main-hsl.
+          ELSE.
+            wa_final-value  = wa_acdoca_main-wsl.
+            wa_final-value1 = wa_acdoca_main-hsl.
+          ENDIF.
+
+          wa_final-werks      = wa_rseg-werks.
+          wa_final-matnr      = wa_rseg-matnr.
+          wa_final-bklas      = wa_rseg-bklas.
+          wa_final-buzei      = wa_rseg-buzei.
+          wa_final-stunr      = wa_rseg-stunr.
+          wa_final-lifnr      = wa_bseg1_N-lifnr .""wa_lfa1-lifnr. """ADDED BY PRANIT 11.12.2026
+          READ TABLE it_lfa1 INTO wa_lfa1 WITH KEY lifnr = wa_bseg1_N-lifnr.
+          IF sy-subrc = 0.
+            wa_final-name1      = wa_lfa1-name1.
+          ENDIF.
+          wa_final-stceg      = wa_lfa1-stceg.
+          wa_final-mwskz      = wa_rseg-mwskz.
+          wa_final-short_text = wa_ekpo-txz01.
+          wa_final-form31no   = wa_zmm_truck_dtls-form31no.
+          wa_final-dorderno   = wa_zmm_truck_dtls-dorderno.
+          wa_final-invno      = wa_zmm_truck_dtls-invno.
+          wa_final-reference  = wa_zmm_truck_dtls-reference.
+          wa_final-refwerks   = wa_zmm_truck_dtls-refwerks.
+          wa_final-form31no2  = wa_zmm_truck_dtls-form31no2.
+          wa_final-form31no1  = wa_zmm_truck_dtls-form31no1.
+          wa_final-lfbnr      = wa_rseg-lfbnr.
+          wa_final-lfgja      = wa_rseg-lfgja.
+
+
+          READ TABLE it_makt INTO DATA(wa_makt) WITH KEY matnr = wa_rseg-matnr.
+          READ TABLE it_mara INTO DATA(wa_mara) WITH KEY matnr = wa_rseg-matnr.
+          READ TABLE it_t023t INTO DATA(wa_t023t) WITH KEY spras = 'E' matkl = wa_mara-matkl.
+          READ TABLE it_t134t INTO DATA(wa_t134t) WITH KEY spras = 'E' mtart = wa_mara-mtart.
+**          READ TABLE it_hsn INTO DATA(wa_hsn) WITH KEY mtart = wa_mara-mtart.
+
+          wa_final-mtart    = wa_t134t-mtbez.
+          wa_final-meins    = wa_mara-meins.
+          wa_final-matkl    = wa_t023t-wgbez.
+          wa_final-maktx    = wa_makt-maktx.
+          wa_final-hwste_x0 = wa_rseg-stock_posting.
+**          wa_final-hsn      = wa_hsn-hsn.
+        ENDLOOP.
+
+        APPEND wa_final TO it_final.
+        CLEAR: wa_final, wa_bkpf, wa_rseg, wa_mara, wa_lfa1, wa_ekko, wa_ekkn.
+      ENDIF.
+
+      " --- Case KR/ZR: Vendor Invoices ---
+      IF ( wa_acdoca_main-blart EQ 'KR' OR wa_acdoca_main-blart EQ 'ZR' OR wa_acdoca_main-blart EQ 'KG' OR
+        wa_acdoca_main-blart EQ 'SA' ) AND wa_acdoca_main-ktosl = ' ' AND wa_acdoca_main-vrgng NE ' '.  " PK 16.12.2026
+        READ TABLE it_bseg INTO wa_bseg1 WITH KEY belnr = wa_acdoca_main-belnr gjahr = wa_acdoca_main-gjahr buzei = lv_item.  " koart = 'K'.
+        READ TABLE it_prctr INTO wa_prctr WITH KEY belnr = wa_acdoca_main-belnr gjahr = wa_acdoca_main-gjahr.
+        READ TABLE it_skat INTO wa_skat WITH KEY saknr = wa_bseg1-hkont.
+        READ TABLE it_rseg INTO wa_rseg WITH KEY belnr = wa_acdoca_main-belnr gjahr = wa_acdoca_main-gjahr.
+        READ TABLE it_bkpf INTO wa_bkpf WITH KEY belnr = wa_acdoca_main-belnr gjahr = wa_acdoca_main-gjahr.
+
+
+        IF wa_bseg1 IS NOT INITIAL.
+          READ TABLE it_bseg INTO DATA(wa_bseg_lifnr) WITH KEY belnr = wa_acdoca_main-belnr gjahr = wa_acdoca_main-gjahr .
+          READ TABLE it_lfa1 INTO wa_lfa1 WITH KEY lifnr = wa_bseg_lifnr-lifnr.
+          wa_final-bupla = wa_bseg1-bupla.
+          wa_final-bukrs = wa_bseg1-bukrs.
+          wa_final-werks = wa_bseg1-werks.
+          wa_final-hkont = wa_bseg1-hkont.
+          wa_final-buzei = wa_bseg1-buzei.
+          wa_final-txgrp = wa_bseg1-txgrp.
+          wa_final-ebeln = wa_rseg-ebeln.
+          wa_final-lfbnr = wa_rseg-lfbnr.
+          wa_final-lfgja = wa_rseg-lfgja.
+          wa_final-txt50 = wa_skat-txt50.
+          wa_final-kostl = wa_prctr-kostl.
+          wa_final-belnr = wa_acdoca_main-belnr.
+          wa_final-belnr1 = wa_acdoca_main-belnr.
+          wa_final-budat = wa_acdoca_main-budat.
+          wa_final-bldat = wa_acdoca_main-bldat.
+          wa_final-gjahr = wa_acdoca_main-gjahr.
+          wa_final-blart = wa_acdoca_main-blart.
+          wa_final-usnam = wa_acdoca_main-usnam.
+          wa_final-tcode = wa_bkpf-tcode.
+          wa_final-xblnr = wa_bkpf-xblnr.
+          wa_final-kursf = wa_bkpf-kursf.
+          wa_final-lfgja      = wa_bkpf-gjahr.
+          wa_final-aedat      = wa_bkpf-cpudt.
+          wa_final-waers = wa_acdoca_main-rwcur.
+          wa_final-totre = wa_acdoca_main-hsl.
+          wa_final-wrbtr = wa_acdoca_main-hsl.
+          wa_final-prctr = wa_prctr-prctr.
+          wa_final-lifnr = wa_bseg1-lifnr. """ADDED BY PRANIT 11.12.2026
+*          wa_final-lifnr = wa_lfa1-lifnr.
+          wa_final-name1 = wa_lfa1-name1.
+          wa_final-stceg = wa_lfa1-stceg.
+          wa_final-stcd3 = wa_lfa1-stcd3.
+          wa_final-mwskz = wa_bseg1-mwskz.
+          IF wa_final-waers = 'INR'.
+            wa_final-value1 = wa_acdoca_main-hsl.
+          ELSE.
+            wa_final-value  = wa_acdoca_main-wsl.
+            wa_final-value1 = wa_acdoca_main-hsl.
+          ENDIF.
+
+**          IF wa_final-waers = 'INR'.
+**            wa_final-value1 = wa_bseg1-dmbtr.
+**          ELSE.
+**            wa_final-value  = wa_bseg1-wrbtr.
+**            wa_final-value1 = wa_bseg1-dmbtr.
+**          ENDIF.
+          wa_final-hsn = wa_bseg1-hsn_sac.
+
+
+          APPEND wa_final TO it_final.
+          CLEAR: wa_final, wa_bkpf, wa_bseg1, wa_lfa1, wa_bseg_lifnr.
+        ENDIF.
+      ENDIF.
+
+      " --- Case BP/ZP: Vendor Down Payments / Advances ---
+**      IF wa_acdoca_main-blart EQ 'BP' OR wa_acdoca_main-blart EQ 'ZP'.
+**        READ TABLE it_bseg INTO wa_bseg1 WITH KEY belnr = wa_bkpf-belnr gjahr = wa_bkpf-gjahr umskz = 'A'.
+**        READ TABLE it_bseg INTO DATA(wa_bseg4) WITH KEY belnr = wa_bkpf-belnr gjahr = wa_bkpf-gjahr umskz = 'B'.
+**        READ TABLE it_prctr INTO wa_prctr WITH KEY belnr = wa_bkpf-belnr gjahr = wa_bkpf-gjahr.
+**
+**        IF wa_bseg1 IS INITIAL AND wa_bseg4 IS NOT INITIAL.
+**          wa_bseg1 = wa_bseg4.
+**        ENDIF.
+**
+**        IF wa_bseg1 IS NOT INITIAL AND ( wa_bseg1-umskz = 'A' OR wa_bseg1-umskz = 'B' ).
+**          READ TABLE it_lfa1 INTO wa_lfa1 WITH KEY lifnr = wa_bseg1-lifnr.
+**          wa_final-belnr = wa_bkpf-belnr.
+**          wa_final-belnr1 = wa_bkpf-belnr.
+**          wa_final-budat = wa_bkpf-budat.
+**          wa_final-bldat = wa_bkpf-bldat.
+**          wa_final-gjahr = wa_bkpf-gjahr.
+**          wa_final-blart = wa_bkpf-blart.
+**          wa_final-usnam = wa_bkpf-usnam.
+**          wa_final-tcode = wa_bkpf-tcode.
+**          wa_final-xblnr = wa_bkpf-xblnr.
+**          wa_final-kursf = wa_bkpf-kursf.
+**          wa_final-waers = wa_bkpf-waers.
+**          wa_final-umskz = wa_bseg1-umskz.
+**          wa_final-kostl = wa_prctr-kostl.
+**          wa_final-bukrs = wa_bseg1-bukrs.
+**          wa_final-werks = wa_bseg1-werks.
+**          wa_final-lifnr = wa_lfa1-lifnr.
+**          wa_final-name1 = wa_lfa1-name1.
+**          wa_final-stceg = wa_lfa1-stceg.
+**          wa_final-stcd3 = wa_lfa1-stcd3.
+**          wa_final-mwskz = wa_bseg1-mwskz.
+**          wa_final-prctr = wa_prctr-prctr.
+**          wa_final-hsn   = wa_bseg1-hsn_sac.
+**
+**          APPEND wa_final TO it_final.
+**          CLEAR: wa_final, wa_bkpf, wa_bseg1, wa_lfa1, wa_bseg4.
+**        ENDIF.
+**      ENDIF.
+
+    ENDLOOP.
+
+    SORT it_final BY belnr gjahr.
+
+    " 10. Fetch Tax Data (BSET)
+    IF it_final IS NOT INITIAL.
+      SELECT * FROM bset
+        INTO TABLE @DATA(it_bset)
+        FOR ALL ENTRIES IN @it_final
+        WHERE belnr = @it_final-belnr1
+          AND gjahr = @it_final-gjahr
+          AND bukrs IN @so_bukrs
+        ORDER BY PRIMARY KEY.
+    ENDIF.
+
+    DATA: it_bset1 TYPE TABLE OF bset,
+          it_bset2 TYPE TABLE OF bset.
+
+    it_bset1 = it_bset.
+    it_bset2 = it_bset.
+
+    SORT it_bset1 BY belnr gjahr txgrp.
+    REFRESH it_bset.
+    DELETE ADJACENT DUPLICATES FROM it_bset1 COMPARING belnr gjahr txgrp.
+
+    LOOP AT it_bset1 INTO DATA(wa_bset1).
+      LOOP AT it_bset2 INTO DATA(wa_bset2) WHERE belnr = wa_bset1-belnr AND gjahr = wa_bset1-gjahr AND txgrp = wa_bset1-txgrp.
+        IF wa_bset2-shkzg = 'H'.
+          wa_bset2-hwste = - wa_bset2-hwste.
+        ELSEIF wa_bset2-shkzg = 'S'.
+          wa_bset2-hwste =   wa_bset2-hwste.
+        ENDIF.
+
+        IF wa_bset2-hkont = '0000231501'.
+          wa_tax-hwste = wa_tax-hwste + wa_bset2-hwste.
+        ENDIF.
+
+        IF wa_bset2-hkont = '0000130406'.
+          wa_tax-hwste1 = wa_tax-hwste1 + wa_bset2-hwste.
+        ENDIF.
+
+        IF wa_bset2-ktosl = 'JP6' OR wa_bset2-ktosl = 'JP4'.
+          wa_tax-hwste_stax = wa_tax-hwste_stax + wa_bset2-hwste.
+        ENDIF.
+      ENDLOOP.
+
+      wa_tax-gjahr = wa_bset1-gjahr.
+      wa_tax-belnr = wa_bset1-belnr.
+      wa_tax-txgrp = wa_bset1-txgrp.
+
+      APPEND wa_tax TO it_tax.
+      CLEAR: wa_bset1, wa_bset2, wa_tax.
+    ENDLOOP.
+
+    DATA: ctr TYPE i.
+    it_final3 = it_final.
+    SORT it_final BY gjahr belnr1.
+
+    it_tax3 = it_tax.
+    SORT it_tax3 BY gjahr belnr.
+    DELETE ADJACENT DUPLICATES FROM it_tax3 COMPARING belnr gjahr.
+
+    LOOP AT it_final3 INTO wa_final3.
+      ctr = 0.
+      LOOP AT it_final INTO wa_final WHERE gjahr = wa_final3-gjahr AND belnr1 = wa_final3-belnr1.
+        ctr = ctr + wa_final-stunr.
+      ENDLOOP.
+
+      wa_final3-stunr = ctr.
+      MODIFY it_final3 FROM wa_final3 TRANSPORTING stunr.
+    ENDLOOP.
+
+    LOOP AT it_tax3 INTO DATA(wa_tax3).
+      ctr = 0.
+      LOOP AT it_tax INTO wa_tax WHERE gjahr = wa_tax3-gjahr AND belnr = wa_tax3-belnr.
+        ctr = ctr + wa_tax-txgrp.
+      ENDLOOP.
+
+      wa_tax3-txgrp = ctr.
+      MODIFY it_tax3 FROM wa_tax3 TRANSPORTING txgrp.
+    ENDLOOP.
+
+    DELETE it_final WHERE belnr IS INITIAL.
+
+    it_lifnr[] = it_final[].
+    SORT it_lifnr BY lifnr.
+    DELETE ADJACENT DUPLICATES FROM it_lifnr COMPARING lifnr.
+
+    " 11. Fetch Vendor PAN Data
+    IF it_lifnr IS NOT INITIAL.
+      SELECT lifnr, j_1ipanno AS panno
+        FROM lfa1
+        INTO TABLE @it_panno
+        FOR ALL ENTRIES IN @it_lifnr
+        WHERE lifnr = @it_lifnr-lifnr.
+    ENDIF.
+    DATA: lt_processed_belnr TYPE HASHED TABLE OF belnr_d            "PK 17.12.2026
+                              WITH UNIQUE KEY table_line.
+
+
+
+    " 12. Consolidate Final Output Data
+    LOOP AT it_final INTO wa_final.
+
+      DATA(lv_belnr) = COND #( WHEN wa_final-blart = 'RE' THEN wa_final-belnr_miro ELSE wa_final-belnr ).
+      IF NOT line_exists(
+      lt_processed_belnr[ table_line = lv_belnr ] ).
+
+        "Store BELNR as processed
+        INSERT lv_belnr INTO TABLE lt_processed_belnr.
+
+
+        LOOP AT it_bset2 INTO DATA(wa_bset_tax) WHERE belnr = lv_belnr AND txgrp = wa_final-txgrp.
+
+          IF wa_bset_tax-shkzg = 'H' AND ( wa_bset_tax-ktosl = 'JII' OR wa_bset_tax-ktosl = 'JIM' ).
+            wa_final1-igst = ( wa_final1-igst + wa_bset_tax-hwste ) * -1.
+          ELSEIF wa_bset_tax-shkzg = 'S' AND ( wa_bset_tax-ktosl = 'JII' OR wa_bset_tax-ktosl = 'JIM' ).
+            wa_final1-igst = wa_final1-igst + wa_bset_tax-hwste.
+          ENDIF.
+
+          IF wa_bset_tax-ktosl = 'JIC' AND wa_bset_tax-shkzg = 'H'.
+            wa_final1-cgst = ( wa_final1-cgst + wa_bset_tax-hwste ) * -1.
+          ELSEIF wa_bset_tax-ktosl = 'JIC' AND wa_bset_tax-shkzg = 'S'.
+            wa_final1-cgst = wa_final1-cgst + wa_bset_tax-hwste.
+          ENDIF.
+
+          IF wa_bset_tax-ktosl = 'JIS' AND wa_bset_tax-shkzg = 'H'.
+            wa_final1-sgst = ( wa_final1-sgst + wa_bset_tax-hwste ) * -1.
+          ELSEIF wa_bset_tax-ktosl = 'JIS' AND wa_bset_tax-shkzg = 'S'.
+            wa_final1-sgst = wa_final1-sgst + wa_bset_tax-hwste.
+          ENDIF.
+
+          " Reverse Charge Mechanism (RCM) GST
+          IF wa_bset_tax-ktosl = 'JRC' AND wa_bset_tax-shkzg = 'H'.
+            wa_final1-cgst_rcm = ( wa_final1-cgst_rcm + wa_bset_tax-hwste ) * -1 .
+          ELSEIF wa_bset_tax-ktosl = 'JRC' AND wa_bset_tax-shkzg = 'S' .
+            wa_final1-cgst_rcm = wa_final1-cgst_rcm + wa_bset_tax-hwste.
+          ENDIF.
+
+          IF wa_bset_tax-ktosl = 'JRS' AND wa_bset_tax-shkzg = 'H' .
+            wa_final1-sgst_rcm = ( wa_final1-sgst_rcm + wa_bset_tax-hwste ) * -1.
+          ELSEIF wa_bset_tax-ktosl = 'JRS' AND wa_bset_tax-shkzg = 'S'.
+            wa_final1-sgst_rcm = wa_final1-sgst_rcm + wa_bset_tax-hwste.
+          ENDIF.
+
+          IF wa_bset_tax-ktosl = 'JRI' AND wa_bset_tax-shkzg = 'H'.
+            wa_final1-igst_rcm = ( wa_final1-igst_rcm + wa_bset_tax-hwste ).
+          ELSEIF wa_bset_tax-ktosl = 'JRI' AND wa_bset_tax-shkzg = 'S'.
+            wa_final1-igst_rcm = wa_final1-igst_rcm + wa_bset_tax-hwste.
+          ENDIF.
+
+
+          CLEAR : wa_bset_tax, lv_item.
+        ENDLOOP.
+
+      ENDIF. " PK 17.12.2026
+        DATA: belnr_tds TYPE bseg-belnr.
+
+        LOOP AT it_bseg INTO DATA(wa_bseg) WHERE belnr = lv_belnr AND gjahr = wa_final-gjahr." AND buzei = wa_final-buzei .
+
+          IF wa_bseg-koart = 'K'.
+            wa_final1-lifnr = wa_bseg-lifnr.
+            READ TABLE it_lfa1 INTO wa_lfa1 WITH KEY lifnr = wa_bseg-lifnr.
+            wa_final1-name1 = wa_lfa1-name1.
+            CLEAR wa_lfa1.
+          ENDIF.
+
+          IF wa_bseg-ktosl NE 'WIT'.
+            IF ( wa_bseg-buzid NE 'T' AND wa_bseg-koart NE 'K' ).
+              IF wa_bseg-shkzg = 'S'.
+                IF wa_bseg-ktosl NE 'RKA'.
+                  IF wa_final-waers = 'INR'.
+                    wa_final1-value1 = wa_final1-value + wa_bseg-dmbtr.
+                  ELSE.
+                    wa_final1-value  = wa_final1-value + wa_bseg-dmbtr.
+                  ENDIF.
+                ELSEIF wa_bseg-shkzg = 'H'.
+                  IF wa_final-waers = 'INR'.
+                    wa_final1-value1 = wa_final1-value + wa_bseg-dmbtr.
+                  ELSE.
+                    wa_final1-value  = wa_final1-value - wa_bseg-dmbtr.
+                  ENDIF.
+                  wa_final1-hwste_x0 = wa_final1-hwste_x0 + wa_bseg-dmbtr.
+                ENDIF.
+              ENDIF.
+            ENDIF.
+          ENDIF.
+
+          IF wa_bseg-ktosl = 'WIT'.
+*          IF belnr_tds NE wa_bseg-belnr.
+*            wa_final1-tcsmt = wa_final1-tcsmt + wa_bseg-dmbtr.
+*          ELSE.
+*            wa_final1-tcsmt = '0'.
+*          ENDIF.
+
+            READ TABLE it_item INTO DATA(wa_item) WITH KEY belnr = wa_bseg-belnr gjahr = wa_bseg-gjahr j_1ibuzei = wa_bseg-buzei.
+            wa_final1-witht    = wa_item-witht.
+            wa_final1-wt_withcd = wa_item-wt_withcd.
+*          wa_final1-wt_qsshh  = wa_final1-wt_qsshh + wa_item-wt_qsshh.
+
+            READ TABLE it_wtext INTO DATA(wa_wtext) WITH KEY witht = wa_item-witht wt_withcd = wa_item-wt_withcd.
+            wa_final1-text40   = wa_wtext-text40.
+
+            READ TABLE it_rate INTO DATA(wa_rate) WITH KEY witht = wa_item-witht wt_withcd = wa_item-wt_withcd.
+            wa_final1-qsatz   = wa_rate-qsatz.
+
+            IF belnr_tds NE wa_bseg-belnr.
+              wa_final1-wt_qsshh  = wa_final1-wt_qsshh + wa_item-wt_qsshh. "added  by deepak
+              IF wa_bseg-shkzg = 'S' .                             "added by deepak
+                wa_final1-tcsmt = wa_final1-tcsmt + wa_bseg-dmbtr.
+*            wa_final1-wt_qsshh  = wa_final1-wt_qsshh + wa_item-wt_qsshh.    "commnetd by deepak
+              ELSEIF wa_bseg-shkzg = 'H'.                           "added by deepak
+                wa_final1-tcsmt = ( wa_final1-tcsmt + wa_bseg-dmbtr ) * -1 .   "added by deepak
+              ENDIF .                                               "added by deepak
+            ELSE.
+              wa_final1-tcsmt = '0'.
+              wa_final1-wt_qsshh  = '0'.
+            ENDIF.
+
+            belnr_tds = wa_bseg-belnr.
+
+          ENDIF.
+**        CLEAR : belnr_tds.
+        ENDLOOP.
+
+        READ TABLE it_panno INTO wa_panno WITH KEY lifnr = wa_final-lifnr.
+        IF sy-subrc = 0.
+          wa_final1-j_1ipanno = wa_panno-panno.
+        ENDIF.
+
+        wa_final1-bupla      = wa_final-bupla.
+        wa_final1-bukrs      = wa_final-bukrs.
+
+        IF wa_final-blart = 'KR' OR  wa_final-blart = 'KG' OR wa_final-blart = 'SA'. " PK 16.12.2026
+          wa_final1-belnr    = wa_final-belnr.
+        ELSE.
+          wa_final1-belnr    = wa_final-belnr_miro.
+          wa_final1-belnr_miro = wa_final-belnr.
+        ENDIF.
+
+        wa_final1-budat      = wa_final-budat.
+        wa_final1-bldat      = wa_final-bldat.
+        wa_final1-gjahr      = wa_final-gjahr.
+        wa_final1-ebeln      = wa_final-ebeln.
+        wa_final1-ebelp      = wa_final-ebelp.
+        wa_final1-usnam      = wa_final-usnam.
+        wa_final1-tcode      = wa_final-tcode.
+        wa_final1-xblnr      = wa_final-xblnr.
+        wa_final1-kursf      = wa_final-kursf.
+        wa_final1-waers      = wa_final-waers.
+        wa_final1-werks      = wa_final-werks.
+        wa_final1-bklas      = wa_final-bklas.
+        wa_final1-buzei      = wa_final-buzei.
+        wa_final1-mtart      = wa_final-mtart.
+        wa_final1-matkl      = wa_final-matkl.
+        wa_final1-lifnr      = wa_final-lifnr.
+        wa_final1-name1      = wa_final-name1.
+        wa_final1-meins      = wa_final-meins.
+        wa_final1-mwskz      = wa_final-mwskz.
+        wa_final1-stunr      = wa_final-stunr.
+        wa_final1-short_text = wa_final-short_text.
+        wa_final1-lfbnr      = wa_final-lfbnr.
+        wa_final1-lfgja      = wa_final-lfgja.
+        wa_final1-hsn        = wa_final-hsn.
+        wa_final1-stcd3      = wa_final-stcd3.
+        wa_final1-blart      = wa_final-blart.
+        wa_final1-prctr      = wa_final-prctr.
+        wa_final1-umskz      = wa_final-umskz.
+        wa_final1-hkont      = wa_final-hkont.
+        wa_final1-txt50      = wa_final-txt50.
+        wa_final1-value1     = wa_final-value1.
+        wa_final1-value      = wa_final-value.
+        wa_final1-totre      = wa_final-totre.
+        wa_final1-anln1      = wa_final-anln1.
+        wa_final1-anln2      = wa_final-anln2.
+        wa_final1-eaufn      = wa_final-eaufn.
+        wa_final1-kostl      = wa_final-kostl.
+        wa_final1-wrbtr      = wa_final-wrbtr.
+        wa_final1-aedat      = wa_final-aedat.
+        wa_final1-bedat      = wa_final-bedat.
+        wa_final1-netpr      = wa_final-netpr.
+        wa_final1-peinh      = wa_final-peinh.
+        wa_final1-netpr_price =  wa_final-netpr_price.
+
+        " Replaced SELECT SINGLE inside loop with internal table READ
+        READ TABLE it_ekpo INTO wa_ekpo WITH KEY ebeln = wa_final-ebeln ebelp = wa_final-ebelp.
+        IF sy-subrc = 0.
+          wa_final1-matnr = wa_ekpo-matnr.
+        ENDIF.
+
+        READ TABLE it_rseg INTO DATA(wa_rseg_single) WITH KEY ebeln = wa_final-ebeln.
+        IF sy-subrc = 0.
+          wa_final1-qty = wa_rseg_single-menge.
+        ENDIF.
+
+**      READ TABLE it_ekko INTO wa_ekko WITH KEY ebeln = wa_final-ebeln.
+**      IF sy-subrc = 0.
+**        wa_final1-aedat = wa_ekko-aedat.
+**      ENDIF.
+
+        CLEAR wa_tax3.
+        CLEAR wa_final3.
+        wa_tax3-txgrp   = 0.
+        wa_final3-stunr = 0.
+
+        APPEND wa_final1 TO it_final1.
+
+        CLEAR: wa_final, wa_tax, wa_final1, wa_bseg, wa_wtext, wa_item, wa_panno, lv_belnr, wa_ekpo, wa_rseg_single,wa_bset_tax, lv_item.
+      ENDLOOP.
+
+    ENDMETHOD.
+
+    METHOD display_alv.
+
+      DATA: lo_columns TYPE REF TO cl_salv_columns_table,
+            lo_column  TYPE REF TO cl_salv_column_table.
+
+      TRY.
+          cl_salv_table=>factory(
+            IMPORTING
+              r_salv_table = alv
+            CHANGING
+              t_table      = it_final1 ).
+
+          lo_columns = alv->get_columns( ).
+
+          " Document No
+          lo_column ?= lo_columns->get_column( 'BELNR' ).
+          lo_column->set_medium_text( 'ACC DOC Number' ).
+
+          " Miro Document No
+          lo_column ?= lo_columns->get_column( 'BELNR_MIRO' ).
+          lo_column->set_medium_text( 'MIRO Number' ).
+
+          " Vendor
+          lo_column ?= lo_columns->get_column( 'LIFNR' ).
+          lo_column->set_medium_text( 'Vendor' ).
+
+          " Vendor Name
+          lo_column ?= lo_columns->get_column( 'NAME1' ).
+          lo_column->set_medium_text( 'Supplier Name' ).
+
+          " Plant
+          lo_column ?= lo_columns->get_column( 'WERKS' ).
+          lo_column->set_medium_text( 'Plant' ).
+
+          " Material
+          lo_column ?= lo_columns->get_column( 'MATNR' ).
+          lo_column->set_medium_text( 'Material' ).
+
+          " Description
+          lo_column ?= lo_columns->get_column( 'SHORT_TEXT' ).
+          lo_column->set_medium_text( 'Material Description' ).
+
+          " Amount
+          lo_column ?= lo_columns->get_column( 'VALUE' ).
+          lo_column->set_long_text( 'Amount in foreign currency' ).
+
+          " Amount Local Currency
+          lo_column ?= lo_columns->get_column( 'VALUE1' ).
+          lo_column->set_long_text( 'Amount in local currency' ).
+
+          " RCM GST
+          lo_column ?= lo_columns->get_column( 'CGST_RCM' ).
+          lo_column->set_long_text( 'CGST RCM' ).
+
+          lo_column ?= lo_columns->get_column( 'SGST_RCM' ).
+          lo_column->set_long_text( 'SGST RCM' ).
+
+          lo_column ?= lo_columns->get_column( 'IGST_RCM' ).
+          lo_column->set_long_text( 'IGST RCM' ).
+
+          lo_column ?= lo_columns->get_column( 'LFBNR' ).
+          lo_column->set_long_text( 'MIGO Document' ).
+
+
+          " Hide unwanted fields
+          lo_column ?= lo_columns->get_column( 'KURSF' ).
+          lo_column->set_visible( abap_false ).
+
+          alv->get_functions( )->set_all( abap_true ).
+
+          gr_layout = alv->get_layout( ).
+          lv_key-report = sy-repid.
+          gr_layout->set_key( lv_key ).
+          gr_layout->set_save_restriction( cl_salv_layout=>restrict_none ).
+
+          alv->display( ).
+
+        CATCH cx_salv_msg.
+          " Exception Handling
+      ENDTRY.
+
+    ENDMETHOD.
+
+ENDCLASS.
+
+ENDFORM.                    " F_AUTH_CHECK
