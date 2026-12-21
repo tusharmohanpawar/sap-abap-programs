@@ -1,0 +1,3261 @@
+*&----------------------------------------------------------*
+*& Report Zpendien
+*&                                                                     *
+*&----------------------------------------------------------------*
+*&listado recepciones pendientes proveedor   "123                        *
+*&
+*&    (C)   P R I M U S  TECHSYSTEMS PVT. LTD.
+*&*--------------------------------------------------------------------*
+*& CLIENT           : Antolin
+*& REPORT           : ZMMPUPEN
+*& DESCRIPTION      : Supplier's open requirements
+*& DEVLOPER NAME    : Sujal Kadam
+*& FUNCTIONAL NAME  : KALPESH SAWANT
+*& DATE             : 23/06/2026
+*& TCODE            : ZPEN
+*&*--------------------------------------------------------------------*                                                                     *
+*&--------------------------------------------------------------------*
+REPORT  zmmblo LINE-SIZE 132 LINE-COUNT 60(0) MESSAGE-ID zb
+              NO STANDARD PAGE HEADING.
+*TYPES: zzlib_mahnungen TYPE XXXX.
+INCLUDE messddir.
+INTERFACE lif_types.
+
+  TYPES:
+    BEGIN OF type_s_data,
+      ebeln TYPE ebeln,
+      ebelp TYPE ebelp,
+      etenr TYPE etenr,
+      mahnz TYPE mahnz,
+      confi TYPE mmpur_bool,
+    END OF type_s_data.
+
+ENDINTERFACE.
+
+*--------------------------------------------------------------------*
+*
+*--------------------------------------------------------------------*
+CLASS lcl_changedoc DEFINITION CREATE PRIVATE FINAL.
+
+  PUBLIC SECTION.
+    INTERFACES lif_types.
+
+    CLASS-METHODS:
+      get_instance
+        RETURNING
+          VALUE(ro_obj) TYPE REF TO lcl_changedoc.
+
+    METHODS:
+      register
+        IMPORTING
+          is_data TYPE lif_types~type_s_data,
+      trigger_cd,
+      cleanup.
+
+  PRIVATE SECTION.
+    TYPES:
+      BEGIN OF type_s_item,
+        ebelp     TYPE ebelp,
+        etenr     TYPE etenr,
+        mahnz_new TYPE mahnz,
+        mahnz_old TYPE mahnz,
+      END OF type_s_item,
+      type_t_item TYPE SORTED TABLE OF type_s_item
+                  WITH UNIQUE KEY ebelp etenr.
+
+    TYPES:
+      BEGIN OF type_s_doc,
+        ebeln  TYPE ebeln,
+        is_rfq TYPE mmpur_bool,  "doc. has no sche.lines
+        item   TYPE type_t_item, "item data
+        on_con TYPE mmpur_bool,  "dunning on confirm. level
+      END OF type_s_doc,
+      type_t_doc TYPE SORTED TABLE OF type_s_doc
+                 WITH UNIQUE KEY ebeln.
+    CLASS-DATA:
+      go_object TYPE REF TO lcl_changedoc.
+
+    DATA:
+      mo_const  TYPE REF TO cl_mmpur_constants,
+      mv_active TYPE        mmpur_bool,
+      mt_data   TYPE        lcl_changedoc=>type_t_doc.
+
+    METHODS:
+      constructor,
+      is_active
+        RETURNING
+          VALUE(rv_active) TYPE mmpur_bool.
+
+ENDCLASS.
+
+* tablas
+TABLES: eket,
+        ekko,
+        ekbe,
+        likp,
+        dd03l,
+        dd04t,
+        t024d,
+        t001,
+        t001w,
+        t160,
+        t161m,
+        marc,
+        lfa1,
+        makt,
+        ekpo,
+        mara,
+        mard,
+        tvswz,
+        zezpen_status,
+        zmmpup.
+
+TYPE-POOLS:
+  slis.
+
+DATA: ls_specialcol      TYPE slis_specialcol_alv.
+DATA: d_lin   TYPE i,
+      c_color TYPE i.
+
+DATA: BEGIN OF selection.
+        INCLUDE STRUCTURE addr1_sel.
+      DATA: END OF selection.
+DATA: BEGIN OF result.
+        INCLUDE STRUCTURE addr1_val.
+      DATA: END OF result.
+
+DATA: BEGIN OF tasn OCCURS 0.
+        INCLUDE STRUCTURE shp_idx_gdrc.
+      DATA: END OF tasn.
+
+DATA: BEGIN OF i_lips OCCURS 0.
+        INCLUDE STRUCTURE lips.
+      DATA: END OF i_lips.
+DATA: indice LIKE sy-tabix.
+DATA: BEGIN OF tasn2.
+        INCLUDE STRUCTURE lips.
+      DATA: END OF tasn2.
+
+DATA: nodata.
+DATA: d_index LIKE sy-tabix.
+
+DATA: aux9 TYPE n.
+DATA: options TYPE ctu_params.
+DATA:   bdcdata LIKE bdcdata    OCCURS 0 WITH HEADER LINE.
+
+**MOD DE JESUS PRESENCIO
+** ESTRUCUTRA PARA ALMACENAR LOS TRES ULTIMOS ALBARANES
+DATA: BEGIN OF i_ekbe OCCURS 0.
+        INCLUDE STRUCTURE ekbe.
+      DATA: END OF i_ekbe.
+
+DATA: contador TYPE i.
+DATA: d_contrato LIKE eket-ebeln,
+      d_posicion LIKE eket-ebelp.
+
+DATA: BEGIN OF i_last_albaranes OCCURS 0,
+        contrato LIKE eket-ebeln,
+        posicion LIKE eket-ebelp,
+        matnr    LIKE mara-matnr,
+        albaran  LIKE ekbe-xblnr,
+        cantidad LIKE ekbe-menge,
+        fecha    LIKE ekbe-budat,
+      END OF i_last_albaranes.
+**FIN MOD
+
+TYPES: BEGIN OF ty_tab,
+         xselp(1),
+         color    TYPE slis_t_specialcol_alv.
+         INCLUDE STRUCTURE zmmpup.
+       TYPES END OF ty_tab.
+
+TYPES: BEGIN OF ty_tabx2,
+         xselp(1),
+         color     TYPE slis_t_specialcol_alv.
+         INCLUDE STRUCTURE zmmpup.
+
+         TYPES: prov2     TYPE lifnr,
+         mate2     TYPE matnr,
+         contrato2 TYPE ebeln,
+         posicion2 TYPE ebelp.
+TYPES END OF ty_tabx2.
+
+DATA: tab      TYPE TABLE OF ty_tab WITH HEADER LINE,
+      tabx     TYPE TABLE OF ty_tab WITH HEADER LINE,
+      ty_tabx2 TYPE TABLE OF ty_tabx2 WITH HEADER LINE.
+FIELD-SYMBOLS: <tab> LIKE tab[].
+
+*DATA: BEGIN OF tab OCCURS 0.
+*DATA: xselp(1).
+*DATA:   color TYPE slis_t_specialcol_alv.
+*    INCLUDE STRUCTURE zmmpup.
+*DATA:      END OF tab.
+
+*DATA: BEGIN OF tabx OCCURS 0.
+*DATA: xselp(1).
+*DATA:   color TYPE slis_t_specialcol_alv.
+*    INCLUDE STRUCTURE zmmpup.
+*DATA:      END OF tabx.
+
+*DATA: BEGIN OF tabx2 OCCURS 0.
+*DATA: xselp(1).
+*DATA:   color TYPE slis_t_specialcol_alv.
+*    INCLUDE STRUCTURE zmmpup.
+*
+*DATA: prov2     TYPE lifnr,
+*      mate2     TYPE matnr,
+*      contrato2 TYPE ebeln,
+*      posicion2 TYPE ebelp.
+*DATA:      END OF tabx2.
+
+*PARA LISTADO ALV
+DATA: BEGIN OF selecc OCCURS 20,
+        tabla    TYPE dd03p-tabname,
+        campo    TYPE dd03p-fieldname,
+        rolln    LIKE dd03l-rollname,
+        marca(1) TYPE c,
+      END OF selecc.
+
+DATA: nomant LIKE lfa1-name1.
+DATA: proant LIKE ekko-lifnr.
+DATA: sw TYPE i.
+DATA: totdif TYPE p DECIMALS 3.
+DATA: refant LIKE ekpo-ematn.
+DATA: matant LIKE ekpo-txz01.
+***alv**
+TYPE-POOLS kkblo .
+TYPE-POOLS: slis.
+TYPE-POOLS cxtab.
+DATA: ct_fieldcat TYPE slis_t_fieldcat_alv.
+DATA: l_variant  TYPE disvariant.
+DATA: s_grid_settings TYPE lvc_s_glay,
+      titletext       TYPE lvc_title.
+DATA: is_u_layout TYPE slis_layout_alv.
+DATA: ct_sort TYPE slis_t_sortinfo_alv.
+DATA: gs_sort TYPE slis_sortinfo_alv.
+
+TYPES: BEGIN OF slis_layout_alv.
+         INCLUDE TYPE slis_layout_main.
+         INCLUDE TYPE slis_layout_alv_spec.
+       TYPES: END OF slis_layout_alv.
+
+DATA: g_alv_list_refresh      TYPE slis_selfield-refresh.
+
+*MOD JCRF
+DATA: aux1 LIKE ekpo-lgort.
+*END MOD
+
+DATA refe1(16) TYPE p.                "Rechenfeld 1
+DATA: i_ekes      TYPE TABLE OF ekes WITH HEADER LINE,
+      i_eket      TYPE TABLE OF eket WITH HEADER LINE,
+      lv_cant     LIKE eket-menge,
+      lv_indice   TYPE i,
+      lv_index    TYPE i,
+      lv_indice2  TYPE i,
+      w_lfa1      LIKE lfa1,
+      lv_eindt(8).
+DATA: w_ekes LIKE ekes,
+      w_eket LIKE eket.
+*
+*-----------------------------------------------------------------------
+* Pantalla de selección
+*-----------------------------------------------------------------------
+* Datos generales.
+*PARAMETERS sociedad MEMORY ID buk LIKE ekko-bukrs OBLIGATORY.
+*PARAMETERS centro MEMORY ID wrk LIKE marc-werks OBLIGATORY.
+SELECT-OPTIONS sociedad FOR ekko-bukrs OBLIGATORY MEMORY ID buk.
+SELECT-OPTIONS centro FOR marc-werks MEMORY ID wrk.
+SELECT-OPTIONS tipo FOR ekko-bstyp DEFAULT 'L'.
+SELECT-OPTIONS provee FOR ekko-lifnr MEMORY ID lif.
+SELECT-OPTIONS ebeln FOR ekko-ebeln MEMORY ID sag.
+SELECT-OPTIONS matnr FOR mara-matnr MEMORY ID mat."ekpo-matnr.
+SELECT-OPTIONS fecha FOR eket-eindt.
+SELECT-OPTIONS plani FOR marc-dispo.
+SELECT-OPTIONS statu FOR marc-mmsta.
+PARAMETERS: p_trasl AS CHECKBOX DEFAULT ' '.
+*INI - INC0387009 DGANEDV01 05.2021
+SELECT-OPTIONS fdisp FOR zmmpup-fecha_disp.
+*FIN - INC0387009 DGANEDV01 05.2021
+SELECTION-SCREEN: SKIP.
+* Detalle
+SELECTION-SCREEN: BEGIN OF BLOCK marco WITH FRAME TITLE TEXT-012.
+PARAMETERS menos AS CHECKBOX DEFAULT 'X'.
+PARAMETERS exceso AS CHECKBOX DEFAULT ' '.
+PARAMETERS igual AS CHECKBOX DEFAULT ' '.
+PARAMETERS p_acum AS CHECKBOX DEFAULT 'X'.
+SELECTION-SCREEN: END OF BLOCK marco.
+*SELECTION-SCREEN: SKIP.
+
+* Orden
+SELECTION-SCREEN: BEGIN OF BLOCK marco8 WITH FRAME TITLE TEXT-015.
+PARAMETERS orden AS CHECKBOX DEFAULT ' '.
+PARAMETERS hoja AS CHECKBOX DEFAULT ' '.
+SELECTION-SCREEN: END OF BLOCK marco8.
+*
+*PARAMETERS COMP AS CHECKBOX DEFAULT ' '.
+*PARAMETERS var AS CHECKBOX DEFAULT ' '.
+******
+*SELECTION-SCREEN: SKIP.
+* Comparación
+SELECTION-SCREEN: BEGIN OF BLOCK marco3 WITH FRAME TITLE TEXT-047.
+SELECTION-SCREEN: BEGIN OF LINE.
+SELECTION-SCREEN COMMENT 1(45) TEXT-032.
+PARAMETERS act RADIOBUTTON GROUP gru3.
+SELECTION-SCREEN: END OF LINE.
+
+SELECTION-SCREEN: BEGIN OF LINE.
+SELECTION-SCREEN COMMENT 1(45) TEXT-030.
+PARAMETERS comp RADIOBUTTON GROUP gru3.
+SELECTION-SCREEN: END OF LINE.
+SELECTION-SCREEN: BEGIN OF LINE.
+SELECTION-SCREEN COMMENT 1(45) TEXT-048.
+PARAMETERS var RADIOBUTTON GROUP gru3.
+SELECTION-SCREEN: END OF LINE.
+* SDR 1261 04.12.2013
+SELECTION-SCREEN: BEGIN OF LINE.
+SELECTION-SCREEN COMMENT 1(45) TEXT-054.
+PARAMETERS conf RADIOBUTTON GROUP gru3.
+SELECTION-SCREEN: END OF LINE.
+SELECTION-SCREEN: BEGIN OF LINE.
+SELECTION-SCREEN COMMENT 1(45) TEXT-055.
+PARAMETERS rec RADIOBUTTON GROUP gru3.
+SELECTION-SCREEN: END OF LINE.
+* Fin SDR 1261 04.12.2013
+SELECTION-SCREEN: END OF BLOCK marco3.
+
+*******
+*SELECTION-SCREEN: SKIP.
+* Tipo de listado.
+SELECTION-SCREEN: BEGIN OF BLOCK marco1 WITH FRAME TITLE TEXT-025.
+SELECTION-SCREEN: BEGIN OF LINE.
+SELECTION-SCREEN COMMENT 1(45) TEXT-026.
+***sdr1142 16.09.2013 modificación pantalla de selección
+*PARAMETERS alv RADIOBUTTON GROUP gru1. "Listadointeractivo
+PARAMETERS alv RADIOBUTTON GROUP gru1 DEFAULT 'X'. "Listadointeractivo
+***sdr1142 16.09.2013 modificación pantalla de selección
+SELECTION-SCREEN: END OF LINE.
+SELECTION-SCREEN: BEGIN OF LINE.
+SELECTION-SCREEN COMMENT 1(45) TEXT-027.
+***sdr1142 16.09.2013 modificación pantalla de selección
+*PARAMETERS normal RADIOBUTTON GROUP gru1 DEFAULT 'X'. "Lista de normal
+PARAMETERS normal RADIOBUTTON GROUP gru1 ."Lista de normal
+***sdr1142 16.09.2013 modificación pantalla de selección
+SELECTION-SCREEN: END OF LINE.
+PARAMETERS last_alb AS CHECKBOX DEFAULT 'X'.
+SELECTION-SCREEN: END OF BLOCK marco1.
+PARAMETERS: p_lrek TYPE abap_bool NO-DISPLAY.
+******
+INITIALIZATION.
+  fecha-option = 'BT'.
+  fecha-sign = 'I'.
+  fecha-low = '00000000'.
+  fecha-high = sy-datum.
+  APPEND fecha.
+
+*-----------------------------------------------------------------------
+START-OF-SELECTION.
+*-----------------------------------------------------------------------
+* SDR 1261 05.12.2013
+  PERFORM leer_pedido.
+
+  PERFORM f_auth_check."* Authorization check - Added by Tushar
+
+
+***MOD DE JESUS PRESENCIO
+*  CARGAMOS EN LAS 3 ULTIMAS ENTREGAS PARA CADA MAT
+  IF last_alb = 'X'.
+    IF normal <> ' '.
+      PERFORM ultimas_entregas USING '3'.
+    ELSE.
+      PERFORM ultimas_entregas USING '1'.
+    ENDIF.
+  ENDIF.
+***FIN MODIFICACION
+
+* Buscamos el nivel de ingenieria
+  LOOP AT tab.
+    d_index = sy-tabix.
+    data: lv_matnr type MATNR18 .              "added by deepak
+    lv_matnr = tab-mate .                      "added by deepak
+    CALL FUNCTION 'Z_PP_NIVEL_INGENIERIA'
+      EXPORTING
+        werks_imp = tab-werks
+        matnr_imp = lv_matnr     "tab-mate              "added by deepak
+        date_imp  = tab-fech
+      IMPORTING
+        nivel     = tab-nivel
+      EXCEPTIONS
+        not_found = 1
+        OTHERS    = 2.
+*Mod.Javi Arce.Mar11.PS125913.Cantidad embalaje en ZPEN
+    DATA: d_bstrf LIKE marc-bstrf.
+    SELECT SINGLE bstrf
+      INTO d_bstrf
+      FROM marc
+      WHERE werks   = tab-werks
+      AND matnr = tab-mate.
+    IF sy-subrc = 0.
+      IF d_bstrf <> 0.
+        tab-vemng = tab-pedi / d_bstrf.
+      ENDIF.
+    ENDIF.
+*End Javi Arce.Mar11.PS125913.
+    MODIFY tab INDEX d_index.
+  ENDLOOP.
+
+**********control de ASN
+  PERFORM restaasn.
+***********************
+* SDR 1261 05.12.2013
+
+  IF conf = 'X'.
+    REFRESH tabx.
+    LOOP AT tab.
+* Busco los repartos por posición
+      SELECT *
+        FROM eket INTO TABLE i_eket
+        WHERE ebeln = tab-contrato
+          AND ebelp = tab-posicion
+          AND eindt = tab-fech.
+      LOOP AT i_eket.
+        CALL FUNCTION 'CONVERSION_EXIT_ALPHA_OUTPUT'
+          EXPORTING
+            input  = i_eket-etenr
+          IMPORTING
+            output = i_eket-etenr.
+*Pasamos la fecha i_eket-eindt a lv_eindt con el formato que corresponda
+        CONCATENATE i_eket-eindt+6(2) i_eket-eindt+4(2)
+        i_eket-eindt+0(4) INTO lv_eindt.
+        SELECT *
+          FROM ekes INTO TABLE i_ekes
+          WHERE ebeln = tab-contrato
+            AND ebelp = tab-posicion
+            AND xblnr = lv_eindt.
+        IF sy-subrc = 0.
+*          SORT i_ekes BY eindt DESCENDING.
+          CLEAR: lv_cant, lv_index.
+          LOOP AT i_ekes.
+            ADD 1 TO lv_index.
+            ADD 1 TO lv_indice.
+
+            lv_cant = lv_cant + i_ekes-menge.
+            tab-bedat = i_eket-bedat.
+            tab-eindt = i_ekes-eindt.
+            tab-erdat = i_ekes-erdat.
+            tab-pedi = i_eket-menge.
+            tab-menge = i_ekes-menge.
+            IF tab-pedi = lv_cant.
+              tab-confirmado = 'X'.
+            ELSE.
+              tab-confirmado = ''.
+            ENDIF.
+            tab-pdt = tab-pedi - lv_cant.
+*            IF lv_index NE 1.
+*CLEAR: tab-prov, tab-nombre, tab-mate,  tab-fech, tab-nivel, tab-pedi,
+*tab-entr, tab-dife, tab-maktx, tab-medi, tab-contrato, tab-posicion,
+*tab-porcen, tab-labst, tab-dispo, tab-idnlf, tab-bismt, tab-bednr,
+*tab-vemng, tab-status, tab-estkz, tab-sta_mmsta.
+*            ENDIF.
+
+            tab-indice = lv_indice.
+* Recupero el Mail
+            CLEAR: w_lfa1, tab-mail.
+            SELECT SINGLE *
+              FROM lfa1 INTO w_lfa1
+              WHERE lifnr = tab-prov
+            .
+            SELECT SINGLE smtp_addr
+              FROM adr6 INTO tab-mail
+              WHERE addrnumber = w_lfa1-adrnr.
+            MOVE-CORRESPONDING tab TO tabx.
+*            tabx2-prov2 = tabx2-prov.
+*            tabx2-mate2 = tabx2-mate.
+*            tabx2-contrato2 = tabx-contrato.
+*            tabx2-posicion2 = tabx-posicion.
+            APPEND tabx.
+            CLEAR tabx.
+*    TAB-CONFIRMADO
+          ENDLOOP.
+        ELSE.
+*Quiere decir que no se ha confirmado nada pero tengo que sacar el
+*registro
+          tab-bedat = i_eket-bedat.
+          tab-pedi = i_eket-menge.
+          tab-confirmado = ''.
+          tab-pdt = tab-pedi.
+          ADD 1 TO lv_indice.
+          tab-indice = lv_indice.
+          CLEAR: w_lfa1, tab-mail.
+          SELECT SINGLE *
+            FROM lfa1 INTO w_lfa1
+            WHERE lifnr = tab-prov.
+          SELECT SINGLE smtp_addr
+            FROM adr6 INTO tab-mail
+            WHERE addrnumber = w_lfa1-adrnr.
+          MOVE-CORRESPONDING tab TO tabx.
+*          tabx2-prov2 = tabx2-prov.
+*          tabx2-mate2 = tabx2-mate.
+*          tabx2-contrato2 = tabx-contrato.
+*          tabx2-posicion2 = tabx-posicion.
+          APPEND tabx.
+          CLEAR tabx.
+        ENDIF.
+      ENDLOOP.
+    ENDLOOP.
+    REFRESH tab.
+
+    LOOP AT tabx WHERE confirmado = 'X'.
+      lv_indice2 = 0.
+      LOOP AT tabx
+        WHERE prov = tabx-prov
+          AND mate = tabx-mate
+          AND fech = tabx-fech
+          AND nivel = tabx-nivel
+          AND bismt = tabx-bismt.
+        tabx-confirmado = 'X'.
+        ADD 1 TO lv_indice2.
+        IF lv_indice2 > 1.
+          CLEAR: tabx-prov, tabx-nombre, tabx-mate,  tabx-fech,
+          tabx-nivel, tabx-pedi, tabx-entr, tabx-dife, tabx-maktx,
+          tabx-medi, tabx-contrato, tabx-posicion,
+                 tabx-porcen, tabx-labst, tabx-dispo, tabx-idnlf,
+                 tabx-bismt, tabx-bednr, tabx-vemng, tabx-status,
+                 tabx-estkz, tabx-sta_mmsta.
+        ENDIF.
+        MODIFY tabx.
+      ENDLOOP.
+    ENDLOOP.
+    SORT tabx BY indice ASCENDING.
+    tab[] = tabx[].
+  ENDIF.
+
+  DATA: lv_resta      LIKE zmmpup-entr, "ekes-menge,
+        lv_conta_ekes TYPE i.
+  IF rec = 'X'.
+    REFRESH tabx.
+
+*Mod.Javi Arce.Oct14.PS316931.No es posible conocer la fecha
+* contabilización (no hay relación entre EKET y EKBE, por lo que
+* deshacemos todo esto, que es una chapuza...)
+***    DATA: i_ekbe2 TYPE TABLE OF ekbe WITH HEADER LINE,
+***          i_ekbeaux TYPE TABLE OF ekbe WITH HEADER LINE,
+***          w_ekbe2 LIKE ekbe,
+***          lv_cantidad LIKE ekbe-menge.
+***
+***    SELECT *
+***      FROM ekbe INTO TABLE i_ekbe2
+***        FOR ALL ENTRIES IN tab
+***      WHERE ebeln = tab-contrato
+***        AND ebelp = tab-posicion
+***        AND bewtp = 'E'.
+***    i_ekbeaux[] = i_ekbe2[].
+***    LOOP AT i_ekbe2 WHERE bwart = '101'.
+***      CLEAR lv_cantidad.
+***      LOOP AT i_ekbeaux INTO w_ekbe2
+***        WHERE xblnr = i_ekbe2-xblnr
+***          AND bwart = '102'.
+***        lv_cantidad = lv_cantidad + w_ekbe2-menge.
+***      ENDLOOP.
+***      IF lv_cantidad = i_ekbe2-menge.
+***        DELETE i_ekbe2.
+***      ENDIF.
+****Solo tenemos en cuenta los movimientos 101 si no tienen 102 o si
+*** tienen 102 pero la cantidad del 101 es superior a la del 102
+***      IF i_ekbe2-menge < lv_cantidad.
+***        DELETE i_ekbe2.
+***      ENDIF.
+***    ENDLOOP.
+*End Mod.Javi Arce.Oct14.PS316931.
+
+    LOOP AT tab.
+* Busco los repartos por posición
+      SELECT *
+        FROM eket INTO TABLE i_eket
+        WHERE ebeln = tab-contrato
+          AND ebelp = tab-posicion
+          AND eindt = tab-fech.
+      LOOP AT i_eket.
+*Mod.Javi Arce.Oct14.PS316931.No es posible conocer la fecha
+* contabilización (no hay relación entre EKET y EKBE)
+***        READ TABLE i_ekbe2 INTO w_ekbe2 INDEX 1.
+*End Mod.Javi Arce.Oct14.PS316931.
+
+        CALL FUNCTION 'CONVERSION_EXIT_ALPHA_OUTPUT'
+          EXPORTING
+            input  = i_eket-etenr
+          IMPORTING
+            output = i_eket-etenr.
+*Pasamos la fecha i_eket-eindt a lv_eindt con el formato que corresponda
+        CONCATENATE i_eket-eindt+6(2) i_eket-eindt+4(2)
+        i_eket-eindt+0(4) INTO lv_eindt.
+        SELECT *
+          FROM ekes INTO TABLE i_ekes
+          WHERE ebeln = tab-contrato
+            AND ebelp = tab-posicion
+            AND xblnr = lv_eindt.
+        IF sy-subrc = 0.
+*          SORT i_ekes BY eindt DESCENDING.
+          CLEAR: lv_cant, lv_index, lv_conta_ekes.
+          lv_resta = tab-entr.
+          LOOP AT i_ekes.
+*            lv_resta = lv_resta - i_ekes-menge.
+*Mod.Javi Arce.Oct14.PS316931.No es posible conocer la fecha
+* contabilización (no hay relación entre EKET y EKBE)
+***            READ TABLE i_ekbe2 INTO w_ekbe2 INDEX 1.
+***            lv_conta_ekes = lv_conta_ekes + 1.
+***            READ TABLE i_ekbe2 INDEX lv_conta_ekes.
+*End Mod.Javi Arce.Oct14.PS316931.
+
+            ADD 1 TO lv_index.
+            ADD 1 TO lv_indice.
+
+            lv_cant = lv_cant + i_ekes-menge.
+            tab-bedat = i_eket-bedat.
+            tab-eindt = i_ekes-eindt.
+            tab-erdat = i_ekes-erdat.
+            tab-pedi = i_eket-menge.
+            tab-menge = i_ekes-menge.
+* ABG WSBUP-952 04.02.2026
+            tab-fixkz = i_eket-fixkz.
+* ABG WSBUP-952 04.02.2026
+            tab-pdt = tab-pedi - lv_cant.
+
+*            IF lv_resta >= i_ekes-menge.
+            IF tab-pedi = lv_cant.
+*            IF lv_resta = i_ekes-menge.
+*              lv_resta = lv_resta - i_ekes-menge.
+              IF tab-entr NE '0'.
+                tab-entr = lv_resta."i_ekes-menge.
+              ENDIF.
+              tab-pdt = ''.
+              tab-dife = ''.
+              tab-confirmado = 'X'.
+            ELSE.
+              lv_resta = lv_resta - i_ekes-menge.
+*              tab-entr = lv_resta.
+              IF tab-entr NE '0'.
+                tab-entr = i_ekes-menge.
+              ENDIF.
+*              tab-pdt = tab-menge - lv_resta.
+              tab-pdt = tab-pedi - tab-menge.
+*              tab-dife = tab-menge - lv_resta.
+              tab-dife = lv_resta.
+              tab-confirmado = ''.
+            ENDIF.
+            tab-indice = lv_indice.
+* Recupero el Mail
+            CLEAR: w_lfa1, tab-mail.
+            SELECT SINGLE *
+              FROM lfa1 INTO w_lfa1
+              WHERE lifnr = tab-prov.
+            SELECT SINGLE smtp_addr
+              FROM adr6 INTO tab-mail
+              WHERE addrnumber = w_lfa1-adrnr.
+*Mod.Javi Arce.Oct14.PS316931.No es posible conocer la fecha
+* contabilización (no hay relación entre EKET y EKBE)
+***            tab-budat = w_ekbe2-budat.
+*End Mod.Javi Arce.Oct14.PS316931.
+
+* Recupero el Mail
+            tab-stras = w_lfa1-stras.
+            tab-pstlz = w_lfa1-pstlz.
+            tab-ort01 = w_lfa1-ort01.
+            tab-land1 = w_lfa1-land1.
+*Mod.Javi Arce.Oct14.PS316931.No es posible conocer la fecha
+* contabilización (no hay relación entre EKET y EKBE)
+***            IF tab-entr = ''.
+***              tab-budat = '00000000'.
+***            ENDIF.
+***            IF tab-eindt NE '00000000'
+***              AND tab-eindt NE ''
+***              AND tab-budat NE ''
+***              AND tab-budat NE '00000000'.
+***              tab-diferencia = tab-budat - tab-eindt.
+***            ELSEIF tab-budat NE ''
+***              AND tab-budat NE '00000000'.
+***              tab-diferencia = tab-budat - tab-fech.
+***            ENDIF.
+*End Mod.Javi Arce.Oct14.PS316931.
+
+            MOVE-CORRESPONDING tab TO tabx.
+            APPEND tabx.
+            CLEAR tabx.
+*    TAB-CONFIRMADO
+          ENDLOOP.
+*Mod.Javi Arce.Oct14.PS316931.No es posible conocer la fecha
+* contabilización (no hay relación entre EKET y EKBE)
+***          DELETE i_ekbe2
+***          WHERE belnr = w_ekbe2-belnr
+***            AND buzei = w_ekbe2-buzei
+***            AND ebeln = tab-contrato
+***            AND ebelp = tab-posicion.
+*End Mod.Javi Arce.Oct14.PS316931.
+        ELSE.
+
+*Quiere decir que no se ha confirmado nada pero tengo que sacar el
+*registro
+          tab-bedat = i_eket-bedat.
+          tab-pedi = i_eket-menge.
+* ABG WSBUP-952 04.02.2026
+          tab-fixkz = i_eket-fixkz.
+* ABG WSBUP-952 04.02.2026
+          tab-confirmado = ''.
+          tab-pdt = tab-pedi.
+          ADD 1 TO lv_indice.
+          tab-indice = lv_indice.
+          CLEAR: w_lfa1, tab-mail.
+          SELECT SINGLE *
+            FROM lfa1 INTO w_lfa1
+            WHERE lifnr = tab-prov.
+          SELECT SINGLE smtp_addr
+            FROM adr6 INTO tab-mail
+            WHERE addrnumber = w_lfa1-adrnr.
+*Mod.Javi Arce.Oct14.PS316931.No es posible conocer la fecha
+* contabilización (no hay relación entre EKET y EKBE)
+***          tab-budat = w_ekbe2-budat.
+*End Mod.Javi Arce.Oct14.PS316931.
+          tab-stras = w_lfa1-stras.
+          tab-pstlz = w_lfa1-pstlz.
+          tab-ort01 = w_lfa1-ort01.
+          tab-land1 = w_lfa1-land1.
+*Mod.Javi Arce.Oct14.PS316931.No es posible conocer la fecha
+* contabilización (no hay relación entre EKET y EKBE)
+***          IF tab-entr = ''.
+***            tab-budat = '00000000'.
+***          ENDIF.
+***          IF tab-eindt NE '00000000'
+***            AND tab-eindt NE ''
+***            AND tab-budat NE ''.
+***            tab-diferencia = tab-budat - tab-eindt.
+***          ELSEIF tab-budat NE '' AND tab-budat NE '00000000'.
+***            tab-diferencia = tab-budat - tab-fech.
+***          ENDIF.
+*End Mod.Javi Arce.Oct14.PS316931.
+
+          MOVE-CORRESPONDING tab TO tabx.
+
+          APPEND tabx.
+          CLEAR tabx.
+*Mod.Javi Arce.Oct14.PS316931.No es posible conocer la fecha
+* contabilización (no hay relación entre EKET y EKBE)
+***          DELETE i_ekbe2
+***          WHERE belnr = w_ekbe2-belnr
+***            AND buzei = w_ekbe2-buzei
+***            AND ebeln = tab-contrato
+***            AND ebelp = tab-posicion.
+*End Mod.Javi Arce.Oct14.PS316931.
+
+        ENDIF.
+      ENDLOOP.
+    ENDLOOP.
+    REFRESH tab.
+
+    LOOP AT tabx WHERE confirmado = 'X'.
+      lv_indice2 = 0.
+      LOOP AT tabx
+        WHERE prov = tabx-prov
+          AND mate = tabx-mate
+          AND fech = tabx-fech
+          AND nivel = tabx-nivel
+        AND bismt = tabx-bismt.
+        tabx-confirmado = 'X'.
+        ADD 1 TO lv_indice2.
+        IF lv_indice2 > 1.
+          CLEAR: tabx-prov, tabx-nombre, tabx-mate,  tabx-fech,
+          tabx-nivel, tabx-contrato, tabx-posicion, tabx-maktx,
+          tabx-pedi, "tabx-medi,
+                 tabx-porcen, tabx-labst, tabx-dispo, tabx-idnlf,
+                 tabx-bismt, tabx-bednr, tabx-vemng, tabx-status,
+                 tabx-estkz, tabx-sta_mmsta.
+        ENDIF.
+        MODIFY tabx.
+      ENDLOOP.
+    ENDLOOP.
+    SORT tabx BY indice ASCENDING.
+    tab[] = tabx[].
+****    LOOP AT tab.
+****      DATA: i_ekbe2 TYPE TABLE OF ekbe WITH HEADER LINE,
+****            w_ekbe2 LIKE ekbe,
+****            lv_cantidad LIKE ekbe-menge.
+****      SELECT * FROM ekbe INTO TABLE i_ekbe2 WHERE ebeln =
+*tab-contrato AND ebelp = tab-posicion AND bewtp = 'E'.
+****      LOOP AT i_ekbe2 WHERE bwart = '101'.
+****        CLEAR lv_cantidad.
+****        LOOP AT i_ekbe2 INTO w_ekbe2 WHERE xblnr = i_ekbe2-xblnr AND
+*bwart = '102'.
+****          lv_cantidad = lv_cantidad + w_ekbe2-menge.
+****        ENDLOOP.
+****        IF lv_cantidad = i_ekbe2-menge.
+****          DELETE i_ekbe2.
+****        ENDIF.
+***** Solo tenemos en cuenta los movimientos 101 si no tienen 102 o si
+*tienen 102 pero la cantidad del 101 es superior a la del 102
+****        IF i_ekbe2-menge < lv_cantidad.
+****          DELETE i_ekbe2.
+****        ENDIF.
+****      ENDLOOP.
+****      SORT i_ekbe2 by budat DESCENDING.
+****
+****      LOOP AT i_ekbe2.
+****        tab-bedat = i_ekbe-budat.
+****        CLEAR: w_ekes, w_eket, lv_cant.
+***** En el campo referencia de la EKES van a tener siempre para CBA la
+*fecha, de este modo podemos hacer el link
+****        SELECT SINGLE * FROM eket INTO w_eket WHERE ebeln =
+*i_ekbe2-ebeln AND ebelp = i_ekbe2-ebelp AND eindt = tab-fech.
+****        CONCATENATE tab-fech+6(2) tab-fech+4(2) tab-fech+0(4) INTO
+*lv_eindt.
+****        SELECT * FROM ekes INTO TABLE i_ekes WHERE ebeln =
+*i_ekbe2-ebeln AND ebelp = i_ekbe2-ebelp AND xblnr = lv_eindt.
+****          IF sy-subrc = 0.
+****            LOOP AT i_ekes.
+****              lv_cant = lv_cant + i_ekes-menge.
+****              tab-eindt = i_ekes-eindt.
+****              tab-erdat = i_ekes-erdat.
+****              tab-pedi = w_eket-menge.
+****              tab-menge = i_ekes-menge.
+****              IF tab-pedi = lv_cant.
+****                tab-confirmado = 'X'.
+****              ELSE.
+****                tab-confirmado = ''.
+****              ENDIF.
+****              tab-pdt = tab-pedi - lv_cant.
+****
+****              tab-budat = i_ekbe2-budat.
+***** Recupero el Mail
+****              SELECT SINGLE * FROM lfa1 INTO w_lfa1 WHERE lifnr =
+*tab-prov.
+****              SELECT SINGLE smtp_addr FROM adr6 INTO tab-mail WHERE
+*addrnumber = w_lfa1-adrnr.
+****              tab-stras = w_lfa1-stras.
+****              tab-pstlz = w_lfa1-pstlz.
+****              tab-ort01 = w_lfa1-ort01.
+****              tab-land1 = w_lfa1-land1.
+****              IF tab-entr = ''.
+****                tab-budat = '00000000'.
+****              ENDIF.
+****              IF tab-eindt NE '00000000' AND tab-eindt NE '' AND
+*tab-budat NE '' AND tab-budat NE '00000000'.
+****                tab-diferencia = tab-budat - tab-eindt.
+****              ELSEIF tab-budat NE '' AND tab-budat NE '00000000'.
+****                tab-diferencia = tab-budat - tab-fech.
+****              ENDIF.
+*****DIFERENCIA
+****              ADD 1 TO lv_indice.
+****              tab-indice = lv_indice.
+****              MOVE-CORRESPONDING tab TO tabx.
+****
+****              APPEND tabx.
+****              CLEAR tabx.
+****            ENDLOOP.
+****          ELSE.
+****            tab-bedat = w_eket-bedat.
+****            tab-pedi = w_eket-menge.
+****            tab-confirmado = ''.
+****            tab-pdt = tab-pedi.
+****
+****            tab-budat = i_ekbe2-budat.
+***** Recupero el Mail
+****            SELECT SINGLE * from lfa1 INTO w_lfa1 WHERE lifnr =
+*tab-prov.
+****            SELECT SINGLE smtp_addr FROM adr6 INTO tab-mail WHERE
+*addrnumber = w_lfa1-adrnr.
+****            tab-stras = w_lfa1-stras.
+****            tab-pstlz = w_lfa1-pstlz.
+****            tab-ort01 = w_lfa1-ort01.
+****            tab-land1 = w_lfa1-land1.
+****            IF tab-entr = ''.
+****              tab-budat = '00000000'.
+****            ENDIF.
+****            IF tab-eindt NE '00000000' AND tab-eindt NE '' AND
+*tab-budat NE ''.
+****              tab-diferencia = tab-budat - tab-eindt.
+****            ELSEIF tab-budat NE '' AND tab-budat NE '00000000'.
+****              tab-diferencia = tab-budat - tab-fech.
+****            ENDIF.
+*****DIFERENCIA
+****            ADD 1 TO lv_indice.
+****            tab-indice = lv_indice.
+****            MOVE-CORRESPONDING tab TO tabx.
+****
+****            APPEND tabx.
+****            CLEAR tabx.
+****          ENDIF.
+****        ENDLOOP.
+*****      ENDLOOP.
+****      ENDLOOP.
+****
+****      REFRESH tab.
+****
+****      LOOP AT tabx WHERE confirmado = 'X'.
+****        lv_indice2 = 0.
+****        LOOP AT tabx WHERE prov = tabx-prov AND mate = tabx-mate AND
+*fech = tabx-fech AND nivel = tabx-nivel AND bismt = tabx-bismt.
+****          tabx-confirmado = 'X'.
+****          ADD 1 TO lv_indice2.
+****          IF lv_indice2 > 1.
+****            CLEAR: tabx-prov, tabx-nombre, tabx-mate,  tabx-fech,
+*tabx-nivel, tabx-pedi, tabx-entr, tabx-dife, tabx-maktx, tabx-medi,
+*tabx-contrato, tabx-posicion,
+****                   tabx-porcen, tabx-labst, tabx-dispo, tabx-idnlf,
+*tabx-bismt, tabx-bednr, tabx-vemng, tabx-status, tabx-estkz,
+*tabx-sta_mmsta.
+****          ENDIF.
+****          MODIFY tabx.
+****        ENDLOOP.
+****      ENDLOOP.
+****      SORT tabx BY indice ASCENDING.
+****      tab[] = tabx[].
+  ENDIF.
+* FIN SDR 1261 05.12.2013
+*-----------------------------------------------------------------------
+END-OF-SELECTION.
+*-----------------------------------------------------------------------
+
+  IF normal <> ' '.
+    IF orden = ' '.
+      SORT tab BY prov mate fech.
+*
+      sw = 0.
+      proant = '999999'.
+      refant = '999999'.
+      matant = 'Z'.
+      LOOP AT tab.
+        SELECT SINGLE *  FROM makt WHERE matnr = tab-mate
+                AND spras = sy-langu.
+
+        IF tab-prov <> proant.
+*
+          SELECT SINGLE * FROM lfa1 WHERE lifnr = tab-prov.
+          IF sy-subrc <> 0.
+            SELECT SINGLE * FROM t001w WHERE werks = tab-prov.
+            lfa1-name1 = t001w-name1.
+          ENDIF.
+*DIRECCION
+          SELECT SINGLE * FROM ekko WHERE ebeln = tab-contrato.
+          IF ekko-adrnr = space.
+            ekko-adrnr = lfa1-adrnr.
+          ENDIF.
+          selection-addrnumber = ekko-adrnr.
+          CLEAR result.
+
+          CALL FUNCTION 'ADDR_GET'
+            EXPORTING
+              address_selection = selection
+            IMPORTING
+              address_value     = result
+            EXCEPTIONS
+              parameter_error   = 1.
+
+
+          lfa1-name1 = result-name1.
+
+          PERFORM linea_detalle.
+***       MOD DE JPM PARA IMPRIMIR ULTIMOS ALBARANES
+          PERFORM linea_detalle_alb.
+***       FIN MOD
+          proant = tab-prov.
+          refant = tab-mate.
+          matant = tab-maktx.
+        ELSE.
+*         Para material ref.
+          IF NOT tab-mate IS INITIAL.
+            IF tab-mate <> refant.
+              PERFORM linea_detalle2.
+***           MOD DE JPM PARA IMPRIMIR ULTIMOS ALBARANES
+              PERFORM linea_detalle_alb.
+***           FIN MOD
+              refant = tab-mate.
+            ELSE.
+            ENDIF.
+*          Material no ref.
+          ELSE.
+            IF tab-maktx <> matant.
+              PERFORM linea_detalle2.
+***           MOD DE JPM PARA IMPRIMIR ULTIMOS ALBARANES
+              PERFORM linea_detalle_alb.
+***           FIN MOD
+              matant = tab-maktx.
+            ENDIF.
+          ENDIF.
+        ENDIF.
+        PERFORM linea_detalle3.
+        sw = 1.
+        AT END OF mate.
+          SUM.
+          PERFORM linea_detalle4.
+        ENDAT.
+      ENDLOOP.
+    ELSE.
+      SORT tab BY nombre mate fech.
+      nomant = '999999'.
+      refant = '999999'.
+      LOOP AT tab.
+        SELECT SINGLE *  FROM makt WHERE matnr = tab-mate
+                AND spras = sy-langu.
+        IF tab-nombre <> nomant.
+*
+          lfa1-name1 = tab-nombre.
+          PERFORM linea_detalle.
+***       MOD DE JPM PARA IMPRIMIR ULTIMOS ALBARANES
+          PERFORM linea_detalle_alb.
+***       FIN MOD
+          nomant = tab-nombre.
+          refant = tab-mate.
+        ELSE.
+          IF tab-mate <> refant.
+            PERFORM linea_detalle2.
+***         MOD DE JPM PARA IMPRIMIR ULTIMOS ALBARANES
+            PERFORM linea_detalle_alb.
+***         FIN MOD
+            refant = tab-mate.
+          ELSE.
+          ENDIF.
+        ENDIF.
+        PERFORM linea_detalle3.
+        sw = 1.
+        AT END OF mate.
+          SUM.
+          PERFORM linea_detalle4.
+        ENDAT.
+      ENDLOOP.
+    ENDIF.
+  ELSE.
+* ABG Inc 351683 19.05.2015
+* Modificacicón para meter el último albaran
+    PERFORM meter_ultimo_albaran.
+* Fin Inc 351683
+*INI - FA INC0387009 05.2021
+    IF fdisp IS NOT INITIAL.
+*    DELETE tab WHERE fecha_disp NOT IN fdisp.
+      DELETE tab WHERE fecha_DISP NOT IN fdisp.
+    ENDIF.
+*FIN - FA INC0387009 05.2021
+*formato alv
+    PERFORM foralv.
+  ENDIF.
+*perform linea_detallef.
+*----------------------------------------------------------------------*
+* FORM  LINEA_DETALLES
+*----------------------------------------------------------------------*
+FORM linea_detalle.
+  IF hoja = 'X'.
+    NEW-PAGE.
+  ENDIF.
+
+  FORMAT RESET.
+  FORMAT COLOR COL_HEADING.
+
+  WRITE: /1 tab-prov,
+  9(27) lfa1-name1
+  , 39 tab-mate.
+  IF tab-maktx IS INITIAL.
+    WRITE: 53 makt-maktx. "28.11.2014PS3131024
+  ELSE.
+    WRITE: 53 tab-maktx. "28.11.2014PS3131024
+  ENDIF.
+
+  WRITE: 94 tab-medi
+  , 97 tab-contrato
+  , 108 tab-labst
+  , 130 tab-sta_mmsta
+  .
+  FORMAT RESET.
+ENDFORM.                    "LINEA_DETALLE
+*----------------------------------------------------------------------*
+* FORM  LINEA_DETALLE_ALB
+*----------------------------------------------------------------------*
+FORM linea_detalle_alb.
+  DATA: d_first.
+  CLEAR d_first.
+  FORMAT RESET.
+*  FORMAT COLOR COL_HEADING.
+  FORMAT COLOR 5.
+
+  LOOP AT i_last_albaranes WHERE matnr = tab-mate
+                           AND contrato = tab-contrato
+                           AND posicion = tab-posicion.
+    IF d_first IS INITIAL.
+      WRITE: /30 TEXT-901, 55 i_last_albaranes-albaran,
+           70  i_last_albaranes-fecha, 82(13) i_last_albaranes-cantidad.
+    ELSE.
+      WRITE: /55 i_last_albaranes-albaran,
+           70  i_last_albaranes-fecha, 82(13) i_last_albaranes-cantidad.
+    ENDIF.
+    d_first = 'X'.
+  ENDLOOP.
+  FORMAT RESET.
+ENDFORM.                    "LINEA_DETALLE_ALB
+
+
+
+
+
+*-------------------
+FORM linea_detalle2.
+  FORMAT RESET.
+  FORMAT COLOR COL_HEADING.
+  WRITE :/.
+  WRITE: /39 tab-mate.
+  IF tab-maktx IS INITIAL.
+    WRITE: 53 makt-maktx. "28.11.2014PS323102
+  ELSE.
+    WRITE: 53 tab-maktx. "28.11.2014PS323102
+  ENDIF.
+
+  WRITE: 94 tab-medi.
+*Mod Javi Arce. Ene 02 - Mostrar contrato
+  WRITE: 97 tab-contrato.
+*En Mod Javi Arce.
+*MOD JCRF LINEA PARA SROCK
+  WRITE: 108 tab-labst.
+  WRITE: 130 tab-sta_mmsta.
+*END MOD
+  FORMAT RESET.
+ENDFORM.                    "LINEA_DETALLE2
+*
+FORM linea_detallef.
+  FORMAT RESET.
+*
+  IF totdif <> 0.
+    IF totdif > 0.
+      WRITE: /80(15) totdif COLOR COL_TOTAL .
+    ELSE.
+      WRITE: /80(15) totdif COLOR COL_NEGATIVE .
+    ENDIF.
+  ENDIF.
+  totdif = 0.
+  FORMAT RESET.
+ENDFORM.                    "LINEA_DETALLEF
+*-------------------
+FORM linea_detalle3.
+  FORMAT COLOR COL_BACKGROUND .
+  WRITE: /40 tab-fech, 51 tab-nivel, 55(10) tab-pedi,
+                       70(10) tab-entr, 82(13) tab-dife  DECIMALS 3.
+  FORMAT RESET.
+ENDFORM.                    "LINEA_DETALLE3
+*---------------------------------------------------------------------*
+*       FORM LINEA_DETALLE4                                           *
+*---------------------------------------------------------------------*
+*       ........                                                      *
+*---------------------------------------------------------------------*
+FORM linea_detalle4.
+  FORMAT COLOR COL_BACKGROUND  INTENSIFIED ON.
+  tab-dife =  tab-entr - tab-pedi.
+  IF tab-dife > 0.
+    WRITE: /52(13) tab-pedi, 67(13) tab-entr.
+    WRITE: 80(15) tab-dife COLOR COL_TOTAL .
+  ELSE.
+    WRITE: /52(13) tab-pedi, 67(13) tab-entr.
+    WRITE: 80(15) tab-dife COLOR COL_NEGATIVE .
+  ENDIF.
+  FORMAT RESET.
+ENDFORM.                    "LINEA_DETALLE4
+*
+TOP-OF-PAGE.
+  FORMAT COLOR COL_HEADING.
+  WRITE: /1 TEXT-009, 27 TEXT-023, 34 sy-datum, 60 TEXT-024, 75 sy-pagno
+  .
+  WRITE: /1 TEXT-007,10 centro , 15 TEXT-008, 27 fecha-low, 40
+  fecha-high.
+  WRITE: /1 TEXT-010, 15 t024d-dsnam, 40 plani.
+  WRITE: /1 TEXT-001,9 TEXT-002, 40 TEXT-003, 55 TEXT-004, 70 TEXT-005,
+   85 TEXT-006, 96 TEXT-011,
+   110 TEXT-051, 127 TEXT-053.
+  ULINE.
+  WRITE: /.
+  FORMAT RESET.
+*&---------------------------------------------------------------------*
+*&      Form  foralv
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM foralv.
+* CVVECC60 -ALICIA NICOLAS 26/03/2007
+* Modificacion:
+* SELECT * FROM dd03l WHERE tabname EQ 'ZMMPUP'.
+  SELECT * FROM dd03l WHERE tabname EQ 'ZMMPUP' ORDER BY position.
+* FIN CVVECC60 -ALICIA NICOLAS 26/03/2007
+    MOVE 'ZMMPUP' TO  selecc-tabla.
+    MOVE 'X' TO selecc-marca.
+    MOVE dd03l-fieldname TO selecc-campo.
+    MOVE dd03l-rollname  TO selecc-rolln.
+    APPEND selecc.
+  ENDSELECT.
+
+  is_u_layout-box_fieldname     = 'XSELP'.
+  is_u_layout-zebra             = 'X'.
+  is_u_layout-group_change_edit = 'X'.
+  is_u_layout-colwidth_optimize = 'X'.
+
+
+  MOVE 'COLOR' TO is_u_layout-coltab_fieldname.
+
+  s_grid_settings-coll_end_l = 'X'.
+  s_grid_settings-edt_cll_cb = 'X'.
+
+  LOOP AT selecc.
+    IF selecc-marca = 'X'.
+      PERFORM campo_st USING selecc-campo selecc-tabla .
+    ENDIF.
+  ENDLOOP.
+
+* SDR 1261 05.12.2013
+  IF conf EQ ''.
+*Si no está marcado el flag Programa/Confirmada borro del layout los
+*campos especificos
+    DELETE ct_fieldcat
+    WHERE fieldname = 'BEDAT'
+      OR fieldname = 'EINDT'
+      OR fieldname = 'ERDAT'
+      OR fieldname = 'MENGE'
+      OR fieldname = 'CONFIRMADO'
+      OR fieldname = 'PDT'
+      OR fieldname = 'INDICE'
+      OR fieldname = 'LREK'.
+  ELSEIF rec EQ ''.
+    DELETE ct_fieldcat
+    WHERE fieldname = 'STRAS'
+      OR fieldname = 'PSTLZ'
+      OR fieldname = 'ORT01'
+      OR fieldname = 'LAND1'
+      OR fieldname = 'DIFERENCIA'
+      OR fieldname = 'LREK'.
+  ELSE.
+*    DELETE ct_fieldcat WHERE fieldname = 'INDICE'.
+  ENDIF.
+*SDR 1261 05.12.2013
+
+*CARGA DE CAMPOS
+  LOOP AT tab.
+    d_lin = sy-tabix.
+    REFRESH tab-color.
+    CLEAR ls_specialcol.
+    IF tab-pedi > tab-bednr AND tab-bednr <> 0.
+      c_color = 6.
+    ELSE.
+      c_color = 2.
+
+    ENDIF.
+
+    ls_specialcol-fieldname = 'BEDNR'.
+    ls_specialcol-color-col = c_color.
+    APPEND ls_specialcol TO tab-color.
+    MODIFY tab INDEX d_lin.
+  ENDLOOP.
+  CASE p_lrek.
+    WHEN abap_false.
+
+      ASSIGN tab[] TO <tab>.
+
+* Llamada a la función
+*07/06/2022 INC0563320 - AD PROCESO EN FONDO FIN
+      IF sy-batch IS INITIAL.
+        CALL FUNCTION 'REUSE_ALV_GRID_DISPLAY'
+          EXPORTING
+*           I_INTERFACE_CHECK        = ' '
+*           I_BYPASSING_BUFFER       = 'X'
+*           I_BUFFER_ACTIVE          = 'X'
+            i_callback_program       = 'ZMMPUPEN'
+            i_callback_pf_status_set = 'STATUS'
+            i_callback_user_command  = 'DETALLES'
+*           I_CALLBACK_TOP_OF_PAGE   = ' '
+*           I_CALLBACK_HTML_TOP_OF_PAGE       = ' '
+*           I_CALLBACK_HTML_END_OF_LIST       = ' '
+            i_structure_name         = 'ZMMPUP'
+*           I_BACKGROUND_ID          = ' '
+            i_grid_title             = sy-title
+            i_grid_settings          = s_grid_settings
+            is_layout                = is_u_layout
+            it_fieldcat              = ct_fieldcat
+*           IT_EXCLUDING             =
+*           IT_SPECIAL_GROUPS        =
+*           IT_SORT                  = CT_SORT[]
+*           IT_FILTER                =
+*           IS_SEL_HIDE              =
+            i_default                = 'X'
+            i_save                   = 'A'
+            is_variant               = l_variant
+*           IT_EVENTS                =
+*           IT_EVENT_EXIT            =
+*           IS_PRINT                 =
+*           IS_REPREP_ID             =
+*           I_SCREEN_START_COLUMN    = 0
+*           I_SCREEN_START_LINE      = 0
+*           I_SCREEN_END_COLUMN      = 0
+*           I_SCREEN_END_LINE        = 0
+*           IT_ALV_GRAPHICS          =
+*           IT_ADD_FIELDCAT          =
+*           IT_HYPERLINK             =
+*   IMPORTING
+*           E_EXIT_CAUSED_BY_CALLER  =
+*           ES_EXIT_CAUSED_BY_USER   =
+          TABLES
+            t_outtab                 = tab
+          EXCEPTIONS
+            program_error            = 1
+            OTHERS                   = 2.
+        IF sy-subrc <> 0.
+* MESSAGE ID SY-MSGID TYPE SY-MSGTY NUMBER SY-MSGNO
+*         WITH SY-MSGV1 SY-MSGV2 SY-MSGV3 SY-MSGV4.
+        ENDIF.
+      ELSE.
+        CALL FUNCTION 'REUSE_ALV_LIST_DISPLAY'
+          EXPORTING
+*           I_INTERFACE_CHECK        = ' '
+*           I_BYPASSING_BUFFER       =
+*           I_BUFFER_ACTIVE          = ' '
+            i_callback_program       = 'ZMMPUPEN'
+            i_callback_pf_status_set = 'STATUS'
+            i_callback_user_command  = 'DETALLES'
+            i_structure_name         = 'ZMMPUP'
+            is_layout                = is_u_layout
+            it_fieldcat              = ct_fieldcat
+*           IT_EXCLUDING             =
+*           IT_SPECIAL_GROUPS        =
+*           IT_SORT                  =
+*           IT_FILTER                =
+*           IS_SEL_HIDE              =
+            i_default                = 'X'
+            i_save                   = 'A'
+            is_variant               = l_variant
+*           IT_EVENTS                =
+*           IT_EVENT_EXIT            =
+*           IS_PRINT                 =
+*           IS_REPREP_ID             =
+*           I_SCREEN_START_COLUMN    = 0
+*           I_SCREEN_START_LINE      = 0
+*           I_SCREEN_END_COLUMN      = 0
+*           I_SCREEN_END_LINE        = 0
+*           IR_SALV_LIST_ADAPTER     =
+*           IT_EXCEPT_QINFO          =
+*           I_SUPPRESS_EMPTY_DATA    = ABAP_FALSE
+*         IMPORTING
+*           E_EXIT_CAUSED_BY_CALLER  =
+*           ES_EXIT_CAUSED_BY_USER   =
+          TABLES
+            t_outtab                 = tab
+          EXCEPTIONS
+            program_error            = 1
+            OTHERS                   = 2.
+        IF sy-subrc <> 0.
+* Implement suitable error handling here
+        ENDIF.
+
+
+      ENDIF.
+*07/06/2022 INC0563320 - AD PROCESO EN FONDO FIN
+    WHEN abap_true.
+
+      EXPORT tab TO MEMORY ID 'ZPEN_TAB'.
+      EXPORT ct_fieldcat TO MEMORY ID 'ZPEN_FCAT'.
+
+      CLEAR: tab, ct_fieldcat.
+
+      IMPORT tab FROM MEMORY ID 'ZPEN_TAB'.
+      IMPORT ct_fieldcat FROM MEMORY ID 'ZPEN_FCAT'.
+
+    WHEN OTHERS.
+  ENDCASE.
+
+
+
+ENDFORM.                    " foralv
+*&---------------------------------------------------------------------*
+*&      Form  CAMPO_ST
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_SELECC_CAMPO  text
+*      -->P_SELECC_TABLA  text
+*----------------------------------------------------------------------*
+FORM campo_st USING fieldname ref_tabname.
+
+  DATA: ls_fieldcat TYPE slis_fieldcat_alv.
+
+  CLEAR ls_fieldcat.                     "Borrado cabecera
+  SELECT  SINGLE * FROM dd04t WHERE rollname EQ selecc-rolln AND
+                            ddlanguage EQ sy-langu.
+  IF sy-subrc NE 0.
+    SELECT SINGLE ddtext
+      FROM dd03t
+      INTO dd04t-ddtext
+      WHERE tabname EQ ref_tabname
+      AND fieldname EQ fieldname
+      AND ddlanguage EQ sy-langu.
+    IF sy-subrc NE 0.
+      dd04t-ddtext =  fieldname.
+    ENDIF.
+  ENDIF.
+
+  ls_fieldcat-fieldname = fieldname.
+  ls_fieldcat-ref_fieldname = fieldname.
+  ls_fieldcat-ref_tabname = ref_tabname.
+*  LS_FIELDCAT-seltext_m = Fieldname.
+  ls_fieldcat-seltext_s = ls_fieldcat-seltext_m = ls_fieldcat-seltext_l = dd04t-ddtext.
+*SERGIO
+  IF fieldname EQ 'PEDI'.
+    ls_fieldcat-ref_fieldname = 'PEDI'.
+    ls_fieldcat-qfieldname = 'MEDI'.
+    ls_fieldcat-ref_tabname = 'ZMMPUP'.
+  ENDIF.
+  IF fieldname EQ 'PORCEN'.
+    ls_fieldcat-seltext_m = '%'.
+  ENDIF.
+
+
+  IF fieldname EQ 'ENTR'.
+    IF var = ' '.
+      ls_fieldcat-ref_fieldname = 'ENTR'.
+      ls_fieldcat-qfieldname = 'MEDI'.
+      ls_fieldcat-ref_tabname = 'ZMMPUP'.
+    ELSE.
+      ls_fieldcat-decimalsfieldname = 'ENTR'.
+      ls_fieldcat-seltext_m = TEXT-050.
+      ls_fieldcat-seltext_s = TEXT-050.
+      ls_fieldcat-qfieldname = 'MEDI'.
+      ls_fieldcat-decimalstabname  = 'ZMMPUP'.
+
+    ENDIF.
+  ENDIF.
+
+  IF fieldname EQ 'DIFE'.
+    IF var = ' '.
+      ls_fieldcat-ref_fieldname = 'DIFE'.
+      ls_fieldcat-qfieldname = 'MEDI'.
+      ls_fieldcat-ref_tabname = 'ZMMPUP'.
+    ELSE.
+      ls_fieldcat-seltext_m = 'Dif'.
+
+    ENDIF.
+  ENDIF.
+
+  IF fieldname EQ 'FECH'.
+    ls_fieldcat-no_sum = 'X'.
+  ENDIF.
+
+  IF fieldname EQ 'CONTRATO'
+  OR fieldname EQ 'MATE'.
+    ls_fieldcat-hotspot = abap_true.
+  ENDIF.
+
+  APPEND ls_fieldcat TO ct_fieldcat.
+  CLEAR ls_fieldcat.
+
+ENDFORM.                    " CAMPO_ST
+*---------------------------------------------------------------------*
+*       FORM STATUS                                                   *
+*---------------------------------------------------------------------*
+*       ........                                                      *
+*---------------------------------------------------------------------*
+*  -->  FTIP_EXCL                                                     *
+*---------------------------------------------------------------------*
+FORM status USING ftip_excl TYPE kkblo_t_extab .
+*  CASE p_lrek.
+*    WHEN abap_false.
+  SET PF-STATUS 'STANDARD_FULLSCREEN'.
+*    WHEN abap_true.
+*      SET PF-STATUS 'ZSTANDARD'.
+*  ENDCASE.
+ENDFORM.                    "STATUS
+
+*---------------------------------------------------------------------*
+*detalles
+*---------------------------------------------------------------------*
+
+FORM detalles USING r_ucomm LIKE sy-ucomm
+                    rs_selfield TYPE slis_selfield.
+
+  RANGES: fec FOR sy-datum.
+  DATA: inicio  TYPE d,
+        fin     TYPE d,
+        year(4) TYPE n,
+        mes(3)  TYPE n.
+  FIELD-SYMBOLS: <line> LIKE LINE OF <tab>.
+
+
+
+  LOOP AT <tab> ASSIGNING <line> WHERE xselp = 'X'.
+*  LOOP AT tab WHERE xselp = 'X'.
+*  READ TABLE TAB INDEX RS_SELFIELD-TABINDEX.
+*  IF SY-SUBRC = 0.
+
+    CASE r_ucomm.
+* --------- Generar orden de entrega PE ------------*
+      WHEN 'ORDEN'.
+        PERFORM bdc_dynpro      USING 'SAPMM06E' '0205'.
+        PERFORM bdc_field       USING 'BDC_CURSOR'
+                                      'RM06E-EVRTN'.
+        PERFORM bdc_field       USING 'BDC_OKCODE'
+                                      '/00'.
+        PERFORM bdc_field       USING 'RM06E-EVRTN'
+                                     <line>-contrato.
+        PERFORM bdc_dynpro      USING 'SAPMM06E' '0222'.
+        PERFORM bdc_field       USING 'BDC_CURSOR'
+                                      'RM06E-EBELP'.
+        PERFORM bdc_field       USING 'BDC_OKCODE'
+                                      '/00'.
+        PERFORM bdc_field       USING 'RM06E-EBELP'
+                                     <line>-posicion.
+        PERFORM bdc_dynpro      USING 'SAPMM06E' '0222'.
+        PERFORM bdc_field       USING 'BDC_CURSOR'
+                                      'RM06E-EVRTP(01)'.
+        PERFORM bdc_field       USING 'BDC_OKCODE'
+                                      '=FI'.
+        PERFORM bdc_field       USING 'RM06E-EBELP'
+                                     <line>-posicion.
+        PERFORM bdc_field       USING 'RM06E-TCSELFLAG(01)'
+                                      'X'.
+        PERFORM bdc_dynpro      USING 'SAPMM06E' '0222'.
+        PERFORM bdc_field       USING 'BDC_CURSOR'
+                                      'RM06E-EVRTP(01)'.
+        PERFORM bdc_field       USING 'BDC_OKCODE'
+                                      '=BU'.
+        options-dismode  = 'N'.
+        options-updmode  = 'S'.
+        options-cattmode = 'A'.
+        options-defsize  = 'X'.
+        options-racommit = 'X'.
+        options-nobinpt  = ' '.
+
+*       CVECC60: Inicio modif. (ESGAIE045 08.03.2007)
+        CALL TRANSACTION 'ME38' USING bdcdata "AND SKIP FIRST SCREEN
+                  OPTIONS FROM options.
+*       CVECC60: Inicio modif. (ESGAIE045 08.03.2007)
+
+        REFRESH bdcdata.
+
+*--------------------- Modif. repartos ME38 ------------*
+      WHEN 'CHANGE'.
+        SELECT SINGLE * FROM ekko WHERE ebeln = <line>-contrato.
+        IF ekko-bstyp = 'L'.
+          PERFORM bdc_dynpro      USING 'SAPMM06E' '0205'.
+          PERFORM bdc_field       USING 'BDC_CURSOR'
+                                        'RM06E-EVRTN'.
+          PERFORM bdc_field       USING 'BDC_OKCODE'
+                                        '/00'.
+          PERFORM bdc_field       USING 'RM06E-EVRTN'
+                                       <line>-contrato.
+          PERFORM bdc_dynpro      USING 'SAPMM06E' '0222'.
+          PERFORM bdc_field       USING 'BDC_CURSOR'
+                                        'RM06E-EBELP'.
+          PERFORM bdc_field       USING 'BDC_OKCODE'
+                                        '/00'.
+          PERFORM bdc_field       USING 'RM06E-EBELP'
+                                       <line>-posicion.
+          PERFORM bdc_dynpro      USING 'SAPMM06E' '0222'.
+          PERFORM bdc_field       USING 'BDC_CURSOR'
+                                        'RM06E-EVRTP(01)'.
+          PERFORM bdc_field       USING 'BDC_OKCODE'
+                                        '=ET'.
+          PERFORM bdc_field       USING 'RM06E-EBELP'
+                                       <line>-posicion.
+          PERFORM bdc_field       USING 'RM06E-TCSELFLAG(01)'
+                                        'X'.
+          PERFORM bdc_dynpro      USING 'SAPMM06E' '1117'.
+*perform bdc_field       using 'BDC_OKCODE'
+*                              '/EEN'.
+          PERFORM bdc_field       USING 'BDC_CURSOR'
+                                        'RM06E-ETNR1'.
+          options-dismode  = 'E'.
+          options-updmode  = 'S'.
+          options-cattmode = 'A'.
+          "options-defsize  = 'X'.
+          options-defsize  = ''.
+          options-racommit = 'X'.
+          options-nobinpt  = ' '.
+
+*         CVECC60: Inicio modif. (ESGAIE045 08.03.2007)
+          CALL TRANSACTION 'ME38' USING bdcdata "AND SKIP FIRST SCREEN
+                        OPTIONS FROM options.
+*         CVECC60: Inicio modif. (ESGAIE045 08.03.2007)
+          REFRESH bdcdata.
+
+* Accedemos al histórico del pedido para el material seleccionado.
+        ELSE.
+          IF ekko-bstyp = 'F'.
+
+            CALL FUNCTION 'ME_DISPLAY_PURCHASE_DOCUMENT'
+              EXPORTING
+                i_ebeln      = <line>-contrato
+                i_enjoy      = 'X'
+              EXCEPTIONS
+                not_found    = 1
+                no_authority = 2
+                invalid_call = 3
+                OTHERS       = 4.
+
+          ENDIF.
+        ENDIF.
+      WHEN 'HISTO'.
+
+***********
+        SUBMIT rm06ehbe AND RETURN
+                 WITH s_ebeln = <line>-contrato
+                 WITH s_ebelp = <line>-posicion
+                 WITH lesen    = 'Y'.
+
+***********
+
+*        PERFORM BDC_DYNPRO      USING 'SAPMM06E' '0205'.
+*        PERFORM BDC_FIELD       USING 'BDC_CURSOR'
+*                                      'RM06E-EVRTN'.
+*        PERFORM BDC_FIELD       USING 'BDC_OKCODE'
+*                                      '/00'.
+*        PERFORM BDC_FIELD       USING 'RM06E-EVRTN'
+*                                     <line>-CONTRATO.
+*        PERFORM BDC_DYNPRO      USING 'SAPMM06E' '0222'.
+*       PERFORM BDC_FIELD       USING 'BDC_CURSOR'
+*                                      'RM06E-EBELP'.
+*        PERFORM BDC_FIELD       USING 'BDC_OKCODE'
+*                                      '/00'.
+*        PERFORM BDC_FIELD       USING 'RM06E-EBELP'
+*                                     <line>-POSICION.
+*        PERFORM BDC_DYNPRO      USING 'SAPMM06E' '0222'.
+*        PERFORM BDC_FIELD       USING 'BDC_CURSOR'
+*                                      'RM06E-EVRTP(01)'.
+*        PERFORM BDC_FIELD       USING 'BDC_OKCODE'
+*                                      '=AH'.
+*        PERFORM BDC_FIELD       USING 'RM06E-EBELP'
+*                                     <line>-POSICION.
+*        PERFORM BDC_FIELD       USING 'RM06E-TCSELFLAG(01)'
+*                                      'X'.
+*        PERFORM BDC_DYNPRO      USING 'SAPMM06E' '1117'.
+*        PERFORM BDC_FIELD       USING 'BDC_CURSOR'
+*                                      'RM06E-ETNR1'.
+*        OPTIONS-DISMODE  = 'E'.
+*        OPTIONS-UPDMODE  = 'S'.
+*        OPTIONS-CATTMODE = 'A'.
+*        OPTIONS-DEFSIZE  = ' '.
+*        OPTIONS-RACOMMIT = 'X'.
+*        OPTIONS-NOBINPT  = ' '.
+
+
+*        CALL TRANSACTION 'ME39' USING BDCDATA AND SKIP FIRST SCREEN
+*                      OPTIONS FROM OPTIONS.
+*        REFRESH BDCDATA. CLEAR BDCDATA.
+
+*---------------------- Resumen de movimientos.-----------------*
+      WHEN 'MOVE'.
+
+        CLEAR: fec, inicio, fin, year.
+
+        MOVE:<line>-fech(4) TO year,
+             <line>-fech+4(2) TO mes,
+             <line>-fech(6) TO inicio(6),
+              '01'        TO inicio+6(2).
+
+
+        CALL FUNCTION 'LAST_DAY_IN_PERIOD_GET'
+          EXPORTING
+            i_gjahr        = year
+            i_periv        = 'K3'
+            i_poper        = mes
+          IMPORTING
+            e_date         = fin
+          EXCEPTIONS
+            input_false    = 1
+            t009_notfound  = 2
+            t009b_notfound = 3
+            OTHERS         = 4.
+        CLEAR fec.
+        REFRESH fec.
+        fec-low = inicio.
+        fec-high = fin.
+        APPEND fec.
+
+
+        SUBMIT rm07docs WITH matnr = <line>-mate
+                              WITH werks IN centro
+                              WITH charg = space
+                              WITH sobkz = space
+                              WITH budat IN fec
+                              WITH mjahr = year
+                              AND RETURN.
+
+*---------- Stocks centro días de stock ZME00 -------------*
+      WHEN 'STOCK'.
+
+        CLEAR: year, mes.
+        MOVE:<line>-fech(4) TO year,
+               <line>-fech+4(2) TO mes.
+
+        SUBMIT zm07mkon WITH werks IN centro
+                        WITH matnr EQ <line>-mate
+                        WITH p_mes EQ mes
+                        WITH p_ano EQ year
+                        WITH sobkz_a EQ 'X'
+                        WITH sobkz_w EQ 'X'
+                        WITH sobkz_v EQ 'X'
+*                       WITH ALV_DEF EQ '/DEFAULT'
+                                              AND RETURN.
+* -------------- Llamamos a la MD04 -----------------*
+      WHEN 'MRPD'.
+        PERFORM bdc_dynpro      USING 'SAPMM61R' '0300'.
+        PERFORM bdc_field       USING 'BDC_OKCODE'
+                                      '=ENTR'.
+        PERFORM bdc_field       USING 'BDC_CURSOR'
+                                      'RM61R-MATNR'.
+        PERFORM bdc_field       USING 'RM61R-MATNR'
+                                     <line>-mate.
+        IF lines( centro ) GT 1.
+
+        ELSE.
+          PERFORM bdc_field       USING 'RM61R-WERKS'
+                                        centro.
+        ENDIF.
+        options-dismode  = 'E'.
+        options-updmode  = 'S'.
+        options-cattmode = 'A'.
+        options-defsize  = ' '.
+        options-racommit = 'X'.
+        options-nobinpt  = ' '.
+
+*       CVECC60: Inicio modif. (ESGAIE045 08.03.2007)
+        CALL TRANSACTION 'MD04' USING bdcdata "AND SKIP FIRST SCREEN
+                                OPTIONS FROM options.
+*       CVECC60: Inicio modif. (ESGAIE045 08.03.2007)
+
+        REFRESH bdcdata. CLEAR bdcdata.
+      WHEN 'ENVA'.
+*  ENVÍO DE AVISO AL PROVEEDOR
+*        IF <line>-avis_0003 EQ abap_true.
+*          <line>-message = '3 avisos ya enviados.'(016).
+*        ELSE.
+        IF <line>-avis_date = sy-datlo.
+          <line>-message = 'Aviso ya enviado hoy'(017).
+        ELSE.
+          PERFORM f_send_notice CHANGING <line>. "tab.
+        ENDIF.
+*        MODIFY tab.
+        rs_selfield-refresh = 'X'.
+      WHEN 'ZQM'.
+        SUBMIT zdhs_zplaw
+        WITH s_werks IN centro
+        AND RETURN.
+      WHEN 'LOABR'.
+        AUTHORITY-CHECK OBJECT 'S_TCODE'
+                            ID 'TCD'
+                         FIELD 'ZLREKABR'.
+        IF sy-subrc NE 0.
+          MESSAGE e000(fb) WITH TEXT-m06.
+        ENDIF.
+
+        LEAVE TO TRANSACTION 'ZLREKABR'.
+      WHEN OTHERS.
+    ENDCASE.
+*  ENDIF.
+  ENDLOOP.
+
+**********
+  IF r_ucomm EQ '&IC1'.
+    READ TABLE tab INDEX rs_selfield-tabindex.
+    CASE rs_selfield-fieldname.
+      WHEN 'MATE'.
+        SET PARAMETER ID 'MAT' FIELD tab-mate .
+        IF lines( centro ) GT 1.
+
+        ELSE.
+          SET PARAMETER ID 'VKO' FIELD centro .
+        ENDIF.
+        SET PARAMETER ID 'MXX' FIELD 'E' .
+        CALL TRANSACTION 'MM03' AND SKIP FIRST SCREEN .
+      WHEN 'CONTRATO'.
+        CASE tab-bstyp.
+          WHEN 'L'.
+            SET PARAMETER ID 'SAG' FIELD tab-contrato.
+            CALL TRANSACTION 'ME33L' AND SKIP FIRST SCREEN.
+          WHEN 'F'.
+            SET PARAMETER ID 'BES' FIELD tab-contrato.
+            CALL TRANSACTION 'ME23N' AND SKIP FIRST SCREEN.
+          WHEN 'A'.
+            SET PARAMETER ID 'ANF' FIELD tab-contrato.
+            CALL TRANSACTION 'ME43' AND SKIP FIRST SCREEN.
+          WHEN 'K'.
+            SET PARAMETER ID 'CTR' FIELD tab-contrato.
+            CALL TRANSACTION 'ME33K'AND SKIP FIRST SCREEN.
+          WHEN OTHERS.
+
+
+
+        ENDCASE.
+      WHEN OTHERS.
+    ENDCASE.
+  ELSEIF r_ucomm EQ 'ZQM'.
+    SUBMIT zdhs_zplaw
+    WITH s_werks IN centro
+    AND RETURN.
+  ELSEIF r_ucomm EQ 'LOABR'.
+    AUTHORITY-CHECK OBJECT 'S_TCODE'
+                        ID 'TCD'
+                     FIELD 'ZLREKABR'.
+    IF sy-subrc NE 0.
+      MESSAGE e000(fb) WITH TEXT-m06.
+    ENDIF.
+
+    LEAVE TO TRANSACTION 'ZLREKABR'.
+  ENDIF.
+
+ENDFORM.                    "DETALLES
+*---------------------------------------------------------------------*
+*  -->  PROGRAM                                                       *
+*  -->  DYNPRO                                                        *
+*---------------------------------------------------------------------*
+FORM bdc_dynpro USING program dynpro.
+  CLEAR bdcdata.
+  bdcdata-program  = program.
+  bdcdata-dynpro   = dynpro.
+  bdcdata-dynbegin = 'X'.
+  APPEND bdcdata.
+ENDFORM.                    "BDC_DYNPRO
+
+*----------------------------------------------------------------------*
+*        Insert field                                                  *
+*----------------------------------------------------------------------*
+FORM bdc_field USING fnam fval.
+  IF fval <> nodata.
+    CLEAR bdcdata.
+    bdcdata-fnam = fnam.
+    bdcdata-fval = fval.
+    APPEND bdcdata.
+  ENDIF.
+ENDFORM.                    "BDC_FIELD
+*&---------------------------------------------------------------------*
+*&      Form  RESTAASN
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM restaasn .
+*busdamos todos  los asn pendientes de contabilizar
+  SELECT * FROM tvswz WHERE werks IN centro.
+*  IF sy-subrc = 0.
+    SELECT *
+      FROM shp_idx_gdrc INTO TABLE tasn
+      WHERE vstel = tvswz-vstel
+        AND lifnr IN provee
+        AND lfdat IN fecha.
+    IF tasn[] IS NOT INITIAL.
+      SELECT *
+        FROM lips APPENDING TABLE i_lips
+        FOR ALL ENTRIES IN tasn
+        WHERE vbeln = tasn-vbeln
+          AND matnr IN matnr.
+    ENDIF.
+*  ENDIF.
+  ENDSELECT.
+  LOOP AT i_lips.
+    indice = sy-tabix.
+*quitamos aquellas que se han contabilizado manualmente
+    SELECT SINGLE *
+      FROM likp
+      WHERE vbeln = i_lips-vbeln.
+    SELECT SINGLE *
+      FROM ekbe
+      WHERE ebeln  = i_lips-vgbel
+        AND ebelp = i_lips-vgpos
+        AND xblnr = likp-lifex.
+    IF sy-subrc = 0.
+      DELETE i_lips INDEX indice.
+    ENDIF.
+  ENDLOOP.
+  LOOP AT i_lips.
+
+    READ TABLE tasn WITH KEY vbeln = i_lips-vbeln.
+    IF sy-subrc = 0.
+
+      READ TABLE tab
+      WITH KEY contrato = i_lips-vgbel
+               posicion = i_lips-vgpos
+               fech = tasn-lfdat.
+      IF sy-subrc = 0.
+        tab-asnmenge = i_lips-lfimg +  tab-asnmenge.
+        MODIFY tab INDEX sy-tabix.
+      ELSE.
+*si no existe a la fecha buscamos la primera cantidad pendiente
+        LOOP AT tab
+          WHERE contrato = i_lips-vgbel
+            AND posicion = i_lips-vgpos
+            AND dife <> 0.
+          tab-asnmenge = i_lips-lfimg +  tab-asnmenge .
+          MODIFY tab INDEX sy-tabix.
+          EXIT.
+        ENDLOOP.
+      ENDIF.
+    ENDIF.
+  ENDLOOP.
+
+ENDFORM.                    " RESTAASN
+*&---------------------------------------------------------------------*
+*&      Form  CAMBIO
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM cambio  USING importe LIKE ekpo-netpr
+                   waers   LIKE ekbe-waers.
+
+  DATA: BEGIN OF i_exchange_rates OCCURS 0,
+          tcurr    LIKE tcurr-tcurr,
+          date     LIKE sy-datum,
+          rate(16) TYPE p DECIMALS 4,
+          tratex   TYPE p DECIMALS 10.
+  DATA: END OF i_exchange_rates.
+
+  DATA: d_rate(16) TYPE p DECIMALS 4,
+        d_tratex   TYPE p DECIMALS 10.
+
+*CALCULAMOS EL CAMBIO A FECHA FIN DE EJERCICIO
+  READ TABLE i_exchange_rates
+    WITH KEY tcurr = waers
+             date  = sy-datum.
+  IF sy-subrc = 0.
+    d_rate = i_exchange_rates-rate.
+    d_tratex = i_exchange_rates-tratex.
+  ELSE.
+
+    CALL FUNCTION 'CONVERT_TO_LOCAL_CURRENCY'
+      EXPORTING
+        date             = sy-datum
+        foreign_amount   = 1
+        foreign_currency = waers
+        local_currency   = t001-waers
+        type_of_rate     = 'M'
+      IMPORTING
+*       EXCHANGE_RATE    =
+*       FOREIGN_FACTOR   =
+        local_amount     = d_rate
+*       LOCAL_FACTOR     =
+        exchange_ratex   = d_tratex
+*       FIXED_RATE       =
+*       DERIVED_RATE_TYPE       =
+      EXCEPTIONS
+        no_rate_found    = 1
+        overflow         = 2
+        no_factors_found = 3
+        no_spread_found  = 4
+        derived_2_times  = 5
+        OTHERS           = 6.
+    IF sy-subrc NE 0.
+      d_tratex = 1.
+      d_rate = 1.
+    ELSE.
+      CLEAR i_exchange_rates.
+      i_exchange_rates-tcurr = waers.
+      i_exchange_rates-rate = d_rate.
+*  El factor de conversión hay que dividirlo entre 10
+      d_tratex = d_tratex / 10.
+      i_exchange_rates-tratex = d_tratex.
+      i_exchange_rates-date = sy-datum.
+      APPEND i_exchange_rates.
+    ENDIF.
+
+
+  ENDIF.
+
+  importe = importe *  d_tratex.
+
+ENDFORM.                    " CAMBIO
+*&---------------------------------------------------------------------*
+*&      Form  ULTIMAS_ENTREGAS
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_1413   text
+*----------------------------------------------------------------------*
+FORM ultimas_entregas USING p_num_entre.
+  REFRESH i_last_albaranes.
+  LOOP AT tab.
+    d_contrato = tab-contrato.
+    d_posicion = tab-posicion.
+    AT NEW mate.
+*       PARA CADA MATERIAL
+      CLEAR contador.
+      REFRESH i_ekbe.
+*       LEEMOS TODAS LAS ENTRADAS DE MATERIALES
+      SELECT * FROM ekbe INTO TABLE i_ekbe
+                       WHERE ebeln = d_contrato
+                       AND ebelp = d_posicion
+                       AND vgabe = 1
+                       AND bewtp = 'E'
+                       AND shkzg = 'S'
+                       AND bwart = '101'
+                       ORDER BY budat DESCENDING
+        "Si hay varios albaranes para el mismo día,
+        "ordenamos tb por fecha-hora de grabación
+                       cpudt DESCENDING
+                       cputm DESCENDING.
+
+*       LEEMOS LAS ORDENES DE ANULACIONENTRADAS DE ENTRADAS
+      SELECT * FROM ekbe WHERE ebeln = d_contrato
+                       AND ebelp = d_posicion
+                       AND vgabe = 1
+                       AND bewtp = 'E'
+                       AND shkzg = 'H'
+                       AND bwart = '102'.
+
+*          BORRAMOS LA ORDEN QUE ANULA CADA ORDEN DE ANULACION
+        READ TABLE i_ekbe WITH KEY belnr = ekbe-lfbnr
+                               gjahr = ekbe-lfgja
+                               buzei = ekbe-lfpos.
+        IF sy-subrc = 0.
+          DELETE i_ekbe INDEX sy-tabix.
+        ENDIF.
+      ENDSELECT.
+
+      LOOP AT i_ekbe.
+        CLEAR i_last_albaranes.
+        i_last_albaranes-contrato = d_contrato.
+        i_last_albaranes-posicion = d_posicion.
+        i_last_albaranes-matnr = tab-mate.
+        i_last_albaranes-albaran = i_ekbe-xblnr.
+        i_last_albaranes-cantidad = i_ekbe-menge.
+        i_last_albaranes-fecha = i_ekbe-budat.
+        APPEND i_last_albaranes.
+        ADD 1 TO contador.
+        IF contador = p_num_entre.
+          EXIT.
+        ENDIF.
+      ENDLOOP.
+
+    ENDAT.
+  ENDLOOP.
+ENDFORM.                    " ULTIMAS_ENTREGAS
+*&---------------------------------------------------------------------*
+*&      Form  METER_ULTIMO_ALBARAN
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM meter_ultimo_albaran .
+  LOOP AT tab.
+    LOOP AT i_last_albaranes WHERE matnr = tab-mate
+                             AND contrato = tab-contrato
+                             AND posicion = tab-posicion.
+      tab-albaran = i_last_albaranes-albaran.
+      tab-fecha = i_last_albaranes-fecha.
+      tab-cantidad = i_last_albaranes-cantidad.
+      MODIFY tab.
+    ENDLOOP.
+    IF tab-webaz IS INITIAL.
+      tab-fecha_DISP = tab-fech.
+    ELSE.
+      tab-fecha_disp = tab-fecha_disp.
+    ENDIF.
+    MODIFY tab.
+  ENDLOOP.
+ENDFORM.                    " METER_ULTIMO_ALBARAN
+*&---------------------------------------------------------------------*
+*&      Form  LEER_PEDIDO
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*  -->  p1        text
+*  <--  p2        text
+*----------------------------------------------------------------------*
+FORM leer_pedido .
+  FIELD-SYMBOLS: <field> TYPE any,
+                 <mahnz> TYPE any.
+  DATA: lv_field     TYPE string,
+        lv_mahnz(4),
+        lt_mahnungen TYPE TABLE OF zzlib_mahnungen,
+        ls_mahnungen TYPE zzlib_mahnungen,
+        w_ekek       LIKE ekek.
+
+  REFRESH tab.
+  SELECT SINGLE * FROM t024d WHERE dispo IN plani AND werks IN centro. " NOT INPORTANT
+*  leemos
+  SELECT * FROM ekko
+      WHERE bukrs IN sociedad
+      AND   lifnr IN provee
+      AND ebeln IN ebeln
+      AND   bstyp IN tipo.
+* Si ha seleccionado sólo pedidos de traslado.
+    IF p_trasl = 'X'.
+      CHECK ekko-bsakz EQ 'T'.
+    ENDIF.
+    SELECT SINGLE * FROM t001 WHERE bukrs = ekko-bukrs.
+
+    tab-bstyp = ekko-bstyp.
+
+    SELECT *  FROM ekpo
+       WHERE ebeln = ekko-ebeln
+       AND   werks IN centro
+       AND  loekz = ' '
+       AND  matnr IN matnr.
+
+      CLEAR: marc, mard.
+      SELECT SUM( labst )
+        INTO mard-labst
+        FROM mard
+        WHERE werks = ekpo-werks
+          AND matnr = ekpo-matnr.
+
+      IF plani <> ' '.
+        SELECT SINGLE * FROM marc
+            WHERE matnr = ekpo-ematn
+              AND werks EQ ekpo-werks
+              AND dispo IN plani.
+      ELSE.
+        sy-subrc = 0.
+      ENDIF.
+
+      IF sy-subrc = 0.
+
+        IF statu <> ' '.
+          SELECT SINGLE * FROM marc
+              WHERE matnr = ekpo-ematn
+                AND werks EQ ekpo-werks
+                AND mmsta IN statu.
+        ELSE.
+          sy-subrc = 0.
+        ENDIF.
+
+        IF sy-subrc = 0.
+          SELECT * FROM eket
+              WHERE ebeln = ekko-ebeln
+              AND   eindt IN fecha
+              AND   ebelp = ekpo-ebelp.
+
+            IF eket-menge <> 0 OR eket-ameng <> 0 OR
+               eket-wemng <> 0 OR eket-wamng <> 0.
+* ABG 16.02.2023 CCISCP-9
+              SELECT * FROM ekek INTO TABLE @DATA(i_ekek) WHERE ebeln = @eket-ebeln
+                                                            AND ebelp = @eket-ebelp.
+*        Nos quedamos con el último
+              LOOP AT i_ekek INTO w_ekek.
+              ENDLOOP.
+              tab-abefz = w_ekek-abefz.
+* # S.KERR 01.10.2021 09:10:36 T.4904 - 21GIR: VENDOR EVALUATION #
+              IF eket-etenr NE 0.
+
+                tab-etenr = eket-etenr.
+                SELECT * FROM zzlib_mahnungen
+                  INTO TABLE lt_mahnungen
+                  WHERE ebeln EQ eket-ebeln
+                    AND ebelp EQ eket-ebelp
+                    AND etenr EQ eket-etenr.
+
+                lv_mahnz = '0001'.
+                LOOP AT lt_mahnungen INTO ls_mahnungen.
+                  IF ls_mahnungen-mahnz IS NOT INITIAL.
+                    WHILE lv_mahnz LE ls_mahnungen-mahnz.
+                      IF lv_mahnz GT '0003'.
+                        ASSIGN COMPONENT 'AVIS_NO' OF STRUCTURE tab TO <field>.
+                        IF sy-subrc EQ 0.
+                          <field> = ls_mahnungen-mahnz.
+                        ENDIF.
+                        ASSIGN COMPONENT 'AVIS_DATE' OF STRUCTURE tab TO <field>.
+                        IF sy-subrc EQ 0.
+                          <field> = ls_mahnungen-avis_date.
+                        ENDIF.
+                        ASSIGN COMPONENT 'RECL_DATE' OF STRUCTURE tab TO <field>.
+                        IF sy-subrc EQ 0.
+                          <field> = ls_mahnungen-recl_date.
+                        ENDIF.
+                        ASSIGN COMPONENT 'NUM_RECLA' OF STRUCTURE tab TO <field>.
+                        IF sy-subrc EQ 0.
+                          <field> = ls_mahnungen-num_recla.
+                        ENDIF.
+                        ADD 1 TO lv_mahnz.
+                        UNPACK lv_mahnz TO lv_mahnz.
+
+                      ELSE.
+*                    CHECK sy-tabix LE eket-mahnz.
+* ABG 18.11.2022
+                        ASSIGN COMPONENT 'AVIS_DATE' OF STRUCTURE tab TO <field>.
+                        IF sy-subrc EQ 0.
+                          <field> = ls_mahnungen-avis_date.
+                        ENDIF.
+                        ASSIGN COMPONENT 'RECL_DATE' OF STRUCTURE tab TO <field>.
+                        IF sy-subrc EQ 0.
+                          <field> = ls_mahnungen-recl_date.
+                        ENDIF.
+                        ASSIGN COMPONENT 'NUM_RECLA' OF STRUCTURE tab TO <field>.
+                        IF sy-subrc EQ 0.
+                          <field> = ls_mahnungen-num_recla.
+                        ENDIF.
+* ABG 18.11.2022
+                        lv_field = |TAB-DATE_| && lv_mahnz.
+                        ASSIGN (lv_field) TO <field>.
+                        lv_field = |LS_MAHNUNGEN-DATE_| && lv_mahnz.
+                        ASSIGN (lv_field) TO <mahnz>.
+                        IF <field> IS ASSIGNED AND <mahnz> IS ASSIGNED AND <mahnz> IS NOT INITIAL.
+                          <field> = <mahnz>.
+*                          ASSIGN COMPONENT 'AVIS_DATE' OF STRUCTURE tab TO <field>.
+*                          IF sy-subrc EQ 0.
+*                            <field> = <mahnz>.
+*                          ENDIF.
+                          UNASSIGN <field>.
+                          lv_field = |tab-AVIS_| && lv_mahnz.
+                          ASSIGN (lv_field) TO <field>.
+                          IF sy-subrc EQ 0.
+                            <field> = abap_true.
+                            UNASSIGN <field>.
+                          ENDIF.
+                        ENDIF.
+                        ASSIGN COMPONENT 'AVIS_NO' OF STRUCTURE tab TO <field>.
+                        IF sy-subrc EQ 0.
+                          <field> = lv_mahnz.
+                        ENDIF.
+                        ADD 1 TO lv_mahnz.
+                        UNPACK lv_mahnz TO lv_mahnz.
+
+                      ENDIF.
+                    ENDWHILE.
+                    tab-lrek = ls_mahnungen-lrek.
+                  ENDIF.
+                ENDLOOP.
+                sy-subrc = 0.
+              ELSE.
+                sy-subrc = 0.
+              ENDIF.
+* # S.KERR 01.10.2021 09:11:18 T.4904 - 21GIR: VENDOR EVALUATION #
+
+*si ha suministrado mas de lo pedido y no se ha marcado exceso
+*suministro
+* no se saca
+* SI se pide conparar con la ultima trasmision se lee otro campo.
+              IF comp = 'X'.
+                eket-menge =  eket-ameng.
+              ENDIF.
+              IF var = 'X'.
+                eket-wemng =  eket-ameng.
+              ENDIF.
+
+*           SI LO ENTRADO ES MAYOR QUE LO PEDIDO.
+              IF  eket-wemng > eket-menge.
+                IF exceso = ' '.
+                  sy-subrc = 4.
+                ENDIF.
+              ELSE.
+*             SI LO ENTRADO ES MENOR.
+                IF  eket-wemng < eket-menge.
+                  IF menos = ' '.
+                    sy-subrc = 4.
+                  ENDIF.
+                ELSE.
+                  IF  eket-wemng = eket-menge.
+                    IF igual = ' '.
+                      sy-subrc = 4.
+                    ENDIF.
+                  ENDIF.
+                ENDIF.
+              ENDIF.
+
+*           Guardamos los datos en las tablas internas
+*           también para los pedidos de material no referenciado. MCA
+              IF sy-subrc = 0.
+                IF ekpo-ematn <> ' ' OR NOT ekpo-txz01 IS INITIAL.
+                  CLEAR tab.
+
+* AMBN. INICIO.
+*Se calcula el status y se comprueba que esté en los indicados en la
+*pantalla
+* de selección.
+                  tab-bstyp = ekko-bstyp.
+                  tab-etenr = eket-etenr.
+                  tab-fixkz = eket-fixkz. " ABG WSBUP-952
+* ABG 16.02.2023 CCISCP-9
+                  tab-abefz = w_ekek-abefz.
+* Fin ABG 16.02.2023 CCISCP-9
+* # S.KERR 01.10.2021 09:10:36 T.4904 - 21GIR: VENDOR EVALUATION #
+                  IF eket-etenr NE 0.
+
+                    tab-etenr = eket-etenr.
+                    SELECT * FROM zzlib_mahnungen
+                      INTO TABLE lt_mahnungen
+                      WHERE ebeln EQ eket-ebeln
+                        AND ebelp EQ eket-ebelp
+                        AND etenr EQ eket-etenr.
+
+                    lv_mahnz = '0001'.
+                    LOOP AT lt_mahnungen INTO ls_mahnungen.
+                      IF ls_mahnungen-mahnz IS NOT INITIAL.
+                        WHILE lv_mahnz LE ls_mahnungen-mahnz.
+                          IF lv_mahnz GT '0003'.
+                            ASSIGN COMPONENT 'AVIS_NO' OF STRUCTURE tab TO <field>.
+                            IF sy-subrc EQ 0.
+                              <field> = ls_mahnungen-mahnz.
+                            ENDIF.
+                            ASSIGN COMPONENT 'AVIS_DATE' OF STRUCTURE tab TO <field>.
+                            IF sy-subrc EQ 0.
+                              <field> = ls_mahnungen-avis_date.
+                            ENDIF.
+                            ASSIGN COMPONENT 'RECL_DATE' OF STRUCTURE tab TO <field>.
+                            IF sy-subrc EQ 0.
+                              <field> = ls_mahnungen-recl_date.
+                            ENDIF.
+                            ASSIGN COMPONENT 'NUM_RECLA' OF STRUCTURE tab TO <field>.
+                            IF sy-subrc EQ 0.
+                              <field> = ls_mahnungen-num_recla.
+                            ENDIF.
+                            ADD 1 TO lv_mahnz.
+                            UNPACK lv_mahnz TO lv_mahnz.
+
+                          ELSE.
+* ABG 18.11.2022
+                            ASSIGN COMPONENT 'AVIS_DATE' OF STRUCTURE tab TO <field>.
+                            IF sy-subrc EQ 0.
+                              <field> = ls_mahnungen-avis_date.
+                            ENDIF.
+                            ASSIGN COMPONENT 'RECL_DATE' OF STRUCTURE tab TO <field>.
+                            IF sy-subrc EQ 0.
+                              <field> = ls_mahnungen-recl_date.
+                            ENDIF.
+                            ASSIGN COMPONENT 'NUM_RECLA' OF STRUCTURE tab TO <field>.
+                            IF sy-subrc EQ 0.
+                              <field> = ls_mahnungen-num_recla.
+                            ENDIF.
+* ABG 18.11.2022
+                            lv_field = |TAB-DATE_| && lv_mahnz.
+                            ASSIGN (lv_field) TO <field>.
+                            lv_field = |LS_MAHNUNGEN-DATE_| && lv_mahnz.
+                            ASSIGN (lv_field) TO <mahnz>.
+                            IF <field> IS ASSIGNED AND <mahnz> IS ASSIGNED AND <mahnz> IS NOT INITIAL.
+                              <field> = <mahnz>.
+                              UNASSIGN <field>.
+                              ASSIGN COMPONENT 'AVIS_DATE' OF STRUCTURE tab TO <field>.
+                              IF sy-subrc EQ 0.
+                                <field> = <mahnz>.
+                              ENDIF.
+                              UNASSIGN <field>.
+                              lv_field = |tab-AVIS_| && lv_mahnz.
+                              ASSIGN (lv_field) TO <field>.
+                              IF sy-subrc EQ 0.
+                                <field> = abap_true.
+                                UNASSIGN <field>.
+                              ENDIF.
+                            ENDIF.
+                            ASSIGN COMPONENT 'AVIS_NO' OF STRUCTURE tab TO <field>.
+                            IF sy-subrc EQ 0.
+                              <field> = lv_mahnz.
+                            ENDIF.
+                            ADD 1 TO lv_mahnz.
+                            UNPACK lv_mahnz TO lv_mahnz.
+                          ENDIF.
+                        ENDWHILE.
+                        tab-lrek = ls_mahnungen-lrek.
+                      ENDIF.
+                    ENDLOOP.
+                    sy-subrc = 0.
+                  ELSE.
+                    sy-subrc = 0.
+                  ENDIF.
+* # S.KERR 01.10.2021 09:11:18 T.4904 - 21GIR: VENDOR EVALUATION #
+                  tab-status = 'V'.
+                  IF ekpo-etfz1 NE 0.
+                    refe1 = eket-eindt - sy-datlo - ekpo-etfz1.
+                    IF refe1 <= 0.
+                      tab-status = 'F'.
+                    ENDIF.
+                  ENDIF.
+                  IF ekpo-etfz2 NE 0 AND tab-status = 'V'.
+                    refe1 = eket-eindt - sy-datlo - ekpo-etfz2.
+                    IF refe1 <= 0.
+                      tab-status = 'C'.
+                    ENDIF.
+                  ENDIF.
+
+* AMBN. FIN.
+
+                  IF ekko-lifnr <> ' '.
+                    tab-prov = ekko-lifnr.
+                  ELSE.
+                    tab-prov = ekko-reswk.
+                  ENDIF.
+                  IF marc-dispo = space.
+                    SELECT SINGLE * FROM marc
+                    WHERE matnr = ekpo-ematn
+                    AND   werks = ekpo-werks.
+                  ENDIF.
+                  SELECT SINGLE * FROM mara WHERE matnr = ekpo-matnr.
+                  tab-bismt = mara-bismt.
+
+                  tab-idnlf = ekpo-idnlf.
+                  tab-dispo = marc-dispo.
+* ABG Metemos la descripción DISPO 09.11.2021
+                  SELECT SINGLE dsnam FROM t024d INTO tab-dsnam
+                    WHERE werks = ekpo-werks
+                      AND dispo = tab-dispo.
+* ABG 09.11.2021
+                  tab-werks = ekpo-werks.
+                  tab-mate = ekpo-ematn.
+                  tab-fech = eket-eindt.
+                  tab-pedi = eket-menge.
+                  tab-entr = eket-wemng.
+                  tab-estkz = eket-estkz.
+* Ini mod DMG INC0250882 Añadimos fecha disposicion material
+                  tab-webaz = marc-webaz.
+                  tab-plifz = marc-plifz.
+                  tab-fixkz = eket-fixkz. " ABG WSBUP-952
+*                  fecha disponible  = fecha entrega + webaz
+                  CLEAR tab-fecha_disp.
+                  IF marc-webaz > 0  AND eket-eindt IS NOT INITIAL.
+*                    Tenemos en cuenta el calendario de fabrica
+                    DATA: l_factorydat LIKE scal-facdate,
+                          l_resdate    LIKE sy-datum,
+                          l_fac_cal    LIKE scal-fcalid.
+
+                    CLEAR:l_fac_cal.
+                    SELECT SINGLE fabkl INTO l_fac_cal FROM t001w
+                      WHERE werks = marc-werks.
+*                  COnvertimos a factory date
+                    CALL FUNCTION 'DATE_CONVERT_TO_FACTORYDATE'
+                      EXPORTING
+                        date                = eket-eindt
+                        factory_calendar_id = l_fac_cal
+                      IMPORTING
+                        factorydate         = l_factorydat.
+
+*                  Añadimos numero de dias
+                    l_factorydat =  l_factorydat + marc-webaz.
+
+*                  Convertimos factory date a actual date
+                    CALL FUNCTION 'FACTORYDATE_CONVERT_TO_DATE'
+                      EXPORTING
+                        factorydate         = l_factorydat
+                        factory_calendar_id = l_fac_cal
+                      IMPORTING
+                        date                = l_resdate.
+                    tab-fecha_disp = l_resdate.
+                  ENDIF.
+* Fin mod DMG INC0250882 Añadimos fecha disposicion material
+*AÑADIMOS PRECIO
+                  tab-netpr = ekpo-netpr.
+                  tab-waers = t001-waers.
+                  IF t001-waers <> ekko-waers.
+                    PERFORM cambio USING tab-netpr ekko-waers.
+                  ENDIF.
+*MOD JCRF AÑADIR STOCK ACTUAL
+                  tab-labst = mard-labst.
+*END MOD
+                  IF var = ' '.
+                    tab-dife =  eket-wemng - eket-menge.
+                  ELSE.
+                    tab-dife =   eket-menge - eket-wemng.
+                  ENDIF.
+
+                  IF ekpo-peinh <> 0.
+                    tab-dmbtr = tab-dife * ( tab-netpr / ekpo-peinh ).
+                  ELSE.
+                    tab-dmbtr = 0.
+                  ENDIF.
+
+                  IF var = 'X'.
+                    IF eket-wemng <> 0.
+                      tab-porcen = (  tab-dife / eket-wemng ) * 100.
+                    ELSE.
+                      tab-porcen = 100.
+                    ENDIF.
+                  ENDIF.
+                  tab-medi = ekpo-meins.
+                  tab-contrato = eket-ebeln.
+                  tab-posicion = eket-ebelp.
+* # S.KERR 02.03.2020 16:03:12 - 8000002987: SK-INC0261715/T.4300-ZPEN #
+                  IF ekpo-inco1 IS NOT INITIAL.
+                    tab-inco1 = ekpo-inco1.
+                    tab-inco2 = ekpo-inco2.
+                  ELSE.
+                    tab-inco1 = ekko-inco1.
+                    tab-inco2 = ekko-inco2.
+                  ENDIF.
+* # S.KERR 02.03.2020 16:03:42 - 8000002987: SK-INC0261715/T.4300-ZPEN #
+                  CONDENSE ekpo-bednr NO-GAPS.
+                  IF ekpo-bednr > '1' AND ekpo-bednr < '999999'.
+                    tab-bednr    = ekpo-bednr.
+                  ELSE.
+                    tab-bednr = 0.
+                  ENDIF.
+                  IF normal <> ' '.
+                    tab-nombre = '                              '.
+                  ENDIF.
+
+                  IF orden = 'X'.
+                    CLEAR lfa1.
+                    SELECT SINGLE * FROM lfa1 WHERE lifnr = ekko-lifnr.
+                    tab-nombre = lfa1-name1.
+                  ELSE.
+                    IF normal = ' '.
+                      CLEAR lfa1.
+                      SELECT SINGLE * FROM lfa1 WHERE lifnr = ekko-lifnr
+                      .
+                      tab-nombre = lfa1-name1.
+                    ENDIF.
+                  ENDIF.
+*DIRECCION
+                  IF ekko-adrnr = space.
+                    ekko-adrnr = lfa1-adrnr.
+                  ENDIF.
+                  selection-addrnumber = ekko-adrnr.
+                  CLEAR result.
+
+                  CALL FUNCTION 'ADDR_GET'
+                    EXPORTING
+                      address_selection = selection
+                    IMPORTING
+                      address_value     = result
+                    EXCEPTIONS
+                      parameter_error   = 1.
+
+
+                  tab-nombre = result-name1.
+
+
+                  IF normal = ' '.
+
+                    SELECT SINGLE *  FROM makt WHERE matnr = tab-mate
+                             AND spras = sy-langu.
+                    tab-maktx = makt-maktx.
+
+                  ENDIF.
+*                 Material no ref.
+                  IF tab-mate IS INITIAL.
+                    tab-maktx = ekpo-txz01.
+                  ENDIF.
+*porcentaje cumplimiento
+                  DATA: d_cumpli(10) TYPE p DECIMALS 3.
+*SAP-UPG-SSI. Defecto 104 Panaya. División por cero.
+*                  d_cumpli = ( tab-entr / tab-pedi ) * 100.
+                  IF tab-pedi = 0.
+                    d_cumpli = 0.
+                  ELSE.
+                    d_cumpli = ( tab-entr / tab-pedi ) * 100.
+                  ENDIF.
+*SAP-UPG-SSI. Defecto 104 Panaya.
+                  IF d_cumpli > 999.
+                    tab-cumpli = 999.
+                  ELSE.
+                    tab-cumpli = d_cumpli.
+                  ENDIF.
+
+* SDR 1177 07.10.2013
+                  SELECT SINGLE * FROM marc
+                      WHERE matnr = ekpo-ematn
+                        AND werks = ekpo-werks
+                        AND mmsta IN statu.
+* FIN SDR 1177
+                  tab-sta_mmsta = marc-mmsta.
+                  tab-bstrf = marc-bstrf.
+                  tabx = tab.
+* Buscamos si existe ya un registro con esta fecha para el mismo
+* material
+                  READ TABLE tab WITH KEY prov = tabx-prov
+                                          mate = tabx-mate
+                                          fech = tabx-fech
+                                          contrato = tabx-contrato
+                                          posicion = tabx-posicion.
+*              No Existe un registro.
+                  IF sy-subrc <> 0.
+                    tab = tabx.
+                    APPEND tab.
+*              Existe un registro.
+                  ELSE.
+*                Si seleccionó No acumular
+                    IF p_acum NE 'X'.
+                      tab = tabx.
+                      APPEND tab.
+*                Acumulamos cantidades para la misma fecha.
+                    ELSE.
+                      tab-pedi = tab-pedi + tabx-pedi.
+                      tab-entr = tab-entr + tabx-entr.
+                      tab-dife = tab-dife + tabx-dife.
+*                   INI - FA INC0428427 10.08.2021
+*                      Cuando se acumula cantidad se recalcula el precio
+                      tab-dmbtr = tab-dife * ( tab-netpr / ekpo-peinh ).
+*                   FIN - FA INC0428427 10.08.2021
+                      IF var = 'X'.
+                        IF tab-entr <> 0.
+                          tab-porcen = (  tab-dife / tab-entr ) * 100.
+                        ELSE.
+                          tab-porcen = 100.
+
+                        ENDIF.
+                      ENDIF.
+                      MODIFY tab INDEX sy-tabix.
+                    ENDIF.
+                  ENDIF.
+                ENDIF.
+              ENDIF.
+            ENDIF.
+          ENDSELECT.
+        ENDIF.
+      ENDIF.
+*      ENDIF. " SDR 1261 04.12.2013 ABG
+    ENDSELECT.
+  ENDSELECT.
+
+
+
+ENDFORM.
+
+*--------------------------------------------------------------------*
+* CLASS lcl_changedoc IMPLEMENTATION
+*--------------------------------------------------------------------*
+* trigger change documents for MAHNZ when running Reminders 1996811
+*--------------------------------------------------------------------*
+CLASS lcl_changedoc IMPLEMENTATION.
+
+  METHOD get_instance.
+    IF lcl_changedoc=>go_object IS INITIAL.
+      CREATE OBJECT lcl_changedoc=>go_object.
+    ENDIF.
+    ro_obj = lcl_changedoc=>go_object.
+  ENDMETHOD.
+
+*--------------------------------------------------------------------*
+* Garbage Collector
+*--------------------------------------------------------------------*
+  METHOD cleanup.
+    CLEAR: me->mt_data, me->mv_active.
+  ENDMETHOD.
+
+*--------------------------------------------------------------------*
+* Register data for later ChangeDoc creation
+*--------------------------------------------------------------------*
+  METHOD register.
+*
+* check if feature is active or not
+    IF me->is_active( ) EQ me->mo_const->no.
+      RETURN.
+    ENDIF.
+* in case data is empty -> return.
+    IF is_data IS INITIAL.
+      RETURN.
+    ENDIF.
+*
+    TRY.
+        DATA(lr_data) = REF #( me->mt_data[ ebeln = is_data-ebeln ] ).
+      CATCH cx_sy_itab_line_not_found.
+        lr_data = NEW #( ).
+        lr_data->ebeln = is_data-ebeln.
+        INSERT lr_data->* INTO TABLE me->mt_data REFERENCE INTO lr_data.
+    ENDTRY.
+* in case no schedule line number is passed -> set is_rfq
+    IF is_data-etenr IS INITIAL.
+      lr_data->is_rfq = me->mo_const->yes.
+    ENDIF.
+* update on Confirmation level?
+    IF is_data-confi EQ me->mo_const->yes.
+      lr_data->on_con = me->mo_const->yes.
+    ENDIF.
+*
+* try to find the relevant item
+    TRY.
+        DATA(lr_item) = REF #( lr_data->item[ ebelp = is_data-ebelp
+                                              etenr = is_data-etenr ] ).
+      CATCH cx_sy_itab_line_not_found.
+        lr_item = NEW #( ).
+        lr_item->ebelp = is_data-ebelp.
+        lr_item->etenr = is_data-etenr.
+        INSERT lr_item->* INTO TABLE lr_data->item
+                          REFERENCE INTO lr_item.
+    ENDTRY.
+* set reminder counter
+    lr_item->mahnz_new = is_data-mahnz.
+    IF lr_item->mahnz_new GE 1.
+      lr_item->mahnz_old = is_data-mahnz - 1.
+    ELSE.
+      lr_item->mahnz_old = 0.
+    ENDIF.
+  ENDMETHOD.
+
+*--------------------------------------------------------------------*
+* Create Change documents
+*--------------------------------------------------------------------*
+  METHOD trigger_cd.
+* define local data objects
+    DATA: ls_ekko   TYPE                   ekko,
+          lt_oekpo  TYPE STANDARD TABLE OF uekpo  WITH DEFAULT KEY,
+          lt_nekpo  TYPE STANDARD TABLE OF uekpo  WITH DEFAULT KEY,
+          lt_text   TYPE STANDARD TABLE OF cdtxt  WITH DEFAULT KEY, "#EC *
+          lt_ekek   TYPE STANDARD TABLE OF uekek  WITH DEFAULT KEY, "#EC *
+          lt_oekes  TYPE STANDARD TABLE OF uekes  WITH DEFAULT KEY,
+          lt_nekes  TYPE STANDARD TABLE OF uekes  WITH DEFAULT KEY,
+          lt_oeket  TYPE STANDARD TABLE OF ueket  WITH DEFAULT KEY,
+          lt_neket  TYPE STANDARD TABLE OF ueket  WITH DEFAULT KEY,
+          lt_ekkn   TYPE STANDARD TABLE OF uekkn  WITH DEFAULT KEY, "#EC *
+          lt_ekpa   TYPE STANDARD TABLE OF uekpa  WITH DEFAULT KEY, "#EC *
+          lt_konv   TYPE STANDARD TABLE OF ukonvc WITH DEFAULT KEY, "#EC *
+          lv_object TYPE                   cdhdr-objectid.
+*
+* check if feature is active or not
+    IF me->is_active( ) EQ me->mo_const->no.
+      RETURN.
+    ENDIF.
+*
+* go PurchaseOrder by PurchaseOrder
+    LOOP AT me->mt_data REFERENCE INTO DATA(lr_data).
+* get header data
+      SELECT * FROM ekko
+        UP TO 1 ROWS
+        INTO ls_ekko
+        WHERE ebeln = lr_data->ebeln.
+      ENDSELECT.
+* get item data for updating the reminder counter on EKPO level
+      IF lr_data->is_rfq EQ me->mo_const->yes.
+        SELECT * FROM ekpo
+          INTO CORRESPONDING FIELDS OF TABLE lt_oekpo
+          FOR ALL ENTRIES IN lr_data->item
+          WHERE ebeln = lr_data->ebeln
+            AND ebelp = lr_data->item-ebelp.
+        TRY.
+            lt_nekpo = lt_oekpo.
+            LOOP AT lr_data->item ASSIGNING FIELD-SYMBOL(<ls_item>).
+              TRY.
+                  DATA(lr_ekpo) = REF #( lt_oekpo[ ebeln = lr_data->ebeln
+                                                   ebelp = <ls_item>-ebelp ] ).
+
+                  lr_ekpo->mahnz = <ls_item>-mahnz_old.
+                  lr_ekpo = REF #( lt_nekpo[ ebeln = lr_data->ebeln
+                                             ebelp = <ls_item>-ebelp ] ).
+                  lr_ekpo->mahnz = <ls_item>-mahnz_new.
+                  lr_ekpo->kz    = me->mo_const->chngind_u.
+                CATCH cx_sy_itab_line_not_found.
+                  CONTINUE.
+              ENDTRY.
+            ENDLOOP.
+          CATCH cx_sy_itab_line_not_found.
+
+        ENDTRY.
+      ELSE.
+* get schedule line data for updating the reminder counter on EKET level
+        IF lr_data->on_con EQ me->mo_const->no.
+          SELECT * FROM eket
+            INTO CORRESPONDING FIELDS OF TABLE lt_oeket
+            FOR ALL ENTRIES IN lr_data->item
+            WHERE ebeln = lr_data->ebeln
+              AND ebelp = lr_data->item-ebelp
+              AND etenr = lr_data->item-etenr.
+          lt_neket = lt_oeket.
+        ELSE.
+          SELECT * FROM ekes
+            INTO CORRESPONDING FIELDS OF TABLE lt_oekes
+            FOR ALL ENTRIES IN lr_data->item
+            WHERE ebeln = lr_data->ebeln
+              AND ebelp = lr_data->item-ebelp
+              AND etens = lr_data->item-etenr.
+          lt_nekes = lt_oekes.
+        ENDIF.
+        LOOP AT lr_data->item ASSIGNING <ls_item>.
+          IF lr_data->on_con EQ me->mo_const->no.
+            TRY.
+                DATA(lr_eket) = REF #( lt_neket[ ebeln = lr_data->ebeln
+                                                 ebelp = <ls_item>-ebelp
+                                                 etenr = <ls_item>-etenr ] ).
+                lr_eket->mahnz = <ls_item>-mahnz_new.
+                lr_eket->kz    = me->mo_const->chngind_u.
+                lr_eket = REF #( lt_oeket[ ebeln = lr_data->ebeln
+                                           ebelp = <ls_item>-ebelp
+                                           etenr = <ls_item>-etenr ] ).
+                lr_eket->mahnz = <ls_item>-mahnz_old.
+              CATCH cx_sy_itab_line_not_found.
+                CONTINUE.
+            ENDTRY.
+          ELSE.
+            TRY.
+                DATA(lr_ekes) = REF #( lt_nekes[ ebeln = lr_data->ebeln
+                                                 ebelp = <ls_item>-ebelp
+                                                 etens = <ls_item>-etenr ] ).
+                lr_ekes->mahnz = <ls_item>-mahnz_new.
+                lr_ekes->kz    = me->mo_const->chngind_u.
+                FREE lr_ekes.
+                lr_ekes = REF #( lt_oekes[ ebeln = lr_data->ebeln
+                                           ebelp = <ls_item>-ebelp
+                                           etens = <ls_item>-etenr ] ).
+                lr_ekes->mahnz = <ls_item>-mahnz_old.
+              CATCH cx_sy_itab_line_not_found.
+                CONTINUE.
+            ENDTRY.
+          ENDIF.
+        ENDLOOP.
+      ENDIF.
+
+      lv_object = lr_data->ebeln.
+* create change documents
+      CALL FUNCTION 'SWE_REQUESTER_TO_UPDATE'.
+      CALL FUNCTION 'EINKBELEG_WRITE_DOCUMENT' IN UPDATE TASK
+        EXPORTING
+          objectid         = lv_object
+          tcode            = sy-tcode
+          utime            = sy-timlo
+          udate            = sy-datlo
+          username         = sy-uname
+          n_ekko           = ls_ekko
+          o_ekko           = ls_ekko
+          upd_ekpo         = me->mo_const->chngind_u
+          upd_eket         = me->mo_const->chngind_u
+          upd_ekes         = me->mo_const->chngind_u
+        TABLES
+          icdtxt_einkbeleg = lt_text
+          xekek            = lt_ekek
+          yekek            = lt_ekek
+          xekes            = lt_nekes
+          yekes            = lt_oekes
+          xeket            = lt_neket
+          yeket            = lt_oeket
+          xekkn            = lt_ekkn
+          yekkn            = lt_ekkn
+          xekpa            = lt_ekpa
+          yekpa            = lt_ekpa
+          xekpo            = lt_nekpo
+          yekpo            = lt_oekpo
+          xkonvc           = lt_konv
+          ykonvc           = lt_konv.
+      CLEAR: ls_ekko,
+             lt_oekpo, lt_nekpo,
+             lt_oeket, lt_neket,
+             lt_oekes, lt_nekes,
+             lv_object.
+    ENDLOOP.
+  ENDMETHOD.
+
+*--------------------------------------------------------------------*
+* Instance constructor
+*--------------------------------------------------------------------*
+  METHOD constructor.
+    DATA: lo_badi TYPE REF TO me_create_change_doc.
+    me->mo_const = cl_mmpur_constants=>get_instance( ).
+    GET BADI lo_badi.
+    me->mv_active = me->mo_const->no.
+    CALL BADI lo_badi->create_cd_from_dunning
+      CHANGING
+        cv_chgdoc = me->mv_active.
+    IF me->mv_active IS NOT INITIAL.
+      me->mv_active = me->mo_const->yes.
+    ENDIF.
+  ENDMETHOD.
+
+*--------------------------------------------------------------------*
+* check if change documents are active or not
+*--------------------------------------------------------------------*
+  METHOD is_active.
+    rv_active = me->mv_active.
+  ENDMETHOD.
+
+ENDCLASS.
+*&---------------------------------------------------------------------*
+*&      Form  F_SEND_NOTICE
+*&---------------------------------------------------------------------*
+*       text
+*----------------------------------------------------------------------*
+*      -->P_TAB  text
+*----------------------------------------------------------------------*
+FORM f_send_notice CHANGING p_tab TYPE ty_tab.
+
+  DATA: nachrappl LIKE nast-kappl,
+        kschlmahn LIKE nast-kschl,
+        kschllpma LIKE nast-kschl,
+        ls_nast   TYPE nast,
+        lt_nast   TYPE TABLE OF nast.
+
+  RANGES: r_objky FOR nast-objky,
+          r_nacha FOR nast-nacha,
+          r_neu   FOR nast-kschl,
+          r_mahn  FOR nast-kschl,
+          r_kappl FOR nast-kappl,
+          r_kschl FOR nast-kschl.
+  DATA: lt_nastx TYPE TABLE OF vnast,
+        ls_nastx TYPE vnast,
+        lt_nasty TYPE TABLE OF nast,
+        ls_nasty TYPE nast,
+        lt_nastd TYPE TABLE OF nast,
+        ls_nastd TYPE nast,
+
+        ls_ekko  TYPE ekko,
+        ls_ekpo  TYPE ekpo.
+*        SUBMIT rm06enma WITH en_ebeln-low = p_tab-contrato
+**        with EN_EKORG-LOW =
+*        WITH p_updkz = abap_true
+*        AND RETURN.
+*                with .
+  SELECT SINGLE * FROM ekko
+    INTO ls_ekko
+    WHERE ebeln EQ p_tab-contrato.
+  IF sy-subrc EQ 0.
+    SELECT SINGLE * FROM ekpo
+   INTO ls_ekpo
+   WHERE ebeln EQ p_tab-contrato
+      AND ebelp EQ p_tab-posicion.
+
+*    CASE ls_ekko-bstyp.
+*      WHEN 'F'. nachrappl = 'EF'.
+*      WHEN 'K'. nachrappl = 'EV'.
+*      WHEN 'L'. nachrappl = 'EL'.
+*      WHEN 'A'. nachrappl = 'EA'.
+*    ENDCASE.
+    nachrappl = 'EL'.
+*----------------------------------------------------------------------*
+* docu: Füllen Ranges-p_tabellen für Nachrichtenarten                    *
+*----------------------------------------------------------------------*
+*FORM ranges_fuellen.
+
+*- Select-option übertragen für Belegnummernintervall ----------------*
+*  LOOP AT en_ebeln.
+    r_objky-sign = 'I'.
+    r_objky-option = 'EQ'.
+    r_objky-low = ls_ekko-ebeln.
+*    r_objky-high = en_ebeln-high.
+    APPEND r_objky.
+*  ENDLOOP.
+
+*- Select-option übertragen für Nachrichtenapplikation ---------------*
+    r_kappl-sign   = 'I'.
+    r_kappl-option = 'EQ'.
+    SELECT SINGLE * FROM t160 WHERE tcode EQ 'ME91E'.
+    CASE t160-bstyp.
+      WHEN 'A'.
+        r_kappl-low    = 'EA'. APPEND r_kappl.
+      WHEN 'F'.
+        r_kappl-low    = 'EF'. APPEND r_kappl.
+      WHEN 'L'.
+        r_kappl-low    = 'EL'. APPEND r_kappl.
+      WHEN OTHERS.
+        r_kappl-low    = 'EA'. APPEND r_kappl.
+        r_kappl-low    = 'EF'. APPEND r_kappl.
+        r_kappl-low    = 'EL'. APPEND r_kappl.
+    ENDCASE.
+
+*- Nachrichtenarten für Neuausgabe lesen ------------------------------*
+    r_neu-sign   = 'I'.
+    r_neu-option = 'EQ'.
+    SELECT * FROM t161m WHERE kvewe EQ 'B'
+                        AND   kappl IN r_kappl
+                        AND   druvo EQ neu.
+      r_neu-low    = t161m-kschl. COLLECT r_neu.
+    ENDSELECT.
+    SELECT * FROM t161m WHERE kvewe EQ 'B'
+                        AND   kappl IN r_kappl
+                        AND   druvo EQ lpet.
+      r_neu-low    = t161m-kschl. COLLECT r_neu.
+    ENDSELECT.
+    SELECT * FROM t161m WHERE kvewe EQ 'B'
+                        AND   kappl IN r_kappl
+                        AND   druvo EQ lphe.
+      r_neu-low    = t161m-kschl. COLLECT r_neu.
+    ENDSELECT.
+
+*- Nachrichtenarten für Mahnungen Einkaufsbeleg lesen -----------------*
+    r_mahn-sign   = 'I'.
+    r_mahn-option = 'EQ'.
+    SELECT * FROM t161m WHERE kvewe EQ 'B'
+                        AND   kappl IN r_kappl
+                        AND   druvo EQ mahn.
+      r_mahn-low   = t161m-kschl. COLLECT r_mahn.
+*- Erste gefundene Nachrichtenart für statischen Nachrichtenvorschlag -*
+      IF kschlmahn EQ space.
+        kschlmahn = t161m-kschl.
+      ENDIF.
+    ENDSELECT.
+
+*- Nachrichtenarten für Mahnungen Lieferplaneinteilung lesen ----------*
+    SELECT * FROM t161m WHERE kvewe EQ 'B'
+                        AND   kappl IN r_kappl
+                        AND   druvo EQ lpma.
+      r_mahn-low   = t161m-kschl. COLLECT r_mahn.
+*- Erste gefundene Nachrichtenart für statischen Nachrichtenvorschlag -*
+      IF kschllpma EQ space.
+        kschllpma = t161m-kschl.
+      ENDIF.
+    ENDSELECT.
+
+*- Übertragen alle gefundenen Nachrichtenarten für NAST-Zugriff -------*
+    r_kschl-sign   = 'I'.
+    r_kschl-option = 'EQ'.
+    LOOP AT r_neu.
+      r_kschl-low = r_neu-low. COLLECT r_kschl.
+    ENDLOOP.
+    LOOP AT r_mahn.
+      r_kschl-low = r_mahn-low. COLLECT r_kschl.
+    ENDLOOP.
+
+*ENDFORM.                    "ranges_fuellen
+
+
+    CALL FUNCTION 'RV_MESSAGES_SELECT'
+      EXPORTING
+        msg_kappl = nachrappl
+      TABLES
+        s_kschl   = r_mahn
+        s_nacha   = r_nacha
+        s_objky   = r_objky
+      EXCEPTIONS
+        OTHERS    = 1.
+
+*    CALL FUNCTION 'ME_MESSAGES_FIND'
+*      EXPORTING
+*        i_ekko  = ls_ekko
+*        i_vorga = 'MA'
+**       I_NEUDRUCK              = ' '
+**       I_DRUVO = ' '
+**       I_OBJKY = ' '
+**       I_PARTNER_REFRESH       = 'X'
+**       I_WEBRL =
+**       I_EKPO  =
+**       I_STPLOG                =
+**       I_INTCOM                =
+** IMPORTING
+**       E_T161N =
+*      TABLES
+*        xnast   = lt_nastx
+*        ynast   = lt_nasty
+**       EPART   =
+*      .
+
+    CALL FUNCTION 'RV_MESSAGES_GET'
+      EXPORTING
+        msg_objky_from = r_objky-low
+        msg_objky_to   = r_objky-low
+      TABLES
+        tab_xnast      = lt_nastx
+        tab_ynast      = lt_nasty.
+
+
+** store new nast-records in lt_dnast
+*    SORT lt_nasty BY kappl objky kschl erdat eruhr.
+*    LOOP AT lt_nastx INTO ls_nastx.
+*      READ TABLE lt_nasty INTO ls_nasty
+*      WITH KEY kappl = ls_nastx-kappl
+*               objky = ls_nastx-objky
+*               kschl = ls_nastx-kschl
+*               erdat = ls_nastx-erdat
+*               eruhr = ls_nastx-eruhr
+*               BINARY SEARCH.
+*      IF sy-subrc <> 0.
+*        MOVE-CORRESPONDING ls_nastx TO ls_nastd.
+*        APPEND ls_nastd TO lt_nastd.
+*      ENDIF.
+*    ENDLOOP.
+
+*    IF lt_nastx IS NOT INITIAL.
+*    READ TABLE lt_nastx INTO ls_nastx WITH KEY vstat = '0'.
+*      endif.
+*    IF sy-subrc NE 0.
+    IF lt_nasty IS NOT INITIAL.
+*MENSAJES PENDIENTES de PROCESAR
+      p_tab-message = 'Existe un mensaje LPMA pendiente de procesar'(014).
+
+      CALL FUNCTION 'RV_MESSAGES_REFRESH'
+*       EXPORTING
+*         MSG_KAPPL           = ' '
+*         PI_OBJKY_FROM       =
+*         PI_OBJKY_TO         =
+*       TABLES
+*         RI_OBJKY            =
+        .
+
+    ELSE.
+* define local data object
+      DATA ls_cd TYPE lif_types=>type_s_data.               "1996811
+
+** p_tabelle der fortzuschreibenden Positionen/Einteilungen bereinigen----*
+*  SORT xupd BY ebeln.
+*  CLEAR xupd.
+*  LOOP AT xupde.
+*    IF xupde-ebeln NE xupd-ebeln.
+*      READ p_tabLE xupd WITH KEY xupde-ebeln BINARY SEARCH.
+*      IF sy-subrc NE 0.
+*        DELETE xupde.
+*      ENDIF.
+*    ENDIF.
+*  ENDLOOP.
+*
+* get changedocument entity
+      DATA(lo_cd) = lcl_changedoc=>get_instance( ).         "1996811
+* Fortschreiben -------------------------------------------------------*
+*  LOOP AT xupde.
+      CLEAR ls_cd.
+      ls_cd-ebeln = ls_ekpo-ebeln.
+      ls_cd-ebelp = ls_ekpo-ebelp.
+      ls_cd-etenr = p_tab-etenr.
+* Positionen (Anfragen) -----------------------------------------------*
+      IF p_tab-etenr IS INITIAL.
+        ls_cd-mahnz = ls_ekpo-mahnz = ls_ekpo-mahnz + 1.    "1996811
+        lo_cd->register( ls_cd ).
+        UPDATE ekpo SET mahnz = ls_ekpo-mahnz
+                    WHERE ebeln EQ ls_ekpo-ebeln
+                      AND ebelp EQ ls_ekpo-ebelp.
+* Einteilungen (Bestellungen und Lieferpläne ) ------------------------*
+      ELSE.
+        IF p_tab-neukz IS INITIAL.
+          ls_cd-mahnz = ls_ekpo-mahnz = ls_ekpo-mahnz + 1.  "1996811
+          lo_cd->register( ls_cd ).
+          UPDATE eket SET mahnz = ls_ekpo-mahnz
+                      WHERE ebeln EQ ls_ekpo-ebeln
+                        AND ebelp EQ ls_ekpo-ebelp
+                        AND etenr EQ p_tab-etenr.
+        ELSE.
+          ls_cd-mahnz = ls_ekpo-mahnz = ls_ekpo-mahnz + 1.  "1996811
+          ls_cd-confi = cl_mmpur_constants=>yes.
+          lo_cd->register( ls_cd ).
+          UPDATE ekes SET mahnz = ls_ekpo-mahnz
+                      WHERE ebeln EQ ls_ekpo-ebeln
+                        AND ebelp EQ ls_ekpo-ebelp
+                        AND etens EQ p_tab-etenr.
+        ENDIF.
+      ENDIF.
+*          ENDLOOP.
+
+* trigger ChangeDocument creation
+      lo_cd->trigger_cd( ).                                 "1996811
+      lo_cd->cleanup( ).
+      FREE lo_cd.
+
+*        CALL FUNCTION 'RV_MESSAGES_UPDATE'.
+**      exporting
+**           msg_no_update_task = 'X'.
+**           msg_objky          = xobjky.
+** sonst werden beim Sofortdruck noch die alten Daten gedruck
+*        COMMIT WORK.
+
+*        MESSAGE s224.
+
+
+
+
+*  MANDT  010
+      ls_nast-kappl = nachrappl.
+      ls_nast-objky = p_tab-contrato.
+      ls_nast-kschl = 'LPMA'.
+      SELECT SINGLE spras FROM lfa1 INTO ls_nast-spras WHERE lifnr EQ p_tab-prov.
+      ls_nast-parnr  = p_tab-prov.
+      ls_nast-parvw = 'LF'.
+      ls_nast-erdat = sy-datlo.
+      ls_nast-eruhr = sy-timlo.
+      ls_nast-nacha = '5'.
+      ls_nast-vsztp = '3'.
+*    ls_nast-datvr = sy-datlo.
+*    ls_nast-uhrvr = sy-timlo.
+      ls_nast-usnam = sy-uname.
+      ls_nast-vstat = '0'.
+      ls_nast-tcode = 'NORM'.
+      ls_nast-ldest = 'LOCL'.
+      ls_nast-dimme = 'X'.
+      ls_nast-delet = 'X'.
+      ls_nast-nauto = 'X'.
+*ls_nast-TDCOVTITLE  SA Schedule Line Dunning Letter
+*CMFPNR  12327276
+      ls_nast-objtype =  'BUS2013002'.
+
+
+
+      CALL FUNCTION 'RV_MESSAGE_UPDATE_SINGLE'
+        EXPORTING
+          msg_nast = ls_nast.
+      CALL FUNCTION 'RV_MESSAGES_UPDATE'
+        EXPORTING
+          msg_kappl = ls_nast-kappl
+*         MSG_NO_UPDATE_TASK         = ' '
+          msg_objky = ls_nast-objky
+*         MSG_REPLACEMENT_DONE       = ' '
+*         IT_OC_EMAIL                =
+        .
+*      APPEND ls_nast TO lt_nast.
+
+*      CALL FUNCTION 'RV_MESSAGE_PROCESSING_VB'
+*        TABLES
+*          msg_nast = lt_nast.
+
+      COMMIT WORK.
+
+*      CALL FUNCTION 'RV_MESSAGES_GET'
+*        EXPORTING
+*          msg_objky_from = ls_nast-objky
+*          msg_objky_to   = ls_nast-objky
+*        TABLES
+*          tab_xnast      = lt_nastx
+*          tab_ynast      = lt_nasty.
+*
+*      IF lt_nasty IS NOT INITIAL.
+      p_tab-message = 'LPMA Mensaje generado'(013).
+*      ENDIF.
+*    APPEND ls_nast TO lt_nast.
+*
+*    CALL FUNCTION 'RV_MESSAGES_MODIFY'
+*      TABLES
+*        tab_xnast = lt_nast.
+*      ENDIF.
+    ENDIF.
+  ENDIF.
+
+
+
+ENDFORM.
+
+*&---------------------------------------------------------------------*
+*& Form F_AUTH_CHECK
+*&---------------------------------------------------------------------*
+FORM f_auth_check.
+
+  DATA: lt_bukrs TYPE STANDARD TABLE OF t001-bukrs,
+        lv_bukrs TYPE t001-bukrs.
+
+* A. Authorization based on selected company codes
+
+  SELECT bukrs
+    FROM t001
+    INTO TABLE @lt_bukrs
+    WHERE bukrs IN @sociedad.
+
+  IF lt_bukrs IS INITIAL.
+    MESSAGE 'Please enter valid Company Code' TYPE 'E'.
+  ENDIF.
+
+  LOOP AT lt_bukrs INTO lv_bukrs.
+
+    AUTHORITY-CHECK OBJECT 'ZSD_WERKS'
+      ID 'BUKRS' FIELD lv_bukrs
+      ID 'ACTVT' FIELD '03'.
+
+    IF sy-subrc <> 0.
+      MESSAGE e398(00) WITH
+        'No authorization for Company Code' lv_bukrs.
+    ENDIF.
+
+  ENDLOOP.
+
+* B. Authorization based on selected plants
+
+  IF centro[] IS NOT INITIAL.
+
+    SELECT DISTINCT werks, bukrs
+      FROM zenhtable
+      INTO TABLE @DATA(lt_auth)
+      WHERE werks IN @centro.
+
+    IF lt_auth IS INITIAL.
+      MESSAGE 'Plant not maintained in ZENHTABLE'
+        TYPE 'E'.
+    ENDIF.
+
+    LOOP AT lt_auth INTO DATA(ls_auth).
+
+      IF ls_auth-bukrs IS INITIAL.
+        MESSAGE e398(00) WITH
+          'Company Code missing for Plant' ls_auth-werks.
+      ENDIF.
+
+      AUTHORITY-CHECK OBJECT 'ZSD_WERKS'
+        ID 'BUKRS' FIELD ls_auth-bukrs
+        ID 'ACTVT' FIELD '03'.
+
+      IF sy-subrc <> 0.
+        MESSAGE e398(00) WITH
+          'No authorization for Company Code'
+          ls_auth-bukrs.
+      ENDIF.
+
+    ENDLOOP.
+
+  ENDIF.
+
+ENDFORM.
